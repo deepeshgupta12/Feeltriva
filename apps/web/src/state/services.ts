@@ -13,6 +13,7 @@ import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
 import { FixtureReviewService, type ReviewService } from '@/api/reviewService';
 import type { AppConfig } from '@/config/env';
 
+import { browserStorage } from './preferences';
 import { SessionRegistry } from './SessionRegistry';
 
 export interface AppServices {
@@ -41,7 +42,9 @@ export function createAppServices(config: AppConfig, overrides: Partial<AppServi
         : null;
 
   // One token for everything a person does in a visit: the assessment and the condition pages it links to.
-  const getAuthToken = createAuthTokenProvider({ devAuth: config.devAuth });
+  // With the development sign-in the caller is remembered by the browser, so that it is the same one after a
+  // reload (M3.10a).
+  const getAuthToken = createAuthTokenProvider({ devAuth: config.devAuth, storage: browserStorage() });
   const assessment =
     overrides.assessment ?? mock ?? new HttpAssessmentService({ baseUrl: config.apiBaseUrl, getAuthToken });
 

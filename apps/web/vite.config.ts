@@ -36,6 +36,9 @@ export default defineConfig({
     include: ['src/**/*.test.{ts,tsx}'],
     css: false,
     restoreMocks: true,
+    // The first test of a file that renders the whole review workspace has taken longer than the default of
+    // five seconds on a busy machine (BUG-039, seen again in M3.10a). A test that hangs still fails.
+    testTimeout: 15_000,
     // Tests always run against the in-memory mock unless a test builds its own adapter.
     env: {
       VITE_SERVICE_MODE: 'mock',

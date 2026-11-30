@@ -10,10 +10,15 @@ import { DEMO_BANNER_TEXT } from '@/components/DemoBanner';
 import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
 import { DEMO_CONSENT } from '@/fixtures/demoConsent';
 import { SAMPLE_INTAKE_TEXT } from '@/fixtures/sampleContent';
-import { ALLOWED_STORAGE_KEYS, NAV_COLLAPSED_KEY } from '@/state/preferences';
+import { DEV_CALLER_KEY } from '@/api/http/auth';
+import { loadPage } from '@/lib/pageLoad';
+import { ALLOWED_STORAGE_KEYS, NAV_COLLAPSED_KEY, SAVED_HISTORY_KEY } from '@/state/preferences';
 import { currentObservations } from '@/state/selectors';
 import { createAppServices } from '@/state/services';
 import { createTestServices, renderApp, seedScenario, TEST_CONFIG } from '@/test/harness';
+
+// A fresh page load cannot happen inside a test; what matters is that it is asked for.
+vi.mock('@/lib/pageLoad', () => ({ loadPage: vi.fn() }));
 
 const RESULT_ORDER = [
   'What to do next',
@@ -787,5 +792,49 @@ describe('what the browser is told about a field', () => {
     expect(screen.getByLabelText('How do you describe your gender?')).toHaveAttribute('autocomplete', 'sex');
     // The age is not something the standard lists, and it is not remembered.
     expect(screen.getByLabelText('Age in years')).toHaveAttribute('autocomplete', 'off');
+  });
+});
+
+describe('what lasts between visits', () => {
+  function liveServices(devAuth: boolean) {
+    const service = new MockAssessmentService({ latencyMs: 0 });
+    const services = createAppServices(
+      { ...TEST_CONFIG, serviceMode: 'http', devAuth },
+      { assessment: service, mock: null },
+    );
+    return services as ReturnType<typeof createTestServices>;
+  }
+
+  it('remembers whether new checks are to be kept, and nothing about a person', async () => {
+    const first = renderApp('/settings/privacy', liveServices(false));
+    const keep = await screen.findByRole('switch', { name: /Keep new assessments/ });
+    expect(keep).toHaveAttribute('aria-checked', 'false'); // off until the person turns it on
+    await first.user.click(keep);
+    expect(window.localStorage.getItem(SAVED_HISTORY_KEY)).toBe('true');
+    first.unmount();
+
+    // A later visit: the choice is still made.
+    renderApp('/settings/privacy', liveServices(false));
+    expect(await screen.findByRole('switch', { name: /Keep new assessments/ })).toHaveAttribute('aria-checked', 'true');
+    for (const key of Object.keys(window.localStorage)) {
+      expect(ALLOWED_STORAGE_KEYS).toContain(key);
+    }
+  });
+
+  it('offers to forget the browser only where the browser is what is remembered', async () => {
+    renderApp('/settings/privacy', liveServices(false));
+    await screen.findByRole('switch', { name: /Keep new assessments/ });
+    expect(screen.queryByRole('button', { name: 'Forget this browser' })).not.toBeInTheDocument();
+  });
+
+  it('forgets the browser on request and starts over as a new visitor', async () => {
+    const { user } = renderApp('/settings/privacy', liveServices(true));
+    expect(window.localStorage.getItem(DEV_CALLER_KEY)).not.toBeNull();
+    await user.click(await screen.findByRole('button', { name: 'Forget this browser' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Forget this browser?' });
+    expect(within(confirm).getByText(/To remove them now, delete them first/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: 'Forget this browser' }));
+    expect(window.localStorage.getItem(DEV_CALLER_KEY)).toBeNull();
+    expect(loadPage).toHaveBeenCalledWith('/');
   });
 });

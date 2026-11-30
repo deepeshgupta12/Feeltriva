@@ -169,8 +169,10 @@ DELETE, OPTIONS` and those request headers. Requests use `credentials: 'omit'` (
 no cookies) and `cache: 'no-store'`. Expose `Retry-After` if 429 responses use it.
 
 **Auth.** With `VITE_DEV_AUTH=true` the adapter sends `Authorization: Bearer dev:<subject>`,
-where `<subject>` is a random UUID created once per page load and held in memory only. It is
-anonymous and gone on reload. Otherwise the adapter takes a token-provider function. Real
+where `<subject>` is a random UUID. It is anonymous and is not an account. Since M3.10a the
+browser remembers it (`feeltriva.dev.caller` in `localStorage`), so that the same caller comes
+back after a reload and finds the checks it kept; "Forget this browser" on the privacy page
+removes it. Otherwise the adapter takes a token-provider function. Real
 authentication is a marked `TODO(auth)` in `src/api/http/auth.ts` and is deliberately not
 faked: without dev auth no `Authorization` header is sent, a protected API answers 401, and the
 UI shows its session-ended state.
@@ -262,9 +264,10 @@ These are the places where the frontend had to choose. Please confirm or correct
 10. **History.** Since M3.10 “Saved summaries” reads `GET /v1/sessions`: the checks the person
     chose to keep, as the service lists them. A check is kept when the saved-history switch
     (privacy page) was on when it was started; the switch is off in live mode until it is turned
-    on, and on in the design demo. Renaming and deleting go through the service. With the
-    development sign-in the caller is a new one on every page load, so the list holds the checks
-    of the current visit only; nothing is written to browser storage to change that.
+    on, and on in the design demo; the choice is remembered. Renaming and deleting go through
+    the service. With the development sign-in the browser is remembered as one anonymous
+    visitor (M3.10a), so the list is still there after a reload and on a later visit, in that
+    browser only. Real sign-in is M6.4a.
 
 ### Not backed by REST yet
 
@@ -278,10 +281,14 @@ clinical serving”, with clinical validation shown as “Not evaluated”.
 
 ## Privacy rules enforced in code
 
-- Health information is held in memory only and is cleared on reload. Nothing about a session
-  is written to `localStorage`, `sessionStorage`, IndexedDB, a service worker or an HTTP cache.
-- The single stored value is `feeltriva.ui.navCollapsed` (`true`/`false`), written by
-  `src/state/preferences.ts`. ESLint forbids every other use of browser storage.
+- Health information is held in the page's memory only. Nothing about a session is written to
+  `localStorage`, `sessionStorage`, IndexedDB, a service worker or an HTTP cache. In the design
+  demo a reload clears everything. In live mode a reload reads the conversation again from the
+  service, for the same visitor; another browser is another visitor and is told it does not
+  exist.
+- Three values are stored, all through `src/state/preferences.ts`: `feeltriva.ui.navCollapsed`
+  and `feeltriva.ui.savedHistory` (`true`/`false`), and, with the development sign-in only,
+  `feeltriva.dev.caller` (a random name). ESLint forbids every other use of browser storage.
 - No analytics, no third-party requests, no external fonts.
 - Summaries are never emailed, auto-shared or given a public URL. Printing and copying happen
   only after the review acknowledgement and an explicit click.

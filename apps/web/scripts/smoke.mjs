@@ -17,7 +17,8 @@ import { chromium } from 'playwright-core';
 const BASE = (process.env.SMOKE_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 const OUT = process.env.SMOKE_OUT_DIR ?? null;
 const CHANNEL = process.env.SMOKE_CHANNEL ?? 'chrome';
-const ALLOWED_STORAGE_KEYS = ['feeltriva.ui.navCollapsed'];
+// Interface preferences only. (The development sign-in's name is not here: the demo has no sign-in.)
+const ALLOWED_STORAGE_KEYS = ['feeltriva.ui.navCollapsed', 'feeltriva.ui.savedHistory'];
 const VIEWPORTS = {
   w320: { width: 320, height: 640 },
   w390: { width: 390, height: 844 },

@@ -2,6 +2,7 @@ import { Download, Trash2 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
+import { forgetDevSubject } from '@/api/http/auth';
 import type { DeletionReceipt } from '@/api/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DeletionReceiptPanel } from '@/components/DeletionReceiptPanel';
@@ -12,7 +13,9 @@ import { Dialog } from '@/components/ui/Dialog';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Switch } from '@/components/ui/Switch';
 import { formatDateTime } from '@/lib/format';
+import { loadPage } from '@/lib/pageLoad';
 import { useRegistryEntries, usePageMeta } from '@/state/hooks';
+import { browserStorage } from '@/state/preferences';
 import { usePreferences } from '@/state/preferencesContext';
 import { currentObservations, observationLabel } from '@/state/selectors';
 import type { RegistryEntry } from '@/state/SessionRegistry';
@@ -72,7 +75,8 @@ function exportPreview(entries: readonly RegistryEntry[]): string {
 export function PrivacyPage() {
   usePageMeta('Privacy settings', { noindex: true });
   const { historyEnabled, setHistoryEnabled, trainingConsent, setTrainingConsent } = usePreferences();
-  const { mock } = useServices();
+  const { mock, config } = useServices();
+  const [forgetOpen, setForgetOpen] = useState(false);
   const entries = useRegistryEntries();
   const active = entries.filter(isActive);
 
@@ -138,6 +142,18 @@ export function PrivacyPage() {
               View saved summaries
             </Link>
           </p>
+          {config.devAuth ? (
+            <>
+              <p>
+                There is no sign-in yet. Until there is, this browser is remembered as one anonymous visitor, so that
+                the checks you keep are still listed when you come back. What is remembered is a random name; nothing
+                you entered is stored in the browser.
+              </p>
+              <Button variant="secondary" size="sm" onClick={() => setForgetOpen(true)}>
+                Forget this browser
+              </Button>
+            </>
+          ) : null}
         </SettingsSection>
 
         <SettingsSection
@@ -213,6 +229,20 @@ export function PrivacyPage() {
           </p>
         </SettingsSection>
       </div>
+
+      <ConfirmDialog
+        open={forgetOpen}
+        onOpenChange={setForgetOpen}
+        title="Forget this browser?"
+        description="You will start over as a new visitor. The checks you kept will no longer be listed here; they stay on the service until they are 30 days old. To remove them now, delete them first."
+        confirmLabel="Forget this browser"
+        destructive
+        onConfirm={() => {
+          forgetDevSubject(browserStorage());
+          // A new page load is a new visitor, and it clears what this page held in memory.
+          loadPage('/');
+        }}
+      />
 
       <Dialog
         open={exportOpen}

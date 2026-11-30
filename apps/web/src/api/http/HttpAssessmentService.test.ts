@@ -2,7 +2,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '../errors';
 import type { Session } from '../types';
-import { createAuthTokenProvider, createDevAuthTokenProvider } from './auth';
+import {
+  DEV_CALLER_KEY,
+  createAuthTokenProvider,
+  createDevAuthTokenProvider,
+  forgetDevSubject,
+  rememberedDevSubject,
+} from './auth';
 import { HttpAssessmentService } from './HttpAssessmentService';
 
 const SESSION_ID = '11111111-1111-4111-8111-111111111111';
@@ -470,5 +476,52 @@ describe('saved history', () => {
     expect(init?.method).toBe('PATCH');
     expect(JSON.parse(init?.body as string)).toEqual({ title: 'New' });
     expect(headersOf(fetchMock, 0)['Idempotency-Key']).toBeUndefined();
+  });
+});
+
+describe('the development caller of a browser', () => {
+  const NAME = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  it('is the same after a reload, and a new one once it is forgotten', async () => {
+    const first = await createAuthTokenProvider({ devAuth: true, storage: window.localStorage })();
+    expect(first).toMatch(/^dev:/);
+    expect(window.localStorage.getItem(DEV_CALLER_KEY)).toMatch(NAME);
+    // A reload builds the provider again; the browser still has the name.
+    expect(await createAuthTokenProvider({ devAuth: true, storage: window.localStorage })()).toBe(first);
+
+    forgetDevSubject(window.localStorage);
+    expect(window.localStorage.getItem(DEV_CALLER_KEY)).toBeNull();
+    expect(await createAuthTokenProvider({ devAuth: true, storage: window.localStorage })()).not.toBe(first);
+  });
+
+  it('stores a random name and nothing else, and only with the development sign-in', async () => {
+    await createAuthTokenProvider({ devAuth: false, storage: window.localStorage })();
+    expect(window.localStorage).toHaveLength(0);
+    await createAuthTokenProvider({ devAuth: true, storage: window.localStorage })();
+    expect(Object.keys(window.localStorage)).toEqual([DEV_CALLER_KEY]);
+  });
+
+  it('does not take a stored value that is not a name it gave', () => {
+    window.localStorage.setItem(DEV_CALLER_KEY, 'someone-else"; drop');
+    const name = rememberedDevSubject(window.localStorage);
+    expect(name).toMatch(NAME);
+    expect(window.localStorage.getItem(DEV_CALLER_KEY)).toBe(name);
+  });
+
+  it('lasts for the page where storage cannot be used', () => {
+    const blocked = {
+      getItem: () => {
+        throw new Error('storage is blocked');
+      },
+      setItem: () => {
+        throw new Error('storage is blocked');
+      },
+      removeItem: () => {
+        throw new Error('storage is blocked');
+      },
+    };
+    expect(rememberedDevSubject(blocked)).toMatch(NAME);
+    expect(rememberedDevSubject(null)).toMatch(NAME);
+    expect(() => forgetDevSubject(blocked)).not.toThrow();
   });
 });

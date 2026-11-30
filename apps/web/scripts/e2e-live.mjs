@@ -20,7 +20,8 @@ import { chromium } from 'playwright-core';
 const BASE = (process.env.E2E_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 const OUT = process.env.E2E_OUT_DIR ?? null;
 const CHANNEL = process.env.E2E_CHANNEL ?? 'chrome';
-const ALLOWED_STORAGE_KEYS = ['feeltriva.ui.navCollapsed'];
+// Interface preferences, and the random name the development sign-in gives a browser (M3.10a). Nothing else.
+const ALLOWED_STORAGE_KEYS = ['feeltriva.ui.navCollapsed', 'feeltriva.ui.savedHistory', 'feeltriva.dev.caller'];
 
 if (OUT) mkdirSync(OUT, { recursive: true });
 
@@ -237,28 +238,55 @@ async function answerCurrent(page, wording, act) {
     api.some((c) => c.path.endsWith('/next-question') && c.status === 204),
   );
 
-  // Reload: identity and session state live in memory only, so a reload must not bring the
-  // conversation back. The API answers 404 for the new identity (same as "does not exist").
+  // Reload. What a person entered is held in the page's memory and never in the browser's storage; after a
+  // reload it comes from the service again, for the same visitor (since M3.10a the browser is remembered as one
+  // visitor). Another browser is another visitor, and the service tells it the conversation does not exist.
+  const conversationUrl = page.url();
   phase.now += 1;
   await page.reload();
-  await page.waitForTimeout(2500);
-  text = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+  await page.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 15000 });
+  await page.waitForTimeout(1500);
+  const kept = await page.evaluate(() => ({
+    keys: Object.keys(localStorage),
+    values: JSON.stringify({ ...localStorage }),
+    session: Object.keys(sessionStorage),
+  }));
   const afterReload = api.filter((c) => c.phase === phase.now && c.method === 'GET');
   check(
-    'reload: no health detail survives a page reload',
+    'reload: nothing a person entered is in the browser’s storage',
+    kept.session.length === 0 &&
+      kept.keys.every((key) => ALLOWED_STORAGE_KEYS.includes(key)) &&
+      !/alpha|beta|Illustrative/i.test(kept.values),
+    kept.values,
+  );
+  check(
+    'reload: the same visitor gets the conversation back from the service',
+    afterReload.some((c) => c.path === '/v1/sessions/:id' && c.status === 200),
+    afterReload.map((c) => `${c.path} ${c.status}`).join(' | '),
+  );
+
+  const stranger = await newPage();
+  await stranger.page.goto(conversationUrl);
+  await stranger.page.waitForTimeout(2500);
+  text = (await stranger.page.locator('body').innerText()).replace(/\s+/g, ' ');
+  const refused = stranger.api.filter((c) => c.method === 'GET' && c.path.startsWith('/v1/sessions/'));
+  check(
+    'another browser: no health detail of the conversation is shown',
     !/signal beta|Illustrative possibility|alpha/i.test(text),
     text.slice(0, 160),
   );
   check(
-    'reload: the API refuses the session to the new identity with 404',
-    afterReload.some((c) => c.status === 404) && afterReload.every((c) => c.status === 404 || c.status === 204),
-    afterReload.map((c) => `${c.path} ${c.status}`).join(' | '),
+    'another browser: the API refuses the session to the other visitor with 404',
+    refused.some((c) => c.status === 404) && refused.every((c) => c.status === 404 || c.status === 204),
+    refused.map((c) => `${c.path} ${c.status}`).join(' | '),
   );
   check(
-    'reload: the page explains the session is unavailable and offers a restart',
-    /start a new|new symptom check|couldn’t find|not available|has ended/i.test(text),
-    text.slice(0, 260),
+    'another browser: the page explains the session is unavailable and offers a restart',
+    /couldn’t find|not available|has ended/i.test(await mainText(stranger.page)),
+    (await mainText(stranger.page)).slice(0, 260),
   );
+  await shot(stranger.page, 'live-another-browser');
+  await stranger.context.close();
   await shot(page, 'live-after-reload');
   await context.close();
 }
@@ -454,7 +482,7 @@ async function answerCurrent(page, wording, act) {
 // ----------------------------------------------------------------------------
 // Flow 6: saved history is the service's list. Nothing is kept unless the person turned it on; a kept
 // check is listed without anything they reported, takes the title they give it, and is gone once deleted
-// (M3.10). The page is never reloaded here: the development caller is a new one on every page load.
+// (M3.10). Since M3.10a the browser is remembered as one visitor, so the list is still there after a reload.
 // ----------------------------------------------------------------------------
 {
   const { context, page, problems, api } = await newPage();
@@ -517,6 +545,26 @@ async function answerCurrent(page, wording, act) {
     api.some((call) => call.method === 'PATCH' && call.path === '/v1/sessions/:id' && call.status === 200),
   );
 
+  // A reload is a new page. The browser is still the same visitor, so the list is still there (M3.10a).
+  await page.reload();
+  await page.getByRole('heading', { name: 'After the weekend' }).waitFor({ timeout: 15000 });
+  const stored = await page.evaluate(() => ({
+    caller: localStorage.getItem('feeltriva.dev.caller'),
+    keep: localStorage.getItem('feeltriva.ui.savedHistory'),
+    keys: Object.keys(localStorage),
+    session: Object.keys(sessionStorage),
+    all: JSON.stringify({ ...localStorage }),
+  }));
+  check(
+    'history: after a reload the kept check is still listed; the browser stores a random name and the choice, nothing of what was typed',
+    /^[0-9a-f-]{36}$/.test(stored.caller ?? '') &&
+      stored.keep === 'true' &&
+      stored.keys.every((key) => ALLOWED_STORAGE_KEYS.includes(key)) &&
+      stored.session.length === 0 &&
+      !/alpha|private words|After the weekend/.test(stored.all),
+    stored.all,
+  );
+
   await page.getByRole('button', { name: 'Delete: After the weekend' }).click();
   await page
     .getByRole('alertdialog', { name: 'Delete this assessment?' })
@@ -530,6 +578,23 @@ async function answerCurrent(page, wording, act) {
       (await page.getByRole('heading', { name: 'Deletion completed' }).count()) === 0,
   );
   await shot(page, 'live-history');
+
+  // Forgetting the browser starts over as a new visitor.
+  await page.goto(`${BASE}/settings/privacy`);
+  await page.getByRole('button', { name: 'Forget this browser' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Forget this browser?' })
+    .getByRole('button', { name: 'Forget this browser' })
+    .click();
+  await page.getByRole('heading', { level: 1 }).first().waitFor({ timeout: 15000 });
+  await page.waitForFunction((before) => localStorage.getItem('feeltriva.dev.caller') !== before, stored.caller, {
+    timeout: 15000,
+  });
+  const renamed = await page.evaluate(() => localStorage.getItem('feeltriva.dev.caller'));
+  check(
+    'history: forgetting the browser gives it a new name',
+    renamed !== stored.caller && /^[0-9a-f-]{36}$/.test(renamed ?? ''),
+  );
   await context.close();
   check('flow 6: no console errors or page errors', problems.length === 0, problems.join(' | '));
 }

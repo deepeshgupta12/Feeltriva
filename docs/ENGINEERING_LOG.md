@@ -6985,3 +6985,62 @@ whole-database file are left.
 - Several instances of the service would each make the run; the deletion is the same whoever
   makes it.
 
+### M3.10a — The saved list lasts between visits
+
+**What it is for.** M3.10 left a limit: with the development sign-in every page load was a new
+caller, so the saved list could not outlast a reload. The owner asked on 2026-11-30 for it to be
+resolved. Real sign-in needs an identity provider the owner has not chosen (M6.4a); this sub-step
+makes the list last on the owner's own machine without one.
+
+**Impact analysis before editing.** `createAuthTokenProvider`: LOW (called by
+`createAppServices` and a test; the graph shows no caller, found by search).
+`createAppServices`: LOW (one caller, `AppProviders`). `AppProviders`, `PrivacyPage`: LOW.
+
+**Implemented** (decision E117).
+
+- `auth.ts`: `rememberedDevSubject` keeps the development caller's random name in the browser's
+  storage and gives the same one back; `forgetDevSubject` removes it. A stored value that is not
+  a name it gave is replaced; where storage cannot be used the name lasts for the page.
+- `preferences.ts`: the choice whether new checks are kept is remembered
+  (`feeltriva.ui.savedHistory`); the allow-list of storage keys has three entries now.
+- Privacy page, with the development sign-in only: a sentence saying what is remembered, and
+  "Forget this browser" with a confirmation that says the kept checks stay on the service.
+- The consequence for live mode: a reload reads the conversation again from the service for the
+  same visitor. The browser test's reload checks said the opposite ("no health detail survives a
+  page reload", "the API refuses the session to the new identity") and were rewritten: nothing a
+  person entered is in the browser's storage, the same visitor gets the conversation back, and a
+  second browser gets 404 and sees nothing of it.
+
+**Bugs.** BUG-039 again: one run of the web tests failed with two tests of the review workspace
+timing out at five seconds, straight after a type check and a lint run on the same machine; the
+three runs after it passed. The limit per test is 15 seconds now (`vite.config.ts`). A test that
+hangs still fails.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` | clean |
+| `pnpm test` | 204 passed (10 files); one earlier run 202 passed, 2 failed (BUG-039), then 204 in three runs in a row and again after the longer limit |
+| `pnpm e2e:live` (`pnpm dev:api` on port 5173) | first run 64 passed, 2 failed (the two reload checks that assumed a new caller on every page load); after they were rewritten 66 passed, 0 failed |
+| `pnpm smoke` (design demo, `pnpm dev` on port 5173) | 378 passed, 0 failed |
+| Python suites | not rerun: no Python file changed in this sub-step |
+| `detect_changes` before commit | high by its own count (25 symbols, 10 flows, all through `AppProviders`). Compared with the diff: `createAuthTokenProvider`, `createAppServices`, `AppProviders` and `PrivacyPage` changed as intended; `rememberedDevSubject`, `forgetDevSubject`, `readSavedHistory`, `writeSavedHistory`, `browserStorage` and `loadPage` added; the other listed symbols only moved |
+
+New tests (7 unit, and the browser checks): the caller is the same after a reload and a new one
+once forgotten; only a random name is stored, and only with the development sign-in; a stored
+value that is not such a name is not taken; without usable storage the name lasts for the page;
+the choice to keep new checks is remembered; "Forget this browser" is offered only where the
+browser is what is remembered, and it removes the name and asks for a fresh page. In the browser:
+the kept check is still listed after a reload; the storage holds a name and the choice and none
+of what was typed; a second browser is refused with 404; forgetting gives a new name.
+
+**Limits, stated plainly.**
+
+- This is a stand-in for sign-in. The list is tied to one browser; another browser or device
+  does not see it, and whoever uses that browser is that visitor.
+- In live mode a reload no longer forgets a conversation. That was a tested property until
+  today; it is given up on purpose and the tests say what holds instead.
+- After "Forget this browser" the kept checks cannot be opened from that browser any more. They
+  stay on the service until they are 30 days old.
+

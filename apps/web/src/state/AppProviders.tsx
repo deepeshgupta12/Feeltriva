@@ -6,7 +6,7 @@ import { createCompletedSample, runScenario as loadScenario } from '@/demo/runSc
 import type { ScenarioId } from '@/fixtures/scenarios';
 
 import { DemoContext, type DemoState } from './demo';
-import { readNavCollapsed, writeNavCollapsed } from './preferences';
+import { readNavCollapsed, readSavedHistory, writeNavCollapsed, writeSavedHistory } from './preferences';
 import { PreferencesContext, type Preferences } from './preferencesContext';
 import { createAppServices, ServicesContext, type AppServices } from './services';
 
@@ -26,12 +26,19 @@ export function AppProviders({ children, services: injected }: AppProvidersProps
   const [navCollapsed, setNavCollapsedState] = useState<boolean>(() => readNavCollapsed());
   // Saved history is off unless the person turns it on. The design demo starts with it on, so that its sample
   // sessions are listed.
-  const [historyEnabled, setHistoryEnabled] = useState(() => services.config.serviceMode === 'mock');
+  // What the person chose last is remembered (M3.10a).
+  const [historyEnabled, setHistoryEnabledState] = useState(() =>
+    readSavedHistory(services.config.serviceMode === 'mock'),
+  );
   const [trainingConsent, setTrainingConsent] = useState(false);
 
   const setNavCollapsed = useCallback((collapsed: boolean) => {
     setNavCollapsedState(collapsed);
     writeNavCollapsed(collapsed);
+  }, []);
+  const setHistoryEnabled = useCallback((enabled: boolean) => {
+    setHistoryEnabledState(enabled);
+    writeSavedHistory(enabled);
   }, []);
 
   const preferences = useMemo<Preferences>(
@@ -43,7 +50,7 @@ export function AppProviders({ children, services: injected }: AppProvidersProps
       trainingConsent,
       setTrainingConsent,
     }),
-    [navCollapsed, setNavCollapsed, historyEnabled, trainingConsent],
+    [navCollapsed, setNavCollapsed, historyEnabled, setHistoryEnabled, trainingConsent],
   );
 
   // --- Demo controls -----------------------------------------------------
