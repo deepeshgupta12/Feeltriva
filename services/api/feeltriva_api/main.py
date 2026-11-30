@@ -3,6 +3,8 @@ request-scoped dependency aliases (Who, Key) defined inside create_app at defini
 
 import logging
 import uuid
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Annotated, Any
 
 from fastapi import Depends, FastAPI, Header, Query, Request, Response
@@ -20,6 +22,7 @@ from . import (
     published_mappings,
     releases,
     response_text_sets,
+    retention,
     review_bulk,
     review_claims,
     review_lists,
@@ -82,9 +85,24 @@ def _error(request: Request, status: int, code: str, message: str, retryable: bo
 def create_app(settings: Settings | None = None, container: Container | None = None) -> FastAPI:
     settings = settings or get_settings()
     container = container or build_container(settings)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+        # While the service runs, it deletes what is older than 30 days by itself (M3.16b).
+        daily = retention.daily(settings, container.db)
+        app.state.retention = daily
+        if daily is not None:
+            daily.start()
+        try:
+            yield
+        finally:
+            if daily is not None:
+                daily.stop()
+
     app = FastAPI(
         title="Feeltriva assessment API",
         version="0.1.0",
+        lifespan=lifespan,
         docs_url="/docs" if settings.is_local else None,
         redoc_url=None,
         openapi_url="/openapi.json" if settings.is_local else None,

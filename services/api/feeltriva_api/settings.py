@@ -21,6 +21,12 @@ class Settings(BaseSettings):
     session_encryption_key: str = ""
     session_ttl_minutes: int = 1440
     idempotency_ttl_minutes: int = 1440
+    # The service deletes conversations older than 30 days by itself, when it starts and then at this interval
+    # (M3.16b). Switched off only where the command is run on a schedule instead. A backup file of a
+    # conversation table in the backup folder goes the same way.
+    retention_purge_enabled: bool = True
+    retention_purge_interval_hours: int = 24
+    backup_directory: str = "data/derived/backups"
     # How many requests one caller may make to the assessment routes in a window (M3.13); 0 switches the limit off.
     rate_limit_requests: int = 300
     rate_limit_window_seconds: int = 60

@@ -6922,3 +6922,66 @@ does not.
 - Sessions started before today carry `consent-in-en-draft-1`; its file stays as their record.
 - The design demo keeps its own short terms, marked as a draft.
 
+### M3.16b — The 30 days hold by themselves
+
+**What it is for.** After M3.16 the 30 days of E33 were a command that somebody had to run, and
+backups were not covered. The owner asked on 2026-11-30 for both to be resolved. The terms the
+owner accepted say "We keep a conversation for 30 days and then delete it"; the product now does
+that without anyone's help.
+
+**Impact analysis before editing.** `create_app`: LOW (the uvicorn entry point, the contract
+command, the tests). `retention.purge`: LOW (its own command). `Settings`: MEDIUM as before
+(12 direct users); three fields with defaults are added and nothing existing changes.
+
+**Implemented** (decision E116).
+
+- `retention.DailyPurge`: a run when the service starts and then every 24 hours, started and
+  stopped with the API (`create_app` has a lifespan now). A failing run is logged and followed by
+  the next; only counts are logged.
+- `retention.purge_as_service`: the deletion under the application's role. Migration 0023
+  (applied to the local database) adds two policies on `sessions`: a transaction that calls
+  itself a retention run may see and delete sessions older than 30 days by the database's clock.
+  What belongs to a session is deleted through it; replay records and the link of an audit record
+  go by the tables' foreign keys, since the application's role may not change an audit record.
+- Backups: `backups_due` and `purge_backups`. A file in `data/derived/backups` named after a
+  conversation table and older than 30 days is deleted with the conversations; a file that may
+  hold a whole database is reported and left. The four backup folders made so far were listed:
+  they hold 12 reference and review tables and no conversation table.
+- The command prints both counts and, with `--delete`, deletes both. Settings:
+  `RETENTION_PURGE_ENABLED`, `RETENTION_PURGE_INTERVAL_HOURS`, `BACKUP_DIRECTORY`.
+
+**Bugs.** None in the product. One fault of my own new test: it read the test database while the
+daily run was writing. The SQLite database of the tests is one connection shared by every
+thread, so the read failed there ("cannot commit transaction - SQL statements in progress");
+PostgreSQL was unaffected. The test now waits for the run to be over before it looks
+(`DailyPurge.ran`), and passed three times in a row on SQLite.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` / `uv run mypy packages services pipelines` | clean; no issues in 85 files |
+| `uv run pytest` (SQLite, archives included) | 350 passed, 81 skipped |
+| `uv run pytest` on PostgreSQL, archives, object store and `tests/mcp` included; full output saved | 430 passed, 1 skipped (twice: before and after the correction of the test) |
+| `uv run python -m feeltriva_api.retention` on the local database | 0 conversations and 0 backup files are older than 30 days |
+| The API restarted with the change | its log: "retention: 0 conversations and 0 backup files older than 30 days deleted" |
+| `detect_changes` before commit | high by its own count (30 symbols, 6 flows, all through `create_app`). Compared function by function: `create_app` (the lifespan), `Settings`, and in `retention.py` `due`, `purge` and `main` changed; `DailyPurge`, `purge_as_service`, `backups_due`, `purge_backups`, `daily` and `_delete` added; `request_context` only moved |
+
+New tests (5): a conversation 31 days old is deleted by the service's own run with all that
+belongs to it, one of 29.9 days and a recent one are whole, the audit records stay without the
+link; in a retention run the application's role cannot see or delete a conversation of 5 days,
+nor change an old one (PostgreSQL only); the run starts with the service, does nothing when
+switched off, and stops with it; a failing run is followed by further runs; a backup file of a
+conversation table older than 30 days is deleted, a younger one, a reference table and a
+whole-database file are left.
+
+**Limits, stated plainly.**
+
+- The run happens while the service runs. A service that is switched off deletes nothing until
+  it is started again; it then deletes at once.
+- A backup that is not in the backup folder (another disk, a hosting provider's snapshots) is
+  not reached. That belongs to deployment (M6.4).
+- A whole-database file is reported by the command, not deleted.
+- Several instances of the service would each make the run; the deletion is the same whoever
+  makes it.
+
