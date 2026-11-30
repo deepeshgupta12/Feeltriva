@@ -5,8 +5,8 @@ The caller is identified by a bearer token verified by the API's `Authenticator`
 accepts a user or owner identifier, and no tool can run SQL, shell commands or fetch URLs.
 This is unrelated to the GitNexus developer MCP server, which indexes code only.
 
-Transport: stdio. The token comes from FEELTRIVA_MCP_BEARER_TOKEN. A remote, OAuth-protected
-HTTP transport is not implemented yet.
+Transport of this module: stdio; the token comes from FEELTRIVA_MCP_BEARER_TOKEN. The same tools are
+served over HTTP to a client that is not on this machine by `feeltriva_mcp.remote` (M3.11).
 """
 
 from __future__ import annotations
@@ -27,6 +27,8 @@ from feeltriva_api.review import KnowledgeService
 from feeltriva_api.service import AssessmentService
 from feeltriva_api.settings import get_settings
 from mcp.server import MCPServer
+from mcp.server.auth.provider import TokenVerifier
+from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from pydantic import BaseModel, ValidationError
 
@@ -58,8 +60,18 @@ def _parse[T: BaseModel](model: type[T], data: dict[str, Any]) -> T:
         raise _fail("validation_error", f"Arguments are not valid. {details}") from None
 
 
-def build_server(container: Container, authenticated: Callable[[], Principal]) -> MCPServer:
-    server = MCPServer("feeltriva", instructions=INSTRUCTIONS, version="0.1.0")
+def build_server(
+    container: Container,
+    authenticated: Callable[[], Principal],
+    *,
+    token_verifier: TokenVerifier | None = None,
+    auth: AuthSettings | None = None,
+) -> MCPServer:
+    """The tools, for either transport. `authenticated` gives the verified caller of the call in hand. Over HTTP
+    the transport itself checks every request's token first: `token_verifier` and `auth` say how (M3.11)."""
+    server = MCPServer(
+        "feeltriva", instructions=INSTRUCTIONS, version="0.1.0", token_verifier=token_verifier, auth=auth
+    )
 
     def principal() -> Principal:
         """The verified caller of this tool call, counted against the same limit as a REST request (M3.13)."""

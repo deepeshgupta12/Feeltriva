@@ -25,6 +25,13 @@ class Settings(BaseSettings):
     rate_limit_requests: int = 300
     rate_limit_window_seconds: int = 60
     cors_allowed_origins: str = ""
+    # The product's MCP server over HTTP (M3.11). The resource URL is the server's own address as its callers
+    # know it: a token is accepted only when it was issued for that address. Further Host names are
+    # comma-separated; the local ones are always accepted.
+    mcp_resource_url: str = "http://127.0.0.1:8100/mcp"
+    mcp_host: str = "127.0.0.1"
+    mcp_port: int = 8100
+    mcp_allowed_hosts: str = ""
     llm_provider: Literal["mock"] = "mock"
     embedding_provider: Literal["mock"] = "mock"
     rule_bundle_path: str = ""

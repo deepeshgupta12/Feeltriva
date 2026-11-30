@@ -6710,3 +6710,78 @@ change is refused; one that was not kept is closed; the same over MCP, with the 
 - Reading a kept conversation after its end is this project's choice (E112, point 4) and waits
   for the owner's confirmation.
 
+### M3.11 — The MCP server over HTTP
+
+**What it is for.** The plan row: a Streamable HTTP transport for the product's MCP server with
+OAuth, validation of the token's audience and a scope per tool; client tokens are never passed
+on. `docs/03`: "validate token audience for remote deployments". Until now the tools could be
+reached only over stdio, by a client on the same machine. Fourth of the five sub-steps the owner
+asked for on 2026-11-27.
+
+**The SDK was read before it was used.** The installed package is `mcp` 2.3.0 (pinned in
+`uv.lock`). Its server class, auth settings, bearer middleware, resource-metadata routes, client
+and thread hand-off were read in the installed source, and the transport was tried on a real
+local socket before a test was written. What the source shows and this sub-step relies on: the
+server takes a token verifier and auth settings together; with `validate_token_resource` the
+SDK refuses a token whose resource is not the server's own address; the metadata is served under
+`/.well-known/oauth-protected-resource` followed by the endpoint's path; a tool that is a plain
+function runs in a worker thread that sees the request's verified token.
+
+**Impact analysis before editing.**
+
+| Changed | Risk | Callers, and what was done |
+|---|---|---|
+| `build_server` (MCP) | LOW: `main` of the stdio server, and the test helper | Two optional keywords (`token_verifier`, `auth`); the stdio server passes neither and is as before |
+| `Settings` | MEDIUM: 12 direct users | Four fields with defaults added (`mcp_resource_url`, `mcp_host`, `mcp_port`, `mcp_allowed_hosts`); no existing field or check changed |
+| New: `feeltriva_mcp/remote.py` | calls `build_server`, `Authenticator`, `build_container` | No change to them |
+
+**Implemented** (decision E113).
+
+- `feeltriva_mcp/remote.py`: `ResourceTokenVerifier` (signature, issuer, expiry, and the
+  audience must name this server's address; the verified token is not kept), `caller()` (the
+  subject and scopes of the verified token, as the service's `Principal`), `build_remote_app`
+  (stateless, JSON answers, Host names checked, https required outside development), `main`.
+- `build_server` takes the verifier and the auth settings; the tools are untouched.
+- Settings and `.env.example`: the server's address, host, port and further Host names.
+- `httpx2`, the HTTP library of the SDK's client, is named among the development dependencies
+  because the tests use it; the lock file changed by that one name and no version (resolved
+  without the network).
+
+**Bugs.** None found in the product.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` / `uv run mypy packages services pipelines` | clean; no issues in 85 files |
+| `uv run pytest` (SQLite, archives included) | 345 passed, 80 skipped |
+| `uv run pytest` on PostgreSQL, archives, object store and `tests/mcp` included; full output saved | 424 passed, 1 skipped |
+| `uv run python -m feeltriva_mcp.remote`, asked with `curl` | metadata served; 401 without a token; 13 tools listed and a tool called with a development token |
+| `detect_changes` before commit | low by its own count (34 symbols, most of them sections of the documents; no flow). Compared with the last commit function by function: `Settings` (four fields added) and `build_server` (two keywords) changed; the other listed symbols only moved |
+
+New tests (11, in `tests/mcp/test_mcp_remote.py`, over a real local socket with tokens signed by a
+key made in the test): no token is answered with 401 and where tokens come from, and the metadata
+names the server and the issuer; a token is accepted when it was issued for this server, also as
+one of several audiences, and refused in eleven other cases (issued for the REST API, for another
+server, for an address that only begins like this one, no audience, another issuer, expired, no
+expiry, no subject, another key, not a token, a development token), never repeating the token; a
+request under another Host name is refused; each tool needs its own scope (six tools refused for
+a read-only token, the session unchanged; a write-only token cannot read or delete; an unknown
+scope gives nothing; another subject does not see the session); what reaches the service is the
+subject and the scopes, and the verified token is empty; the development sign-in and the https
+rule; and the five parity tests of the stdio server, run unchanged with every call going over
+HTTP.
+
+**Limits, stated plainly.**
+
+- No identity provider is connected. The checks are proven with tokens signed by a test key. A
+  real client can use the transport once an issuer exists (real sign-in, M6.4a).
+- With the development sign-in the audience is not checked: a `dev:<name>` token has none. That
+  sign-in is refused outside development and test by the settings.
+- The published metadata does not list the scopes. The SDK publishes only scopes it requires of
+  every request; here each tool has its own.
+- No session is held between requests, so nothing the server would push to a client on its own
+  (notifications) is offered. The tools do not use any.
+- It runs on this machine (port 8100) when started. It is not deployed, and nothing starts it
+  with the API.
+
