@@ -6628,3 +6628,85 @@ text kept; incomplete terms from the service are not shown in part.
   start. Taking the whole agreement back is deleting the conversation.
 - The terms exist in English for India only. Another language or region is another file and
   another version, and the service would have to choose between them; that is not built.
+
+### M3.10 — Saved history
+
+**What it is for.** The plan row and FR11: optional saved history; a caller's conversations
+listed (title, date, state, summary available), reopened, deleted; off unless the person opts in.
+`docs/06` section 10: cards show date, the title the user chose, completed or not, and an
+available summary; a past provisional result is not presented as medical history; production
+history comes from the backend. Before this sub-step the web kept the list in memory and the
+service had no list. Third of the five sub-steps the owner asked for on 2026-11-27.
+
+**Impact analysis before editing.** Two CRITICAL and one HIGH result, reported to the owner in a
+message with the plan before the edit.
+
+| Changed | Risk | Callers, and what was done |
+|---|---|---|
+| `ServiceCore._load` | CRITICAL: every operation on a session, REST and MCP | One keyword, `reading`, off by default. Four read operations pass it; it matters only for a kept conversation after its end. Every operation that changes a session is refused after the end as before (tested for each) |
+| `ServiceCore._session_out` | HIGH: everything that returns a session | Two optional fields added (`saved`, `title`) |
+| Web: `MockAssessmentService.view` | CRITICAL: every session the demo returns | The same two optional fields |
+| `get_next_question`, `delete_session`, `AssessmentService`, `create_app`, MCP `build_server` (`services/mcp/feeltriva_mcp/server.py` read, `tests/mcp` run) | LOW | No question for a conversation that has ended; deleting clears the title; a new mixin, two routes, two tools |
+| Web: `HistoryPage`, `HistoryCard`, `AppProviders`, `seedSession`, `SessionRegistry.create` and `rename`, `StartPage`, `PrivacyPage` | LOW | The page reads the service; the registry no longer holds titles |
+
+**Implemented** (decision E112).
+
+- Migration 0022 (applied to the local database): `sessions.saved`, false for what exists;
+  `sessions.title_encrypted`; an index for one caller's kept conversations.
+- `service_history.py`: `list_sessions` and `update_session`, a third part of the service beside
+  intake and results. `start_session` stores the choice; `delete_session` clears the title and
+  the choice; a kept conversation is read after its end by `get_session`,
+  `get_current_assessment`, `create_summary`, and `get_next_question` answers that there is none.
+- REST: `GET /v1/sessions` (`listSessions`), `PATCH /v1/sessions/{session_id}`
+  (`updateSession`); `PATCH` is allowed for the web's origin. MCP: `list_saved_sessions`,
+  `update_saved_session`, `saved` on `start_assessment`.
+- Contract: both operations, `SessionList`, `SessionListItem`, `SessionUpdate`,
+  `SessionCreate.saved`, `saved` and `title` on a session, added to
+  `packages/contracts/openapi.json`. The test that holds the supplied contract unchanged
+  compared whole paths and could not accept a new method on a supplied path; it now compares
+  every supplied operation, which is what it guards.
+- Web: the history page reads the list from the service in both modes, keeps it on screen while
+  it is read again, names a check without a title "Symptom check", renames and deletes through
+  the service, and shows a check that has ended as one to read or delete. In live mode it has no
+  sample mark and no demo reset. The saved-history switch is off in live mode until turned on;
+  the start page sends the choice. The in-memory registry no longer holds titles.
+
+**Bugs.** None in the product. Two faults of my own new tests, corrected before the commit: a
+browser check picked the navigation entry "New symptom check" for the history card; a first
+version of the page read the list in a way the linter refuses (state set from an effect), and was
+rewritten.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` / `uv run mypy packages services pipelines` | clean; no issues in 84 files |
+| `uv run pytest` (SQLite, archives included) | 334 passed, 80 skipped |
+| `uv run pytest` on PostgreSQL, archives, object store and `tests/mcp` included; full output saved | 413 passed, 1 skipped (14 min 25 s; the browser runs were under way) |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` | clean |
+| `pnpm test` | 192 passed (10 files) |
+| `pnpm e2e:live` (web through the real service, `pnpm dev:api` on port 5173) | first run 61 passed, 1 failed (my check's own locator); after its correction 62 passed, 0 failed (7 new, flow 6) |
+| `pnpm smoke` (design demo, `pnpm dev` on port 5173) | 378 passed, 0 failed |
+| `python -m feeltriva_api.contract` | 41 operations; the internal file is unchanged |
+| `detect_changes` before commit | critical by its own count (92 symbols, 74 flows). Compared with the last commit function by function: `_load`, `_session_out`, `start_session`, `get_session`, `get_next_question`, `get_current_assessment`, `create_summary`, `delete_session`, `Session`, `SessionCreate`, `SessionOut`, `create_app`, MCP `start_assessment`, and in the web the mock's record, `startSession`, `view`, `deleteSession`, the history page and card, `seedSession`, `AppProviders`, the registry changed; the list and update operations (service, routes, tools, web) and `_title` added; the other listed symbols only moved |
+
+New tests (10 on the service, 13 on the web, 7 browser checks): nothing is listed unless kept;
+the list is the caller's own, newest first, and holds nothing reported; another caller sees
+nothing and can change nothing; the title is kept as given, encrypted, and a refused change
+changes nothing; a deleted conversation is gone with its title; a summary is available only while
+the result is of the details as they stand; a kept conversation is read after its end and every
+change is refused; one that was not kept is closed; the same over MCP, with the scopes.
+
+**Limits, stated plainly.**
+
+- With the development sign-in a caller is a new one on every page load. The list in the web
+  therefore holds the checks of the current visit, as before; it lasts between visits only once
+  real sign-in exists (M6.4a). Over MCP and REST with a lasting caller it lasts now.
+- The list gives the 100 newest; there is no paging. The 30 days bound it in practice.
+- The web cannot keep a check that was started with saved history off; the service can
+  (`PATCH`), and so can an MCP client.
+- "Summary available" means the conversation has a result for its details as they stand. A
+  summary is made on request and is not stored.
+- Reading a kept conversation after its end is this project's choice (E112, point 4) and waits
+  for the owner's confirmation.
+

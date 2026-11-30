@@ -18,6 +18,8 @@ import type {
   Question,
   Session,
   SessionCreate,
+  SessionListItem,
+  SessionUpdate,
   Summary,
 } from '../types';
 import {
@@ -26,6 +28,7 @@ import {
   parseDeletionReceipt,
   parseQuestion,
   parseSession,
+  parseSessionList,
   parseSummary,
 } from '../validate';
 import type { AuthTokenProvider } from './auth';
@@ -43,7 +46,7 @@ export interface HttpAssessmentServiceOptions {
 }
 
 interface RequestOptions<T> {
-  method: 'GET' | 'POST' | 'DELETE';
+  method: 'GET' | 'POST' | 'PATCH' | 'DELETE';
   path: string;
   query?: Record<string, string>;
   body?: unknown;
@@ -277,6 +280,21 @@ export class HttpAssessmentService implements AssessmentService {
       path: '/v1/consent',
       mutation: false,
       parse: parseConsent,
+    });
+  }
+
+  listSessions(): Promise<SessionListItem[]> {
+    return this.request({ method: 'GET', path: '/v1/sessions', mutation: false, parse: parseSessionList });
+  }
+
+  /** Setting a title or the choice to keep is the same however often it is sent, so it carries no Idempotency-Key. */
+  updateSession(sessionId: string, input: SessionUpdate): Promise<Session> {
+    return this.request({
+      method: 'PATCH',
+      path: sessionPath(sessionId),
+      body: input,
+      mutation: false,
+      parse: parseSession,
     });
   }
 }

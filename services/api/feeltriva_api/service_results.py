@@ -192,7 +192,7 @@ class ResultOperations(ServiceCore):
         without making a new one. An assessment made for earlier details is not returned: it is not current."""
         principal.require_scope("assessment:read")
         with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id)
+            session = self._load(tx, principal, session_id, reading=True)
             stored = tx.execute(
                 select(Assessment)
                 .where(
@@ -247,7 +247,7 @@ class ResultOperations(ServiceCore):
         principal.require_scope("assessment:export")
 
         def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id)
+            session = self._load(tx, principal, session_id, reading=True)
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
             current = self._current(tx, session_id)
@@ -371,6 +371,8 @@ class ResultOperations(ServiceCore):
             # is not linked to the session yet, so it survives and will only hold the receipt.
             tx.execute(delete(IdempotencyKey).where(IdempotencyKey.session_id == session_id))
             session.demographics = {}
+            session.title_encrypted = None
+            session.saved = False
             session.state = "closed"
             session.deleted_at = self._now()
             self._audit(tx, principal, session_id, "session_deleted", receipt_id=receipt_id)

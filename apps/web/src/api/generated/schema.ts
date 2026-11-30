@@ -11,7 +11,8 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get?: never;
+        /** The conversations the caller chose to keep, newest first. No health content is listed. */
+        get: operations["listSessions"];
         put?: never;
         post: operations["startAssessment"];
         delete?: never;
@@ -33,7 +34,8 @@ export interface paths {
         delete: operations["deleteSession"];
         options?: never;
         head?: never;
-        patch?: never;
+        /** Keep a conversation in the caller's list or take it out, and set or remove its title. Allowed after the conversation has ended. */
+        patch: operations["updateSession"];
         trace?: never;
     };
     "/v1/sessions/{session_id}/observations": {
@@ -186,6 +188,11 @@ export interface components {
              * @default false
              */
             training_consent: boolean;
+            /**
+             * @description Whether the person chose to keep this conversation in their list. False unless they did.
+             * @default false
+             */
+            saved: boolean;
         };
         Session: {
             /** Format: uuid */
@@ -201,6 +208,10 @@ export interface components {
             /** Format: date-time */
             consent_accepted_at?: string;
             training_consent?: boolean;
+            /** @description Whether the conversation is kept in the person's list. */
+            saved?: boolean;
+            /** @description The title the person gave the conversation, if any. */
+            title?: string;
         };
         Observation: {
             feature_id: string;
@@ -359,6 +370,27 @@ export interface components {
                 explanation: string;
             };
         };
+        /** @description A field that is left out is left as it is. */
+        SessionUpdate: {
+            saved?: boolean;
+            /** @description Null or blank takes the title away. */
+            title?: string | null;
+        };
+        SessionListItem: {
+            /** Format: uuid */
+            session_id: string;
+            title?: string;
+            /** Format: date-time */
+            started_at: string;
+            state: string;
+            /** @description The time in which it could be changed is over. It can still be read and deleted. */
+            ended: boolean;
+            /** @description It reached a result for its details as they stand, so a summary of it includes that result. */
+            summary_available: boolean;
+        };
+        SessionList: {
+            sessions: components["schemas"]["SessionListItem"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -368,6 +400,98 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
+    listSessions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SessionList"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Version or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Schema validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Assessment unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
     startAssessment: {
         parameters: {
             query?: never;
@@ -580,6 +704,104 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DeletionReceipt"];
+                };
+            };
+            /** @description Invalid input */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Unauthenticated */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Not found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Version or idempotency conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Schema validation failed */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Rate limited */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Assessment unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    updateSession: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SessionUpdate"];
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Session"];
                 };
             };
             /** @description Invalid input */

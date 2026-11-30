@@ -89,16 +89,19 @@ def build_server(container: Container, authenticated: Callable[[], Principal]) -
         idempotency_key: str,
         demographics: dict[str, Any] | None = None,
         training_consent: bool = False,
+        saved: bool = False,
     ) -> dict[str, Any]:
         """Start an assessment session after the user has read the current terms (get_consent) and agreed to
         them: consent_version must be the version get_consent returned. training_consent is the user's separate
         choice to let the conversation be used to improve the product; leave it false unless they said so.
-        Optional demographics: age_years, gender_identity, clinically_relevant_context."""
+        saved keeps the conversation in the user's own list (list_saved_sessions); leave it false unless they
+        asked for that. Optional demographics: age_years, gender_identity, clinically_relevant_context."""
         body = _parse(
             sc.SessionCreate,
             {
                 "consent_version": consent_version,
                 "training_consent": training_consent,
+                "saved": saved,
                 **({"demographics": demographics} if demographics is not None else {}),
             },
         )
@@ -194,6 +197,26 @@ def build_server(container: Container, authenticated: Callable[[], Principal]) -
         if confirm_delete is not True:
             raise _fail("confirmation_required", "Deletion requires the user's explicit confirmation.")
         return svc.delete_session(principal(), _session_id(session_id), idempotency_key)
+
+    @server.tool()
+    @guarded
+    def list_saved_sessions() -> dict[str, Any]:
+        """The conversations the user chose to keep, newest first: title, start, state, whether it has ended and
+        whether it reached a result. No health content is listed. A past result is not a fact about the user:
+        do not present it as their medical history."""
+        return svc.list_sessions(principal())
+
+    @server.tool()
+    @guarded
+    def update_saved_session(session_id: str, saved: bool | None = None, title: str | None = None) -> dict[str, Any]:
+        """Keep a conversation in the user's list (saved true) or take it out (saved false), and set its title.
+        Leave out what is not to change; an empty title takes the title away. Do this only when the user asked."""
+        data: dict[str, Any] = {}
+        if saved is not None:
+            data["saved"] = saved
+        if title is not None:
+            data["title"] = title
+        return svc.update_session(principal(), _session_id(session_id), _parse(sc.SessionUpdate, data))
 
     return server
 

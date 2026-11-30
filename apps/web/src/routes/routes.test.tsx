@@ -7,11 +7,13 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/api/errors';
 import { DEMO_BANNER_TEXT } from '@/components/DemoBanner';
+import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
 import { DEMO_CONSENT } from '@/fixtures/demoConsent';
 import { SAMPLE_INTAKE_TEXT } from '@/fixtures/sampleContent';
 import { ALLOWED_STORAGE_KEYS, NAV_COLLAPSED_KEY } from '@/state/preferences';
 import { currentObservations } from '@/state/selectors';
-import { createTestServices, renderApp, seedScenario } from '@/test/harness';
+import { createAppServices } from '@/state/services';
+import { createTestServices, renderApp, seedScenario, TEST_CONFIG } from '@/test/harness';
 
 const RESULT_ORDER = [
   'What to do next',
@@ -421,7 +423,8 @@ describe('history', () => {
   it('goes from empty history to a sample, then deletion with an accurate receipt', async () => {
     const { user, services } = renderApp('/history');
 
-    expect(screen.getByRole('heading', { name: 'No saved assessments yet' })).toBeInTheDocument();
+    // The list is the service's, so it is there once the service has answered.
+    expect(await screen.findByRole('heading', { name: 'No saved assessments yet' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Start a sample assessment' }));
 
     const title = await screen.findByRole('heading', { name: 'Sample assessment 1' });
@@ -571,7 +574,11 @@ describe('agreement to the terms', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     // Not ticking the second box is sent as "no", never left for the service to guess.
-    expect(started).toHaveBeenCalledWith({ consent_version: DEMO_CONSENT.version, training_consent: false });
+    expect(started).toHaveBeenCalledWith({
+      consent_version: DEMO_CONSENT.version,
+      training_consent: false,
+      saved: true, // the design demo starts with saved history on
+    });
     const session = services.registry.getSnapshot()[0]?.controller.getSnapshot().session;
     expect(session).toMatchObject({ consent_version: DEMO_CONSENT.version, training_consent: false });
     expect(session?.consent_accepted_at).toEqual(expect.any(String));
@@ -583,7 +590,11 @@ describe('agreement to the terms', () => {
     await agreeAndDescribe(user, { improve: true });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
-    expect(started).toHaveBeenCalledWith({ consent_version: DEMO_CONSENT.version, training_consent: true });
+    expect(started).toHaveBeenCalledWith({
+      consent_version: DEMO_CONSENT.version,
+      training_consent: true,
+      saved: true,
+    });
   });
 
   it('starts nothing when the terms cannot be read', async () => {
@@ -628,5 +639,99 @@ describe('agreement to the terms', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     expect(started).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('saved history from the service', () => {
+  /** The app as in live mode (no demo controls), with the in-memory service standing in for the API. */
+  function liveServices() {
+    const service = new MockAssessmentService({ latencyMs: 0 });
+    const services = createAppServices({ ...TEST_CONFIG, serviceMode: 'http' }, { assessment: service, mock: null });
+    return { service, services: services as ReturnType<typeof createTestServices> };
+  }
+
+  it('gives a check the title the person chose, through the service', async () => {
+    const { user, services } = renderApp('/history');
+    await user.click(await screen.findByRole('button', { name: 'Start a sample assessment' }));
+    await user.click(await screen.findByRole('button', { name: 'Rename: Sample assessment 1' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rename this assessment' });
+    const field = within(dialog).getByLabelText('Title');
+    await user.clear(field);
+    await user.type(field, 'After the weekend');
+    await user.click(within(dialog).getByRole('button', { name: 'Save title' }));
+
+    expect(await screen.findByRole('heading', { name: 'After the weekend' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Sample assessment 1' })).not.toBeInTheDocument();
+    // The title is the service's: it is what the list returns, not something this page remembers.
+    expect((await services.mock.listSessions()).map((item) => item.title)).toEqual(['After the weekend']);
+    expect(services.mock.requestLog.filter((entry) => entry.method === 'PATCH')).toHaveLength(1);
+  });
+
+  it('shows a check that has ended as one to read or delete, not to continue', async () => {
+    const services = createTestServices();
+    vi.spyOn(services.mock, 'listSessions').mockResolvedValue([
+      {
+        session_id: '22222222-2222-4222-8222-222222222222',
+        started_at: '2026-01-05T09:30:00Z',
+        state: 'result_ready',
+        ended: true,
+        summary_available: true,
+      },
+    ]);
+    renderApp('/history', services);
+
+    // No title was given: the card is named in general words, never from what was reported.
+    const card = (await screen.findByRole('heading', { name: 'Symptom check' })).closest('li')!;
+    expect(within(card).getByText('Ended')).toBeInTheDocument();
+    expect(within(card).getByText(/This check has ended: you can still read it or delete it/)).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'View summary: Symptom check' })).toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: /Open conversation/ })).not.toBeInTheDocument();
+    expect(within(card).getByRole('button', { name: 'Delete: Symptom check' })).toBeInTheDocument();
+  });
+
+  it('says so when the list cannot be read, and reads it again on request', async () => {
+    const services = createTestServices();
+    services.mock.setOffline(true);
+    const { user } = renderApp('/history', services);
+
+    expect(await screen.findByRole('heading', { name: 'We couldn’t load your saved checks' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'No saved assessments yet' })).not.toBeInTheDocument();
+    services.mock.setOffline(false);
+    await user.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(await screen.findByRole('heading', { name: 'No saved assessments yet' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'We couldn’t load your saved checks' })).not.toBeInTheDocument();
+  });
+
+  it('keeps nothing in live mode unless the person turned saved history on', async () => {
+    const { service, services } = liveServices();
+    const started = vi.spyOn(service, 'startSession');
+    const { user } = renderApp('/start', services);
+
+    await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('radio', { name: /Me, and I’m an adult/ }));
+    await user.click(screen.getByRole('checkbox', { name: 'Prefer not to answer' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByLabelText('What have you been feeling?'), 'sample words');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
+
+    expect(started).toHaveBeenCalledWith(expect.objectContaining({ saved: false }));
+    expect(await service.listSessions()).toEqual([]);
+  });
+
+  it('lists in live mode what the service kept, without the demo’s marks and controls', async () => {
+    const { service, services } = liveServices();
+    const kept = await service.startSession({ consent_version: DEMO_CONSENT.version, saved: true });
+    await service.updateSession(kept.session_id, { title: 'A kept check' });
+    await service.startSession({ consent_version: DEMO_CONSENT.version }); // not kept, so not listed
+    renderApp('/history', services);
+
+    expect(await screen.findByRole('heading', { name: 'A kept check' })).toBeInTheDocument();
+    expect(screen.getAllByRole('listitem').filter((item) => item.querySelector('h2'))).toHaveLength(1);
+    expect(screen.getByRole('heading', { name: 'Saved history is off' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Start a symptom check' })).toBeInTheDocument();
+    expect(screen.queryByText('Sample sessions')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Reset demo history' })).not.toBeInTheDocument();
   });
 });

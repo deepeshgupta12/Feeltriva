@@ -37,8 +37,11 @@ const SCRIPTED_ANSWERS: Record<string, { value: AnswerValue; label: string }> = 
 
 async function seedSession(context: ScenarioRunContext, scenario: ScenarioId): Promise<AssessmentController> {
   context.mock.setScenario(scenario);
-  const session = await context.mock.startSession({ consent_version: CONSENT_VERSION });
-  const controller = context.registry.create(session);
+  // What a scenario seeds is kept in the list, as the demo's history always showed it. The conversation of the
+  // "session expired" scenario is not: it stands for one that ended and was not kept.
+  const saved = scenario !== 'session_expired';
+  const session = await context.mock.startSession({ consent_version: CONSENT_VERSION, saved });
+  const controller = context.registry.create(session, { listed: saved });
   await controller.sendText(SAMPLE_INTAKE_TEXT);
   return controller;
 }

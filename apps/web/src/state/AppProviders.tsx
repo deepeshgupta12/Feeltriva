@@ -24,7 +24,9 @@ export function AppProviders({ children, services: injected }: AppProvidersProps
 
   // --- Preferences -------------------------------------------------------
   const [navCollapsed, setNavCollapsedState] = useState<boolean>(() => readNavCollapsed());
-  const [historyEnabled, setHistoryEnabled] = useState(true);
+  // Saved history is off unless the person turns it on. The design demo starts with it on, so that its sample
+  // sessions are listed.
+  const [historyEnabled, setHistoryEnabled] = useState(() => services.config.serviceMode === 'mock');
   const [trainingConsent, setTrainingConsent] = useState(false);
 
   const setNavCollapsed = useCallback((collapsed: boolean) => {

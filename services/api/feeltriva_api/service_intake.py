@@ -27,7 +27,7 @@ from .models import (
     SessionMessage,
     SessionObservation,
 )
-from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, ServiceCore
+from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, ServiceCore, aware
 
 
 class IntakeOperations(ServiceCore):
@@ -47,6 +47,7 @@ class IntakeOperations(ServiceCore):
                 observation_version=0,
                 consent_version=payload.consent_version,
                 training_consent=payload.training_consent,
+                saved=payload.saved,
                 demographics=demographics,
                 created_at=self._now(),  # the time of the agreement
                 expires_at=self._now() + timedelta(minutes=self._settings.session_ttl_minutes),
@@ -60,6 +61,7 @@ class IntakeOperations(ServiceCore):
                 "session_started",
                 consent_version=payload.consent_version,
                 training_consent=payload.training_consent,
+                saved=payload.saved,
                 state=state,
             )
             return self._session_out(session, []), session.session_id
@@ -69,7 +71,7 @@ class IntakeOperations(ServiceCore):
     def get_session(self, principal: Principal, session_id: uuid.UUID) -> dict[str, Any]:
         principal.require_scope("assessment:read")
         with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id)
+            session = self._load(tx, principal, session_id, reading=True)
             return self._session_out(session, self._current(tx, session_id))
 
     def submit_observations(
@@ -307,9 +309,11 @@ class IntakeOperations(ServiceCore):
     ) -> dict[str, Any] | None:
         principal.require_scope("assessment:read")
         with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id)
+            session = self._load(tx, principal, session_id, reading=True)
             if session.observation_version != observation_version:
                 raise stale_version(session.observation_version)
+            if aware(session.expires_at) <= self._now():
+                return None  # a kept conversation that has ended is read, not continued (M3.10)
             facts = self._facts(self._current(tx, session_id), session.demographics, confirmed_only=False)
             screening = screen(self._bundle, facts)
             if session.state in PAUSED_STATES or screening.escalation or screening.scope_exclusion:

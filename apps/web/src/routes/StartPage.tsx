@@ -223,6 +223,8 @@ export function StartPage() {
           // The version of the terms that were on screen when the box was ticked, and the separate choice.
           consent_version: currentTerms.version,
           training_consent: trainingConsent,
+          // Kept in the person's list only when saved history is on (privacy settings).
+          saved: historyEnabled,
           ...(demographics ? { demographics } : {}),
         });
         controller = registry.create(session, { listed: historyEnabled });

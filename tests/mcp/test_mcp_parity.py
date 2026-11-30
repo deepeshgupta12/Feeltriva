@@ -26,6 +26,8 @@ EXPECTED_TOOLS = {
     "get_condition_information",
     "create_consultation_summary",
     "delete_session",
+    "list_saved_sessions",
+    "update_saved_session",
 }
 
 

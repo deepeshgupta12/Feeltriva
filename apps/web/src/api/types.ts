@@ -11,11 +11,18 @@ type Schemas = components['schemas'];
 
 export type Demographics = Schemas['Demographics'];
 /**
- * `training_consent` may be left out: the service then records that it was not given. (The generated type
- * marks every field that has a default as always present, which holds for what the service stores, not for
- * what a client has to send.)
+ * `training_consent` and `saved` may be left out: the service then records that the choice was not made. (The
+ * generated type marks every field that has a default as always present, which holds for what the service
+ * stores, not for what a client has to send.)
  */
-export type SessionCreate = Omit<Schemas['SessionCreate'], 'training_consent'> & { training_consent?: boolean };
+export type SessionCreate = Omit<Schemas['SessionCreate'], 'training_consent' | 'saved'> & {
+  training_consent?: boolean;
+  saved?: boolean;
+};
+/** One conversation the person chose to keep, as the list gives it: no health content (`GET /v1/sessions`). */
+export type SessionListItem = Schemas['SessionListItem'];
+/** What may be changed about a conversation as a whole: kept or not, and its title. */
+export type SessionUpdate = Schemas['SessionUpdate'];
 /** The terms a person agrees to before a check starts (`GET /v1/consent`). */
 export type Consent = Schemas['Consent'];
 export type Session = Schemas['Session'];

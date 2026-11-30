@@ -95,7 +95,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             CORSMiddleware,
             allow_origins=settings.cors_origins,
             allow_credentials=False,
-            allow_methods=["GET", "POST", "DELETE"],
+            allow_methods=["GET", "POST", "PATCH", "DELETE"],
             allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
             # Retry-After is read by the web app after a 429; a browser shows a script only the headers named here.
             expose_headers=["X-Request-ID", "Retry-After"],
@@ -181,6 +181,14 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.post("/v1/sessions", status_code=201, operation_id="startAssessment")
     def start_assessment(body: sc.SessionCreate, who: Who, key: Key) -> JSONResponse:
         return JSONResponse(svc.start_session(who, body, key), status_code=201)
+
+    @app.get("/v1/sessions", operation_id="listSessions")
+    def list_sessions(who: Who) -> JSONResponse:
+        return JSONResponse(svc.list_sessions(who))
+
+    @app.patch("/v1/sessions/{session_id}", operation_id="updateSession")
+    def update_session(session_id: uuid.UUID, body: sc.SessionUpdate, who: Who) -> JSONResponse:
+        return JSONResponse(svc.update_session(who, session_id, body))
 
     @app.get("/v1/sessions/{session_id}", operation_id="getSession")
     def get_session(session_id: uuid.UUID, who: Who) -> JSONResponse:

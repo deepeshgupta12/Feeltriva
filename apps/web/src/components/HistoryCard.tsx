@@ -12,6 +12,10 @@ interface HistoryCardProps {
   /** A current result exists for the saved details. */
   completed: boolean;
   summaryAvailable: boolean;
+  /** The time in which the check could be changed is over: it can be read and deleted, not continued. */
+  ended: boolean;
+  /** Sample content of the design demo, marked as such. */
+  sample: boolean;
   onRename: () => void;
   onDelete: () => void;
 }
@@ -27,6 +31,8 @@ export function HistoryCard({
   createdAt,
   completed,
   summaryAvailable,
+  ended,
+  sample,
   onRename,
   onDelete,
 }: HistoryCardProps) {
@@ -40,12 +46,14 @@ export function HistoryCard({
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <SampleTag />
+          {sample ? <SampleTag /> : null}
           <StatusBadge tone={completed ? 'info' : 'neutral'}>{completed ? 'Completed' : 'Incomplete'}</StatusBadge>
+          {ended ? <StatusBadge tone="neutral">Ended</StatusBadge> : null}
         </div>
       </div>
       <p className="mt-2 text-[0.9375rem] text-ink-secondary">
         {summaryAvailable ? 'A consultation summary is available.' : 'No summary has been prepared yet.'}
+        {ended ? ' This check has ended: you can still read it or delete it, and you cannot add to it.' : null}
       </p>
       <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
         <ButtonLink
@@ -57,15 +65,17 @@ export function HistoryCard({
         >
           {summaryAvailable ? 'View summary' : 'Prepare summary'}
         </ButtonLink>
-        <ButtonLink
-          to={`/assess/${sessionId}`}
-          size="sm"
-          variant="secondary"
-          icon={<MessagesSquare aria-hidden="true" className="size-4 shrink-0" />}
-          aria-label={`Open conversation: ${title}`}
-        >
-          Open conversation
-        </ButtonLink>
+        {ended ? null : (
+          <ButtonLink
+            to={`/assess/${sessionId}`}
+            size="sm"
+            variant="secondary"
+            icon={<MessagesSquare aria-hidden="true" className="size-4 shrink-0" />}
+            aria-label={`Open conversation: ${title}`}
+          >
+            Open conversation
+          </ButtonLink>
+        )}
         <Button
           size="sm"
           variant="ghost"

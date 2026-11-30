@@ -16,6 +16,7 @@ import { useRegistryEntries, usePageMeta } from '@/state/hooks';
 import { usePreferences } from '@/state/preferencesContext';
 import { currentObservations, observationLabel } from '@/state/selectors';
 import type { RegistryEntry } from '@/state/SessionRegistry';
+import { useServices } from '@/state/services';
 
 function SettingsSection({
   id,
@@ -55,7 +56,8 @@ function exportPreview(entries: readonly RegistryEntry[]): string {
       const snapshot = entry.controller.getSnapshot();
       const observations = currentObservations(snapshot.session);
       const lines = [
-        `${entry.title} · ${formatDateTime(entry.createdAt)}`,
+        // The title is the one the person gave the check, if any; nothing is made up from what they reported.
+        `${snapshot.session?.title ?? 'Symptom check'} · ${formatDateTime(entry.createdAt)}`,
         `  State: ${snapshot.session?.state ?? 'unknown'}`,
         `  Saved details (${observations.length}):`,
         ...observations.map((observation) => `    - ${observationLabel(observation)} [${observation.presence}]`),
@@ -70,6 +72,7 @@ function exportPreview(entries: readonly RegistryEntry[]): string {
 export function PrivacyPage() {
   usePageMeta('Privacy settings', { noindex: true });
   const { historyEnabled, setHistoryEnabled, trainingConsent, setTrainingConsent } = usePreferences();
+  const { mock } = useServices();
   const entries = useRegistryEntries();
   const active = entries.filter(isActive);
 
@@ -120,7 +123,11 @@ export function PrivacyPage() {
         <SettingsSection id="history-heading" title="Saved history">
           <Switch
             label="Keep new assessments under Saved summaries"
-            description="Optional. In this demo, history lives in this page’s memory only and is cleared on reload."
+            description={
+              mock
+                ? 'Optional. In this demo, history lives in this page’s memory only and is cleared on reload.'
+                : 'Optional, and off unless you turn it on. A check you start while this is on is kept in your list, so that you can find it again.'
+            }
             checked={historyEnabled}
             onCheckedChange={setHistoryEnabled}
           />

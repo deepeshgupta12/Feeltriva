@@ -40,6 +40,8 @@ import {
   type ServerSessionState,
   type Session,
   type SessionCreate,
+  type SessionListItem,
+  type SessionUpdate,
   type Summary,
 } from '../types';
 
@@ -62,6 +64,9 @@ interface MockSessionRecord {
   consent_version: string;
   consent_accepted_at: string;
   training_consent: boolean;
+  /** Kept in the person's list, with the title shown there. */
+  saved: boolean;
+  title?: string;
   /** Append-only observation log, including superseded revisions. */
   records: ObservationRecord[];
   answered: Set<string>;
@@ -104,6 +109,7 @@ export class MockAssessmentService implements AssessmentService {
   private outage = false;
   private dropNextResponse = false;
   private requestCounter = 0;
+  private savedCount = 0;
 
   constructor(options: MockAssessmentServiceOptions = {}) {
     this.latencyMs = options.latencyMs ?? 0;
@@ -197,6 +203,7 @@ export class MockAssessmentService implements AssessmentService {
     this.sessions.clear();
     this.handledKeys.clear();
     this.requestLog.length = 0;
+    this.savedCount = 0;
     this.offline = false;
     this.outage = false;
     this.dropNextResponse = false;
@@ -236,6 +243,7 @@ export class MockAssessmentService implements AssessmentService {
         consent_version: input.consent_version,
         consent_accepted_at: this.now().toISOString(),
         training_consent: input.training_consent === true,
+        saved: input.saved === true,
         records: [],
         answered: new Set(),
         conflictArmed: profile.armsConflict === true,
@@ -244,6 +252,11 @@ export class MockAssessmentService implements AssessmentService {
       };
       if (input.demographics) {
         record.demographics = structuredClone(input.demographics);
+      }
+      if (record.saved) {
+        // Sample content: the demo names what it keeps, so that the list has something to show.
+        this.savedCount += 1;
+        record.title = `Sample assessment ${this.savedCount}`;
       }
       if (profile.startsWithOutage) {
         this.outage = true;
@@ -358,6 +371,8 @@ export class MockAssessmentService implements AssessmentService {
         receipt_id: `demo-receipt-${record.session_id.slice(0, 8)}`,
       };
       record.state = 'closed';
+      record.saved = false;
+      delete record.title;
       return { ...record.deletion };
     });
   }
@@ -462,7 +477,11 @@ export class MockAssessmentService implements AssessmentService {
       consent_version: record.consent_version,
       consent_accepted_at: record.consent_accepted_at,
       training_consent: record.training_consent,
+      saved: record.saved,
     };
+    if (record.title !== undefined) {
+      session.title = record.title;
+    }
     if (record.demographics) {
       session.demographics = structuredClone(record.demographics);
     }
@@ -860,6 +879,46 @@ export class MockAssessmentService implements AssessmentService {
   async getConsent(): Promise<Consent> {
     await this.transport('GET', '/v1/consent', null);
     return structuredClone(DEMO_CONSENT);
+  }
+
+  /** The kept conversations, newest first, with what the list of the service holds and nothing more. */
+  async listSessions(): Promise<SessionListItem[]> {
+    await this.transport('GET', '/v1/sessions', null);
+    return [...this.sessions.values()]
+      .filter((record) => record.saved && !record.deletion)
+      .reverse()
+      .map((record) => ({
+        session_id: record.session_id,
+        ...(record.title !== undefined ? { title: record.title } : {}),
+        started_at: record.consent_accepted_at,
+        state: record.state,
+        ended: record.expired,
+        summary_available: record.assessment?.observation_version === record.observation_version,
+      }));
+  }
+
+  /** As the service: allowed after a conversation has ended, refused for one that is deleted or unknown. */
+  async updateSession(sessionId: string, input: SessionUpdate): Promise<Session> {
+    await this.transport('PATCH', sessionPath(sessionId), null);
+    const record = this.sessions.get(sessionId);
+    if (!record || record.deletion) {
+      throw this.error(404, 'session_not_found', 'This assessment was not found.');
+    }
+    const title = typeof input.title === 'string' ? input.title.trim() : input.title;
+    if ((input.saved === undefined && input.title === undefined) || (typeof title === 'string' && title.length > 80)) {
+      throw this.error(422, 'validation_failed', 'Give a title of at most 80 characters, or the choice to keep.');
+    }
+    if (input.saved !== undefined) {
+      record.saved = input.saved;
+    }
+    if (input.title !== undefined) {
+      if (title) {
+        record.title = title;
+      } else {
+        delete record.title;
+      }
+    }
+    return this.view(record);
   }
 }
 

@@ -25,6 +25,8 @@ class SessionCreate(_Strict):
     consent_version: str = Field(min_length=1)
     # A separate choice from the agreement to use the service; false unless the person makes it (M3.16).
     training_consent: bool = False
+    # Whether the person chose to keep this conversation in their list; false unless they did (M3.10).
+    saved: bool = False
     demographics: Demographics | None = None
 
 
@@ -102,6 +104,9 @@ class SessionOut(_Strict):
     consent_version: str | None = None
     consent_accepted_at: datetime | None = None
     training_consent: bool | None = None
+    # Whether it is kept in the person's list, and the title they gave it (M3.10).
+    saved: bool | None = None
+    title: str | None = None
 
 
 class Candidate(_Strict):
@@ -183,6 +188,37 @@ class ErrorOut(_Strict):
 
 
 _REQUIRED_NULLABLE = {"knowledge", "rules", "model", "prompt", "source_url", "feature_id"}
+
+
+class SessionUpdate(_Strict):
+    """What a person may change about a conversation as a whole (M3.10). A field that is left out is left as it
+    is; a title that is null or blank takes the title away."""
+
+    saved: bool | None = None
+    title: str | None = Field(default=None, max_length=80)
+
+    @model_validator(mode="after")
+    def _something_to_change(self) -> SessionUpdate:
+        if not self.model_fields_set & {"saved", "title"}:
+            raise ValueError("provide 'saved' or 'title'")
+        if "saved" in self.model_fields_set and self.saved is None:
+            raise ValueError("'saved' is true or false")
+        return self
+
+
+class SessionListItem(_Strict):
+    session_id: uuid.UUID
+    title: str | None = None
+    started_at: datetime
+    state: str
+    # The time in which it could be changed is over; it can still be read and deleted.
+    ended: bool
+    # It reached a result for its details as they stand, so a summary of it includes that result.
+    summary_available: bool
+
+
+class SessionList(_Strict):
+    sessions: list[SessionListItem]
 
 
 def _prune(value: Any) -> Any:

@@ -258,8 +258,12 @@ These are the places where the frontend had to choose. Please confirm or correct
    version `demo-consent-0`).
 9. **Deletion status** cannot be polled (no endpoint), so the receipt shows exactly the status
    returned by `DELETE`. “Deletion scheduled” is never upgraded to “completed” by the client.
-10. **History.** There is no endpoint that lists a user’s sessions, so “Saved summaries” only
-    lists sessions created since the page loaded.
+10. **History.** Since M3.10 “Saved summaries” reads `GET /v1/sessions`: the checks the person
+    chose to keep, as the service lists them. A check is kept when the saved-history switch
+    (privacy page) was on when it was started; the switch is off in live mode until it is turned
+    on, and on in the design demo. Renaming and deleting go through the service. With the
+    development sign-in the caller is a new one on every page load, so the list holds the checks
+    of the current visit only; nothing is written to browser storage to change that.
 
 ### Not backed by REST yet
 

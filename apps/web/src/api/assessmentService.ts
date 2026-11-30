@@ -8,6 +8,8 @@ import type {
   Question,
   Session,
   SessionCreate,
+  SessionListItem,
+  SessionUpdate,
   Summary,
 } from './types';
 
@@ -50,4 +52,8 @@ export interface AssessmentService {
   createSummary(sessionId: string, input: AssessmentRequest): Promise<Summary>;
   /** DELETE /v1/sessions/{session_id} */
   deleteSession(sessionId: string): Promise<DeletionReceipt>;
+  /** GET /v1/sessions — the conversations the caller chose to keep, newest first. No health content. */
+  listSessions(): Promise<SessionListItem[]>;
+  /** PATCH /v1/sessions/{session_id} — keep or take out of the list, set or remove the title. */
+  updateSession(sessionId: string, input: SessionUpdate): Promise<Session>;
 }

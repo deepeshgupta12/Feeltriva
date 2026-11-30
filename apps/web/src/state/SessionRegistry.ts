@@ -9,9 +9,7 @@ export interface RegistryEntry {
   createdAt: Date;
   /** Creation sequence, used to keep a stable newest-first order. */
   order: number;
-  /** Title chosen by the user. Never derived from symptoms. */
-  title: string;
-  /** Whether the session appears in "Saved summaries" (the saved-history preference). */
+  /** Whether the session was kept in "Saved summaries" when it was started in this visit. */
   listed: boolean;
 }
 
@@ -20,8 +18,7 @@ export interface RegistryEntry {
  *
  * This is the only place session view state lives. It is never written to localStorage,
  * sessionStorage, IndexedDB or a cache, so reloading the page clears every health detail.
- * (specs/openapi.json has no "list my sessions" endpoint; production history must come
- * from the authenticated backend.)
+ * The list of kept conversations and their titles are the service's (`listSessions`), not this index's.
  */
 export class SessionRegistry {
   private readonly service: AssessmentService;
@@ -30,7 +27,6 @@ export class SessionRegistry {
   private readonly listeners = new Set<() => void>();
   private readonly now: () => Date;
   private snapshot: readonly RegistryEntry[] = [];
-  private createdCount = 0;
   private order = 0;
 
   constructor(service: AssessmentService, options: { now?: () => Date } = {}) {
@@ -49,16 +45,14 @@ export class SessionRegistry {
   readonly getSnapshot = (): readonly RegistryEntry[] => this.snapshot;
 
   /** Registers a session that was just created with `startSession`. */
-  create(session: Session, options: { listed?: boolean; title?: string } = {}): AssessmentController {
+  create(session: Session, options: { listed?: boolean } = {}): AssessmentController {
     const controller = new AssessmentController(this.service, session.session_id, session);
-    this.createdCount += 1;
     this.order += 1;
     this.add({
       sessionId: session.session_id,
       controller,
       createdAt: this.now(),
       order: this.order,
-      title: options.title ?? `Sample assessment ${this.createdCount}`,
       listed: options.listed ?? true,
     });
     return controller;
@@ -77,7 +71,6 @@ export class SessionRegistry {
       controller,
       createdAt: this.now(),
       order: this.order,
-      title: 'Assessment',
       // Sessions opened by URL are not added to the history list.
       listed: false,
     });
@@ -96,15 +89,6 @@ export class SessionRegistry {
 
   get(sessionId: string): RegistryEntry | undefined {
     return this.entries.get(sessionId);
-  }
-
-  rename(sessionId: string, title: string): void {
-    const entry = this.entries.get(sessionId);
-    const trimmed = title.trim();
-    if (entry && trimmed.length > 0) {
-      this.entries.set(sessionId, { ...entry, title: trimmed.slice(0, 80) });
-      this.emit();
-    }
   }
 
   /** Removes an entry from memory (for example after its deletion receipt was dismissed). */

@@ -108,8 +108,11 @@ def test_error_responses_match_contract(api: Api, other: Api, client, validate):
 
 def test_the_supplied_contract_is_whole_and_unchanged_inside_the_products_contract(openapi, supplied_openapi):
     """Additions only (M3.12): every supplied operation and every supplied field is there as it was supplied."""
+    # Operation by operation: a supplied path may gain a method the supplied contract does not have (M3.10 adds
+    # the list to `/v1/sessions`), and what was supplied on it stays as it was.
     for path, item in supplied_openapi["paths"].items():
-        assert openapi["paths"][path] == item, path
+        for method, operation in item.items():
+            assert openapi["paths"][path][method] == operation, (method, path)
     for name, schema in supplied_openapi["components"]["schemas"].items():
         ours = openapi["components"]["schemas"][name]
         assert ours.get("required", []) == schema.get("required", []), name
@@ -131,6 +134,8 @@ def test_the_supplied_contract_is_whole_and_unchanged_inside_the_products_contra
         ("/v1/sessions/{session_id}/assessment", "get"): "getCurrentAssessment",
         ("/v1/conditions/{disease_id}", "get"): "getConditionInformation",
         ("/v1/consent", "get"): "getConsent",
+        ("/v1/sessions", "get"): "listSessions",
+        ("/v1/sessions/{session_id}", "patch"): "updateSession",
     }
 
 

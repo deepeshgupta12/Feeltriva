@@ -565,3 +565,31 @@ describe('the demo service and the terms', () => {
     });
   });
 });
+
+describe('the demo service and saved history', () => {
+  it('lists only what was chosen to be kept, newest first, and forgets what is deleted', async () => {
+    const mock = new MockAssessmentService({ latencyMs: 0 });
+    await mock.startSession({ consent_version: CONSENT_VERSION });
+    expect(await mock.listSessions()).toEqual([]);
+
+    const first = await mock.startSession({ consent_version: CONSENT_VERSION, saved: true });
+    const second = await mock.startSession({ consent_version: CONSENT_VERSION, saved: true });
+    expect((await mock.listSessions()).map((item) => item.session_id)).toEqual([second.session_id, first.session_id]);
+    expect((await mock.listSessions())[1]).toMatchObject({ ended: false, summary_available: false, state: 'intake' });
+
+    expect((await mock.updateSession(first.session_id, { title: '  Mine  ' })).title).toBe('Mine');
+    expect((await mock.updateSession(first.session_id, { title: null })).title).toBeUndefined();
+    await expect(mock.updateSession(first.session_id, { title: 'x'.repeat(81) })).rejects.toMatchObject({
+      status: 422,
+    });
+    await expect(mock.updateSession(first.session_id, {})).rejects.toMatchObject({ status: 422 });
+
+    expect((await mock.updateSession(second.session_id, { saved: false })).saved).toBe(false);
+    expect((await mock.listSessions()).map((item) => item.session_id)).toEqual([first.session_id]);
+    await mock.deleteSession(first.session_id);
+    expect(await mock.listSessions()).toEqual([]);
+    await expect(mock.updateSession(first.session_id, { saved: true })).rejects.toMatchObject({
+      code: 'session_not_found',
+    });
+  });
+});

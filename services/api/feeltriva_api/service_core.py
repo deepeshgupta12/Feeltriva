@@ -133,6 +133,7 @@ class ServiceCore:
         *,
         lock: bool = False,
         allow_expired: bool = False,
+        reading: bool = False,
     ) -> Session:
         stmt = select(Session).where(
             Session.session_id == session_id,
@@ -145,7 +146,10 @@ class ServiceCore:
         if session is None:
             raise not_found()
         if not allow_expired and aware(session.expires_at) <= self._now():
-            raise ApiError(403, "session_expired", "This session has ended. Start a new symptom check.")
+            # A conversation the person chose to keep can still be read after it has ended (M3.10). It cannot
+            # be changed: only an operation that reads says `reading`.
+            if not (reading and session.saved):
+                raise ApiError(403, "session_expired", "This session has ended. Start a new symptom check.")
         return session
 
     def _bump(self, tx: Tx, session: Session, expected: int) -> int:
@@ -231,6 +235,9 @@ class ServiceCore:
                 consent_version=session.consent_version,
                 consent_accepted_at=aware(session.created_at) if session.created_at else None,
                 training_consent=bool(session.training_consent),
+                # Whether it is kept in the person's list, and the title they gave it (M3.10).
+                saved=bool(session.saved),
+                title=self._title(session),
             )
         )
 
@@ -253,3 +260,7 @@ class ServiceCore:
                 redacted_metadata=meta,
             )
         )
+
+    def _title(self, session: Session) -> str | None:
+        """The title the person gave a conversation, or none. It is their own text and is stored encrypted."""
+        return self._cipher.decrypt(session.title_encrypted) if session.title_encrypted else None

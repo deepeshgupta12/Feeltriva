@@ -3,7 +3,7 @@
  * contract; anything else becomes an `invalid_response` error instead of a partial result.
  */
 import { ApiError } from './errors';
-import type { Assessment, Consent, DeletionReceipt, Question, Session, Summary } from './types';
+import type { Assessment, Consent, DeletionReceipt, Question, Session, SessionListItem, Summary } from './types';
 
 const PRESENCE = ['present', 'absent', 'uncertain', 'not_asked'];
 const ASSESSMENT_STATUS = [
@@ -157,4 +157,22 @@ export function parseConsent(value: unknown): Consent {
     fail('terms', 'training');
   }
   return value as unknown as Consent;
+}
+
+/** The list of kept conversations. One entry that cannot be read means the list is not shown in part. */
+export function parseSessionList(value: unknown): SessionListItem[] {
+  if (!isRec(value) || !Array.isArray(value.sessions)) fail('list of conversations', 'sessions');
+  const sessions: unknown[] = value.sessions;
+  for (const item of sessions) {
+    if (!isRec(item)) fail('list of conversations', 'entry');
+    if (!isString(item.session_id)) fail('list of conversations', 'session_id');
+    if (item.title !== undefined && !isString(item.title)) fail('list of conversations', 'title');
+    if (!isString(item.started_at) || Number.isNaN(Date.parse(item.started_at))) {
+      fail('list of conversations', 'started_at');
+    }
+    if (!isString(item.state)) fail('list of conversations', 'state');
+    if (typeof item.ended !== 'boolean') fail('list of conversations', 'ended');
+    if (typeof item.summary_available !== 'boolean') fail('list of conversations', 'summary_available');
+  }
+  return sessions as SessionListItem[];
 }

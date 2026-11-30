@@ -451,6 +451,89 @@ async function answerCurrent(page, wording, act) {
   check('flow 5: no console errors or page errors', problems.length === 0, problems.join(' | '));
 }
 
+// ----------------------------------------------------------------------------
+// Flow 6: saved history is the service's list. Nothing is kept unless the person turned it on; a kept
+// check is listed without anything they reported, takes the title they give it, and is gone once deleted
+// (M3.10). The page is never reloaded here: the development caller is a new one on every page load.
+// ----------------------------------------------------------------------------
+{
+  const { context, page, problems, api } = await newPage();
+  await page.goto(`${BASE}/settings/privacy`);
+  const keep = page.getByRole('switch', { name: /Keep new assessments/ });
+  await keep.waitFor({ timeout: 15000 });
+  check(
+    'history: saved history is off until the person turns it on',
+    (await keep.getAttribute('aria-checked')) === 'false',
+  );
+  await keep.click();
+  check('history: it can be turned on', (await keep.getAttribute('aria-checked')) === 'true');
+
+  await page.getByRole('link', { name: 'New symptom check' }).first().click();
+  await page.getByRole('checkbox', { name: /I have read this and agree/ }).check();
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.getByRole('radio', { name: /I’m an adult/ }).check();
+  await page.getByLabel('Age in years').fill('34');
+  await page.getByRole('button', { name: 'Continue' }).click();
+  await page.locator('textarea').first().fill('alpha for a while, private words');
+  const starting = page.waitForResponse(
+    (response) => response.request().method() === 'POST' && new URL(response.url()).pathname === '/v1/sessions',
+  );
+  await page.getByRole('button', { name: 'Continue' }).click();
+  const started = await starting;
+  check(
+    'history: the check is started as one to keep',
+    started.request().postDataJSON().saved === true && (await started.json()).saved === true,
+  );
+  await page.waitForURL(/\/assess\/[0-9a-f-]{36}$/, { timeout: 15000 });
+  await waitForInterpretation(page);
+
+  const listing = page.waitForResponse(
+    (response) => response.request().method() === 'GET' && new URL(response.url()).pathname === '/v1/sessions',
+  );
+  await page.getByRole('link', { name: 'Saved summaries' }).first().click();
+  const listed = await (await listing).json();
+  await page.getByRole('heading', { name: 'Symptom check', exact: true }).waitFor({ timeout: 15000 });
+  // The card is the list entry that holds the heading; "New symptom check" in the navigation is not it.
+  const card = page
+    .getByRole('listitem')
+    .filter({ has: page.getByRole('heading', { name: 'Symptom check', exact: true }) });
+  const cardText = await card.first().innerText();
+  check(
+    'history: the list comes from the service and holds nothing the person reported',
+    listed.sessions.length === 1 &&
+      !JSON.stringify(listed).includes('alpha') &&
+      !/alpha|private words/i.test(cardText) &&
+      /Incomplete/.test(cardText),
+    cardText.replace(/\s+/g, ' ').slice(0, 160),
+  );
+
+  await page.getByRole('button', { name: 'Rename: Symptom check' }).click();
+  const rename = page.getByRole('dialog', { name: 'Rename this assessment' });
+  await rename.getByLabel('Title').fill('After the weekend');
+  await rename.getByRole('button', { name: 'Save title' }).click();
+  await page.getByRole('heading', { name: 'After the weekend' }).waitFor({ timeout: 15000 });
+  check(
+    'history: the title the person gave is kept by the service',
+    api.some((call) => call.method === 'PATCH' && call.path === '/v1/sessions/:id' && call.status === 200),
+  );
+
+  await page.getByRole('button', { name: 'Delete: After the weekend' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Delete this assessment?' })
+    .getByRole('button', { name: 'Delete assessment' })
+    .click();
+  await page.getByRole('heading', { name: 'Deletion scheduled' }).waitFor({ timeout: 15000 });
+  await page.getByRole('heading', { name: 'No saved assessments yet' }).waitFor({ timeout: 15000 });
+  check(
+    'history: a deleted check is gone from the list, with a receipt that claims no more than the service said',
+    api.some((call) => call.method === 'DELETE' && call.status === 200) &&
+      (await page.getByRole('heading', { name: 'Deletion completed' }).count()) === 0,
+  );
+  await shot(page, 'live-history');
+  await context.close();
+  check('flow 6: no console errors or page errors', problems.length === 0, problems.join(' | '));
+}
+
 await browser.close();
 console.log(`\n${passed} passed, ${failures.length} failed (${passed + failures.length} checks)`);
 if (failures.length > 0) {

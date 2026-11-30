@@ -218,6 +218,8 @@ class Session(Base):
     observation_version: Mapped[int] = mapped_column(BigInt, default=0)
     consent_version: Mapped[str] = mapped_column(Text)
     training_consent: Mapped[bool] = mapped_column(Boolean, default=False)  # a separate choice (M3.16)
+    saved: Mapped[bool] = mapped_column(Boolean, default=False)  # kept in the person's list (M3.10)
+    title_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)  # the person's own title
     demographics: Mapped[Any] = mapped_column(Json, default=dict)
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
     expires_at: Mapped[datetime] = mapped_column(TZ)

@@ -431,3 +431,44 @@ describe('the terms', () => {
     });
   });
 });
+
+describe('saved history', () => {
+  const item = {
+    session_id: SESSION_ID,
+    title: 'A kept check',
+    started_at: '2026-01-05T09:30:00Z',
+    state: 'result_ready',
+    ended: false,
+    summary_available: true,
+  };
+
+  it('reads the list of kept conversations', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json({ sessions: [item] })));
+    await expect(createService(fetchMock).listSessions()).resolves.toEqual([item]);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('http://api.test/v1/sessions');
+    expect(init?.method).toBe('GET');
+  });
+
+  it.each([
+    ['no list', {}],
+    ['an entry without a start', { sessions: [{ ...item, started_at: undefined }] }],
+    ['an entry whose start is not a time', { sessions: [{ ...item, started_at: 'soon' }] }],
+    ['an entry that does not say whether it has ended', { sessions: [{ ...item, ended: 'no' }] }],
+    ['a title that is not text', { sessions: [{ ...item, title: 7 }] }],
+  ])('does not show a list in part: %s', async (_name, body) => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json(body)));
+    expect((await rejection(createService(fetchMock).listSessions())).kind).toBe('invalid_response');
+  });
+
+  it('changes the title or the choice to keep with PATCH and no Idempotency-Key', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json({ ...session, saved: true, title: 'New' })));
+    const updated = await createService(fetchMock).updateSession(SESSION_ID, { title: 'New' });
+    expect(updated.title).toBe('New');
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`http://api.test/v1/sessions/${SESSION_ID}`);
+    expect(init?.method).toBe('PATCH');
+    expect(JSON.parse(init?.body as string)).toEqual({ title: 'New' });
+    expect(headersOf(fetchMock, 0)['Idempotency-Key']).toBeUndefined();
+  });
+});
