@@ -6864,3 +6864,13 @@ afterwards.
   high-contrast mode was not tried.
 - `pnpm a11y` is not part of CI.
 
+**Committed and indexed (M3.12, M3.16, M3.10, M3.11, M3.15).** `53971b2` (M3.12 and BUG-039; CI
+passed on both jobs, run 45962207001), `8c160b2` (M3.16 and BUG-040; passed, run 45982411486),
+`0d2d9e6` (M3.10; passed, run 46352883056), `2d82469` (M3.11; passed, run 46356684412),
+`e4463a9` (M3.15 and BUG-041; passed, run 46367069734). All verified with `gh run list` and
+`gh run view`. GitNexus index at `e4463a9`, up to date. The local database is at migration 0022.
+Running for the owner: the API on port 8000 with the code of `e4463a9`, and the web app in live
+mode (`pnpm dev:api`) on port 5173, because consent and saved history show through the service.
+Nothing runs on ports 5174, 8001 or 8100; the MCP server over HTTP is started by its command.
+Fourteen dependency pull requests are open and untouched (numbers 1, 2, 4, 5, 9 to 14, 16 to 19).
+

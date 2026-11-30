@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M3.13 (2026-11-27).
+Last updated after sub-step M3.15 (2026-11-30).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -42,7 +42,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Requirement | Status | What exists / what is missing | Sub-step |
 |---|---|---|---|---|
-| FR01 | Consent and scope: explain use and data handling; no named account needed; unsupported age/scope identified without calling the complaint harmless | Partial | Consent step, anonymous session, minor and caregiver states in the web app; API requires a consent version; age < 18 → out of scope (fixture rule). Consent and privacy wording are drafts; scope rules are not clinically approved | M3.3, M3.6; M6.1 |
+| FR01 | Consent and scope: explain use and data handling; no named account needed; unsupported age/scope identified without calling the complaint harmless | Partial | The terms are a versioned text served by the service and shown word for word; a session starts only after an agreement to the current version, which is kept with its time (M3.16). Anonymous session, minor and caregiver states in the web app; age < 18 → out of scope (fixture rule). The wording of the terms is a draft that neither the owner nor a lawyer has read; scope rules are not clinically approved | M3.3, M3.6, M3.16; M6.1 |
 | FR02 | Free-text intake preserving negation, time, uncertainty and who has the symptom | Partial | Raw wording stored encrypted; mock extractor handles negation and uncertainty with exact spans. Time is not extracted; experiencer is always "self"; vocabulary is synthetic | M3.2; M5.1 |
 | FR03 | Confirmation: user edits interpreted list; every extraction references its message span; speculative items stay unconfirmed | Done | Span stored per observation; confirm / edit / remove in API and web; tested | M3.3, M3.6 |
 | FR04 | Urgency screening on every new or corrected message, before ranking, never waiting for a questionnaire | Partial | Mechanism done and tested (runs on unconfirmed details too). No approved urgency rules exist | M3.1, M3.3; M2.5, M6.1 |
@@ -52,13 +52,13 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | FR08 | Results: next step first, up to three provisional explanations, no uncalibrated percentages | Done | API caps at three; web order verified in a browser; no score field exists | M3.4, M3.6, M3.7 |
 | FR09 | Revisions invalidate stale assessments; recompute from confirmed observations; keep an audit | Done | Append-only corrections, 409 on stale version, audit events; tested on PostgreSQL | M3.3 |
 | FR10 | Summary previewed by the user with symptoms, negatives, onset/duration, context, answers, missing facts, guidance; sharing is explicit | Done | API summary; web blocks export until reviewed; nothing auto-shared | M3.3, M3.6 |
-| FR11 | Optional saved history; delete sessions, summaries and retrieval traces per retention policy; no automatic training consent | Partial | Deletion of primary data with honest receipt. No saved history (no list endpoint; web keeps it in memory). No retention policy | M3.3; **M3.10 new**, C8, L1 |
+| FR11 | Optional saved history; delete sessions, summaries and retrieval traces per retention policy; no automatic training consent | Partial | Saved history since M3.10: kept only when the person chose it, listed by the service without health content, renamed and deleted through it. Deletion of primary data with honest receipt. Conversations older than 30 days are deleted by a command that nothing schedules yet (M3.16). Training consent is a separate value, off unless given. With the development sign-in the list lasts only for a visit; backups are not covered | M3.3, M3.10, M3.16; C8, L1, M6.4a |
 | FR12 | Review console: approve mappings, evidence, questions, rules; publish immutable versions; rollback | Partial | The review service records a decision, with a note and the reviewer's name, on mappings, features, diseases, statements, single claims, text chunks, evidence, sources, vocabulary links, suggested matches, rules, questions, rule sets and response texts (M2.1, M2.5, M2.17, M2.4b). Rule, mapping and knowledge releases are published as versions that cannot be changed, and rolled back by making an earlier one current (M2.5b, M2.5c2, M2.5c3). The live web workspace reads the stored data and records through the service, in plain words (M2.4a to M2.4d). Not yet: publishing and rollback from a screen (service only); screens for follow-up questions and text chunks; deciding many rows at once; a real reviewer sign-in Since M2.4h to M2.4j the review workspace publishes a version of a list and puts an earlier one back in use, shows every remaining list, and decides all rows shown at once. Duplicates are counted by kind and condition names that are one condition are merged by rule (M2.18, E101). An approval a reviewer gives for whole lists is entered row by row with its note, only on rows that say one thing on their own (M2.19, E102): on the real data 46,873 rows are approved under the doctor named by the owner and 5,835 stay pending with the reason; nothing of it is published. By the owner's instruction the approval was also entered on 1,154 suggested matches, where a name has one suggested entry in a list (M2.19a, E103). Two names for one symptom or other item are merged like two condition names, and published lists read a merged name through the kept item (M2.20, E105): 28 names merged into 26 items on the real data. | M2.1; M2.4, M2.5; M2.4h, M2.4i, M2.4j; M6.4a |
 | FR13 | Timeout or error gives an explicit incomplete state, never reassurance | Done | 503 with nothing concluded; state `system_unavailable`; tested | M3.3 |
-| FR14 | MCP surface on the same service, no bypass of scope, safety or access control | Partial | Nine tools over stdio with parity tests. No remote authenticated transport | M3.5; **M3.11 new** |
+| FR14 | MCP surface on the same service, no bypass of scope, safety or access control | Partial | Thirteen tools with parity tests, over stdio and over Streamable HTTP as an OAuth resource server (M3.11). No identity provider is connected, so no real client can use the remote transport yet | M3.5, M3.11; M6.4a |
 | States | `consent_pending → intake → clarifying → assessing → result_ready` plus urgent, out of scope, insufficient, unavailable, closed; version on every question and assessment | Done | Enforced in service and database check constraint | M3.3, M0.4 |
-| Attributes | Presence, onset, duration, location, severity, pattern, triggers, relieving factors | Partial | Contract carries presence, onset, duration, severity only | **M3.12 new** |
-| Targets | WCAG 2.2 AA; rule evaluation p95 < 300 ms; turn p95 < 8 s at pilot load | Missing | Not measured; accessibility only by automated checks | **M3.15 new**, M6.5 |
+| Attributes | Presence, onset, duration, location, severity, pattern, triggers, relieving factors | Partial | The contract carries all eight since M3.12; they are stored and shown. The web has no fields to enter location, pattern, triggers and relieving factors, and free text is not read for them | M3.12 |
+| Targets | WCAG 2.2 AA; rule evaluation p95 < 300 ms; turn p95 < 8 s at pilot load | Partial | WCAG 2.2 A and AA measured by machine on 32 screens (M3.15, `docs/ACCESSIBILITY_AUDIT.md`): 8 failures found and fixed, none left by measurement. The screen reader pass and real phone keyboards are not done. Rule evaluation and turn times are not measured | M3.15; M3.15a, M6.5 |
 | Exclusions | No autonomous diagnosis, dosing, emergency monitoring, image interpretation, children, pregnancy-specific flows, impersonation, booking | Done | None of these exist; minors are routed out of scope | — |
 
 ## 2. Data (`docs/01` §3–4, `docs/04`, `docs/02` source audit)
@@ -158,11 +158,11 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Partial | Streaming loaders and manifest checks. No Parquet exports | M1; M4.3 |
 | A10 | Experiment tracking (MLflow or equivalent) | Missing | | M4.4, L7 |
 | A11 | Observability: OpenTelemetry, redacted logs, metrics | Missing | Request IDs and redacted audit events only | **M0.9 new** |
-| A12 | MCP on the official SDK, remote authenticated transport | Partial | stdio only | M3.5; **M3.11 new** |
+| A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). Not deployed; no identity provider | M3.5, M3.11; M6.4a |
 | A13 | Delivery: Compose locally; containers and managed services for pilot | Partial | Compose for PostgreSQL only; API and web are not containerised | **M0.10 new**, M6 |
 | A14 | GitNexus developer index | Done | Version noted, not pinned in the repository | G; **G6 new** |
 | P1 | Pipeline 1: authenticate, owner from token | Done | | M3.3 |
-| P2 | Pipeline 2: consent, **rate limits**, idempotency, version | Partial | Rate limits per verified caller since M3.13. Consent is taken as a version string and not yet as the full consent step | M3.16 |
+| P2 | Pipeline 2: consent, **rate limits**, idempotency, version | Partial | Rate limits per verified caller since M3.13. Consent since M3.16: no session without an agreement to the current terms. The wording of the terms is a draft | M3.13, M3.16 |
 | P3 | Pipeline 3: complaint screening and extraction; failure is incomplete, not negative | Done (fixture) | | M3.3 |
 | P4 | Pipeline 4: confirm, apply transactionally, invalidate stale results | Done | | M3.3 |
 | P5 | Pipeline 5: urgency and scope rules; urgent bypasses ranking | Done (fixture) | | M3.3 |
@@ -173,11 +173,11 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | P10 | Pipeline 10: persist assessment version and redacted audit | Done | | M3.3 |
 | RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. No filters by approved release, no vectors, reranking, graph hop or claim validation | M1.10; M5.2, M5.3 |
 | S1 | Ownership checks on every read, write, export | Done | Service + forced row-level security; tested | M3.3, M0.4 |
-| S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Missing | | **M3.11 new** |
+| S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Partial | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Proven with tokens signed by a test key; no identity provider is connected | M3.11; M6.4a |
 | S3 | Tool arguments untrusted; no SQL, shell or URL fetch | Done | | M3.5 |
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |
 | S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No provider is called. Terms not documented | M5.1 |
-| S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. Consent model not built | L1 |
+| S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. The separate consent is recorded with each session, off unless given (M3.16). Nothing reads it yet | M3.16; L1 |
 | S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Missing | Decided by the owner: 30 days (E33). Not built; receipt wording is already honest | C8, M6.4 |
 | S8 | Prompt injection cannot override rules or expose another session | Missing | No LLM in the loop yet; no fixtures | M5.4 |
 | S9 | Incident response and access audit trails | Partial | Audit events exist. No incident plan | **M6.6 new** |
@@ -222,8 +222,8 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | Rules | Approved fixtures, boundary ages, unknown inputs, contradictions, precedence, missing bundle | Partial | Clinician-approved fixtures | M3.1; M6.2 |
 | Conversation | Negation, temporality, experiencer, uncertainty, mixed complaints, repeats, unknowns, non-English, correction | Partial | Temporality, experiencer, non-English | M5.1, M5.5 |
 | RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Missing | All except citation existence | M5 |
-| API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Partial | Rate limit, remote transport auth | M3.11, M3.13 |
-| Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | Screen reader, real devices, one focus defect | M3.14, M3.15 |
+| API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Done | Rate limit tests since M3.13; transport auth tests since M3.11 (11 tests over a real local socket) | M3.11, M3.13 |
+| Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens (M3.15). Screen reader and real devices are not done | M3.14, M3.15; M3.15a |
 | Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test, retention | M5.4, C8 |
 | Operations | Provider outage, queue failure, restore, model rollback, kill switch, stale index, migration rollback | Partial | All except provider outage and migration rollback | M6.4, M6.5, L9 |
 | Harness | pytest, contract tests, Playwright, redacted evaluation harness | Partial | `evaluations/` is empty | **M5.6 new** |
@@ -232,7 +232,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Requirement | Status | What exists / what is missing | Sub-step |
 |---|---|---|---|---|
-| L1 | Repository layout (15 paths) | Partial | `packages/contracts`, `pipelines/training`, `evaluations` are empty; contract lives in `specs/`, generated types in `apps/web` | M3.12, M4, M5.6 |
+| L1 | Repository layout (15 paths) | Partial | `packages/contracts` holds the product's contract since M3.12. `pipelines/training` and `evaluations` are empty; generated types in `apps/web` | M3.12; M4, M5.6 |
 | API1 | Authenticate every private request; owner from principal | Done | | M3.3 |
 | API2 | Idempotency keys, transactional versions, one error shape | Done | | M3.3 |
 | API3 | No numerical probability; `not_assessed` is not low; failed assessment is not benign | Done | | M3.3, M3.7 |
@@ -242,7 +242,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | API7 | Deletion queued for database, object storage, traces, caches; reported accurately | Partial | Database only; receipt says "scheduled" | M3.3; C8 |
 | API8 | Audit event without symptom content | Done | | M3.3 |
 | MCP1 | Nine tools with the listed inputs, outputs and scopes | Done | | M3.5 |
-| MCP2 | Remote deployments: sessions bound to callers, token audience validated | Missing | | **M3.11 new** |
+| MCP2 | Remote deployments: sessions bound to callers, token audience validated | Partial | Built in M3.11: the caller is the token's subject, and a token is accepted only for this server's address. Not deployed; no identity provider | M3.11; M6.4a |
 | RULE1 | Declarative AST: AND/OR, presence, numeric comparison, missingness; validated; three-valued | Done | | M3.1 |
 | RULE2 | Actions escalate, clarify, exclude from scope, continue; human-approved priority | Partial | `clarify` and `continue` are defined but unused; rules live in a bundle file, not `clinical_rules` | M3.1; M2.5 |
 | LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` exists without context; `explain` does not exist | M5.1 |
@@ -272,7 +272,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | § | Section | Status | Missing part | Sub-step |
 |---|---|---|---|---|
 | 1 | Prototype boundaries, demo banner, no AI diagnosis in the browser | Done | | M3.6 |
-| 2 | Visual tokens, type, spacing, 44 px targets, reduced motion | Partial | Colour contrast not measured | M3.15 |
+| 2 | Visual tokens, type, spacing, 44 px targets, reduced motion | Done | Colour contrast measured in M3.15: 2,593 pieces of text, lowest 4.55:1 where 4.5:1 is needed; field edges fixed to 4.98:1. Tick boxes and option buttons are 20 px inside labels at least 48 px high | M3.15 |
 | 3 | Ten routes; reviewer preview is not authorisation | Done | | M3.6 |
 | 4 | Landing page, draft footer pages, no invented claims | Done | | M3.6 |
 | 5 | Start and consent in three steps; no guessed age; unsupported scope state | Done | | M3.6 |
@@ -280,11 +280,11 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | 7 | Results hierarchy, possibility cards, sources drawer, stale result | Done | | M3.6, M3.7 |
 | 8 | Ten urgent/incomplete/unsupported states | Done | | M3.6 |
 | 9 | Print-friendly summary, review acknowledgement, no auto-share | Done | | M3.6 |
-| 10 | History and privacy screens; nothing sensitive in browser storage | Partial | History is in-memory only | M3.10 |
+| 10 | History and privacy screens; nothing sensitive in browser storage | Partial | History reads the service since M3.10; nothing sensitive in browser storage (tests). With the development sign-in the list lasts only for a visit | M3.10; M6.4a |
 | 11 | Condition information page from reviewed content | Partial | The service answers from the reviewed serving views (`GET /v1/conditions/{disease_id}`, M2.2 and M2.9). In live mode the web page reads that route (M2.9a) and shows only what is published; today that is nothing, so it says that no reviewed information is available. The design demo shows labelled placeholders | M2.9a |
 | 12 | Reviewer console with real audit facts | Partial | In live mode the workspace shows the stored data and records notes and decisions through the service (M2.4a to M2.4d). The design demo (`pnpm dev`) still runs on fixtures, by design; its review screens use the same plain wording (M2.4g) | M2.4 |
 | 13 | Twenty components, state model, service interface, OpenAPI types, idempotency | Done | BUG-010 (latent) | M3.6; M3.14 |
-| 14 | Responsive 320 – 1440, 200 % zoom, keyboard, screen reader, focus restore | Partial | Zoom and screen reader untested; BUG-007 | M3.14, M3.15 |
+| 14 | Responsive 320 – 1440, 200 % zoom, keyboard, screen reader, focus restore | Partial | 320 px, text at 200 % and the keyboard path measured in M3.15; focus restore in the walk-through. Browser zoom itself and the screen reader are not done | M3.14, M3.15; M3.15a |
 | 15 | Ten demo scenarios and README | Done | | M3.6 |
 
 ## 9. Other requirements (`docs/01` §10–11, `docs/05` decision register)
@@ -294,9 +294,9 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | O1 | Named clinical owner, intended-use statement, regulatory assessment, incident reporting | External | Intended users decided (adults in India, English, E31). Nobody medically responsible is named (D-C2); harm reports are reviewed by the owner (E44) | M6.1, M6.6 |
 | O2 | Dataset rights, provenance, real-or-synthetic determination | Decided | Owner: real, original data (E30). No written record supplied | M4.2 |
 | O3 | Target population, supported conditions, languages | Decided | Owner: adults in India, English (E31). Supported conditions follow from the data | M6.1 |
-| O4 | Consent, retention, deletion, residency, provider data handling | Missing | Decided by the owner, not built: consent capture (E32), 30-day retention (E33), Claude API as provider (E46), own Cassandra in this repository (E47) | M3.16, C8, M5.1, C2 |
+| O4 | Consent, retention, deletion, residency, provider data handling | Partial | Consent capture and the 30-day deletion command built in M3.16 (E111); the deletion is not scheduled and backups are not covered. Not built: Claude API as provider (E46), own Cassandra in this repository (E47), residency | M3.16; C8, M5.1, C2 |
 | O5 | Gold clinical test set, urgency labels, adverse-event review | External | Owner agrees and will supply reference cases; harm reports reviewed by the owner (E44). Urgency labels do not exist | M6.2, M6.6 |
-| O6 | Accessibility, understandable uncertainty, unsupported-user behaviour | Partial | M3.15 |
+| O6 | Accessibility, understandable uncertainty, unsupported-user behaviour | Partial | M3.15; M3.15a |
 | O7 | Cost model, observability, rollback, release gates, operational ownership | Missing | M0.9, M6.5, L9 |
 | O8 | Outcome feedback separating clinician-confirmed outcomes from user agreement | Missing | L2 |
 | O9 | Business incentives must not bias suggestions or urgency | Done (no referral or commercial feature exists) | — |
@@ -314,7 +314,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | U5 | One sub-step, commit and push, report with tests for the owner, then wait for go-ahead | In force | `CLAUDE.md` |
 | U6 | Backend and frontend kept running for the owner | In force | — |
 | U7 | Repository public on the owner's GitHub with description, topics, CI | Done | M0.8 |
-| U8 | Consent taken from users (E32) | Missing | M3.16 |
+| U8 | Consent taken from users (E32) | Done; the wording of the terms awaits the owner's review | M3.16 |
 | U9 | Conversations kept 30 days (E33) | Missing | C8 |
 | U10 | Feature meanings derived from the supplied data (E34) | Done as proposals; 51 headings listed for the owner | M2.7 |
 | U11 | Urgency rules drafted by the assistant, approved by the owner (E39) | Approved by the owner, not published | 20 rules from published warning signs, each with its basis, stored `pending` and not served (M2.10). The finished text for approval and its approval record are in `docs/review/urgency_rules_final.md` (M2.10a). The owner approved all 20 rules and the rule set on 2026-11-23 (E78), recorded through the review path (M2.5a, M2.5a1); published as release 1 on the owner's instruction (E80, M2.5b1); the serving bundle holding them is assembled (M2.5f) and not served | M2.10, M2.10a, M2.5a, M2.5a1, M2.5b, M2.5f |
@@ -329,5 +329,6 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 M0.9 observability · M0.10 deployable images and environment separation · M2.8 synonym and
 subtype suggestions · M2.9 serving views · M3.9 clinically relevant context · M3.10 saved
 history · M3.11 remote MCP transport · M3.12 contract extensions · M3.13 rate limiting ·
-M3.14 open web defects · M3.15 accessibility audit · M5.6 evaluation harness · M6.6 threat
+M3.14 open web defects · M3.15 accessibility audit · M3.15a the accessibility passes that need a
+person, and the review workspace (added in M3.15) · M5.6 evaluation harness · M6.6 threat
 model and incident response · G6 pin GitNexus. M4.3 and M4.5 were widened.
