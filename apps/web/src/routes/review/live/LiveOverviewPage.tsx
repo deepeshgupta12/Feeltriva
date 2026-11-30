@@ -1,4 +1,5 @@
 import { part, REVIEW_STATE_LABELS, REVIEW_STATES, type ReviewItem } from '@/api/liveReview';
+import { ScrollRegion } from '@/components/ui/ScrollRegion';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { useAsync } from '@/lib/useAsync';
 import { useServices } from '@/state/services';
@@ -43,7 +44,8 @@ export function LiveOverviewPage() {
             {count(state.data, 'sources')} data sources · {count(state.data, 'disease_candidates')} condition names ·{' '}
             {count(state.data, 'feature_columns_with_repeated_header')} columns whose heading is repeated
           </p>
-          <div className="mt-3 overflow-x-auto">
+          {/* On a narrow window the table scrolls sideways, so its box can take the keyboard focus. */}
+          <ScrollRegion label="What waits for a decision, by list" className="mt-3">
             <table className="w-full min-w-[40rem] border-collapse text-left text-[0.9375rem]">
               <caption className="sr-only">What waits for a decision, by list</caption>
               <thead className="bg-page text-sm text-ink-secondary">
@@ -73,7 +75,7 @@ export function LiveOverviewPage() {
                 ))}
               </tbody>
             </table>
-          </div>
+          </ScrollRegion>
           <p className="mt-3 text-sm text-ink-secondary">
             Everything here was grouped or matched by its wording only. None of it has been checked by a clinician.
           </p>

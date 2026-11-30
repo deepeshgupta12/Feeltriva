@@ -1,11 +1,14 @@
 # Accessibility audit of the web app (WCAG 2.2, levels A and AA)
 
-Sub-step M3.15. Measured on 2026-11-30 in Chrome 158 on macOS, on the design demo (`pnpm dev`).
+Sub-steps M3.15 and M3.15a. Measured on 2026-11-30 in Chrome 158 on macOS: the person's screens on the
+design demo (`pnpm dev`), and the review workspace on the stored data (`pnpm dev:review`).
 
 ## What this audit says, and what it does not
 
-- Everything a machine can measure was measured in a real browser, on 32 screens at three window widths.
-- It found **8 failures. All 8 are fixed**, and the measurements were run again: no failure is left.
+- Everything a machine can measure was measured in a real browser: 32 screens of the app and 20 of the
+  review workspace, each at three window widths.
+- It found **8 failures in the app and 1 in the review workspace. All 9 are fixed**, and the measurements
+  were run again: no failure is left.
 - It found one thing that is more than the standard asks (very large text on the narrowest window). Three
   cases of it are fixed; 24 screens are listed below as they are.
 - One point was a choice for the owner: the field for describing one's gender told the browser not to
@@ -134,9 +137,40 @@ Also not measured here:
 |---|---|
 | The browser's own zoom | The audit changed the text size and the window width instead, which is what zoom does to a page. A person should confirm at 200 % and 400 % zoom |
 | Windows high-contrast (forced colours) mode | Needs Windows |
-| The review workspace (`pnpm dev:review`) | It is an internal tool for the reviewer and was not part of this audit. It shares the field style and the dialog fixed here, and its browser test passes after the fixes (26 of 26). It needs its own audit: plan row M3.15a |
 | Live mode | The same screens and components as the demo. Only the wording of the terms differs. The live browser test passes after the fixes (62 of 62), which shows the fixes broke nothing; it is not an accessibility measurement |
 | Whether words are clear | Error messages, link texts and instructions were not judged for clarity. That is for a person |
+
+## The review workspace
+
+Measured the same way in M3.15a, with `pnpm a11y:review` (it needs the service on port 8000 and
+`pnpm dev:review`). The audit opens the nineteen pages of the workspace and one row, on the stored data. It
+only reads: it fails if the browser sends a request that would change anything, and none was sent.
+
+| What | Number measured | Result |
+|---|---|---|
+| Screens | 20 screens at 3 widths: 60 readings | — |
+| Automated rules | 70 rules on each reading | 1 violation, fixed (below) |
+| Text contrast | 8,190 pieces of text, 12 colour pairs | Lowest 4.57:1 where 4.5:1 is needed; all pass |
+| Field edges | 201 | Lowest 4.66:1 where 3:1 is needed; all pass (they share the fix of finding 1) |
+| Keyboard reach and focus mark | 775 controls on 20 screens | All reached with Tab; all show the outline; none wholly hidden |
+| Sideways scrolling at 320, 390 and 1440 px | 60 readings | None. Wide tables scroll inside their own box, which takes the focus |
+| Text at 200 % on a 1280 px window; wider text spacing | 20 and 40 readings | Nothing too wide, nothing cut off |
+| Requests that change data | every request of the run | None |
+
+One failure, fixed: on the overview page the table of lists scrolls sideways on a narrow window, and its box
+could not take the keyboard focus (WCAG 2.1.1; found at 390 px). It is a named, focusable box now, like the
+other tables.
+
+Three things were made better although the rules passed them: a tick box of 13 px is 20 px like the others;
+the name in the first column of a list, which is the button that opens the row, is at least 44 px wide (a
+three-letter name had been 21 px); and a control that is scrolled into view now stops below the notice at
+the top of the page, not under it (this holds for the whole app).
+
+Noted, beyond the standard: at twice the text size on a 320 px window, 14 of the 20 screens become wider
+than the window, by 64 to 160 px.
+
+Not done here either: the screen reader pass and real phone keyboards. The workspace is a desk tool, but a
+reviewer who uses a screen reader is to be able to use it.
 
 ## The criteria of level A and AA, one by one
 

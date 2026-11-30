@@ -209,7 +209,7 @@ export function LiveListPage({ screen }: { screen: ListScreen }) {
                             <button
                               type="button"
                               onClick={() => setOpenItem(item)}
-                              className="min-h-11 text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary-hover"
+                              className="min-h-11 min-w-11 text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary-hover"
                               aria-label={`Review ${screen.titleOf(item)}`}
                             >
                               {column.cell(item)}

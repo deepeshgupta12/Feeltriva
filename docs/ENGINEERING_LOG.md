@@ -7044,3 +7044,56 @@ of what was typed; a second browser is refused with 404; forgetting gives a new 
 - After "Forget this browser" the kept checks cannot be opened from that browser any more. They
   stay on the service until they are 30 days old.
 
+### M3.15a (the part a program can do) — The review workspace measured for accessibility
+
+**What it is for.** M3.15 left the review workspace unmeasured. The owner asked on 2026-11-30
+for the open points of that report to be resolved. The other half of this plan row, the screen
+reader pass and real phone keyboards, needs a person and is not done; the row stays partial.
+
+**Impact analysis before editing.** `LiveOverviewPage`, `LiveClaimsPage`, `LiveListPage`: LOW
+(pages of the review workspace, each used by its route). `index.css` is a style sheet: the one
+rule added applies to every page.
+
+**Implemented.**
+
+- `pnpm a11y:review`: the audit script walks the nineteen pages of the workspace and one opened
+  row, at 1440, 390 and 320 px, on the stored data. It only reads, and a request that would
+  change data fails the run.
+- One failure found and fixed: the overview's table scrolls sideways on a narrow window and its
+  box could not take the keyboard focus. It uses the same named, focusable box as the other
+  tables now.
+- Made better although the rules passed: a 13 px tick box is 20 px; the button that opens a row
+  is at least 44 px wide; `scroll-padding-top` keeps a control that is scrolled into view below
+  the notice at the top (for the whole app).
+- The audit's own reading of "wholly covered" was wrong for a control taller than the window (a
+  table of fifty rows): it sampled points outside the window. It now looks at the part of the
+  control that is inside the window. Six false findings went with that.
+- `docs/ACCESSIBILITY_AUDIT.md` has a section for the workspace with the numbers below.
+
+**Bugs.** None in the product beyond the one finding. The reading of tall controls was a fault
+of the audit script (above).
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `pnpm a11y:review` (`pnpm dev:review` on port 5173, the API on the stored data) | first run 7 failures (6 false ones from the script's reading of tall controls, 1 real); final run 0 failures, 14 notes; 60 readings, 8,190 pieces of text, 201 field edges, 775 keyboard stops, no request that changes data |
+| `pnpm a11y` (design demo) | 0 failures, 24 notes; the numbers of M3.15 unchanged |
+| `pnpm e2e:lists` (read-only, on the stored data) | 13 passed, 0 failed |
+| `pnpm e2e:review` (test database with invented rows, a temporary API on port 8001, stopped afterwards) | 26 passed, 0 failed |
+| `pnpm e2e:live` | 66 passed, 0 failed |
+| `pnpm smoke` | 378 passed, 0 failed |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` / `pnpm test` | clean; 204 passed |
+| Python suites | not rerun: no Python file changed in this sub-step |
+| `detect_changes` before commit | low (31 symbols, no flow): the audit script, the three review pages and the documents |
+
+**Limits, stated plainly.**
+
+- The screen reader pass and real phone keyboards are not done, for the app or for the
+  workspace. The steps are in the audit.
+- One row was opened (a condition). The other kinds of row use the same panel; the merge panel,
+  the bulk decision and the publishing screens were looked at as pages, not operated, because
+  operating them writes.
+- 14 of the 20 screens become wider than a 320 px window at twice the text size (64 to 160 px).
+  Beyond the standard; left as it is.
+

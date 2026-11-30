@@ -46,6 +46,7 @@ Run from `apps/web`. Node ≥ 22.22 and pnpm are required.
 | `pnpm gen:review-fixtures` | Regenerate reviewer audit fixtures from `../../data_audit/`                                                                                                                                                                                       |
 | `pnpm smoke`               | Browser smoke test. Needs `pnpm dev` running and Google Chrome installed (see [Smoke test](#smoke-test)).                                                                                                                                         |
 | `pnpm a11y`                | Accessibility measurements in a real browser (WCAG 2.2 A and AA): automated rules, contrast, keyboard path, structure, reflow and text size. Needs `pnpm dev` running. Ends with 0 failures or names each one; see `docs/ACCESSIBILITY_AUDIT.md`. |
+| `pnpm a11y:review`         | The same measurements on the review workspace. Needs the API on port 8000 and `pnpm dev:review`. It only reads, and fails if the browser sends a request that changes data.                                                                       |
 
 ## Configuration
 

@@ -10,10 +10,18 @@
 //   frontend:  pnpm dev        (apps/web, design demo on port 5173; no backend needed)
 //   audit:     pnpm a11y
 //
+// The review workspace is measured the same way (M3.15a). It needs the service and the workspace:
+//   backend:   uv run uvicorn feeltriva_api.main:app_factory --factory --port 8000   (repo root)
+//   frontend:  pnpm dev:review
+//   audit:     pnpm a11y:review
+// It opens pages and one row and reads them. It records nothing, and it fails if the browser sends a request
+// that changes data, so it may run against the real data.
+//
 // Environment:
 //   E2E_BASE_URL  default http://localhost:5173
 //   E2E_CHANNEL   Chrome channel for playwright-core, default "chrome"
 //   A11Y_OUT      optional path of a JSON file with every measurement
+//   A11Y_TARGET   "app" (default: the person's screens in the design demo) or "review"
 import { writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 
@@ -22,6 +30,7 @@ import { chromium } from 'playwright-core';
 const BASE = (process.env.E2E_BASE_URL ?? 'http://localhost:5173').replace(/\/+$/, '');
 const CHANNEL = process.env.E2E_CHANNEL ?? 'chrome';
 const OUT = process.env.A11Y_OUT ?? null;
+const TARGET = process.env.A11Y_TARGET ?? 'app';
 const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
 const AXE_TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'];
 
@@ -294,20 +303,29 @@ function measureFocused() {
   const changed = focusedLook.findIndex((value, index) => value !== restingLook[index]);
   const outlined = focusedLook.some((value, index) => value !== restingLook[index] && !value.startsWith('none|'));
   const rect = element.getBoundingClientRect();
-  // Covered means wholly covered (WCAG 2.4.11): the middle and four points near the corners are all under
-  // something that is neither the control nor around it. Partly covered is noted, not failed.
+  // Covered means wholly covered (WCAG 2.4.11). What counts is the part of the control that is inside the
+  // window (a tall table is never all in view): its middle and four points near its corners. If every one of
+  // them is under something that is neither the control nor around it, the control cannot be seen. Partly
+  // covered is noted, not failed.
   const inset = 3;
-  const points = [
-    [rect.left + rect.width / 2, rect.top + rect.height / 2],
-    [rect.left + inset, rect.top + inset],
-    [rect.right - inset, rect.top + inset],
-    [rect.left + inset, rect.bottom - inset],
-    [rect.right - inset, rect.bottom - inset],
-  ].filter(([x, y]) => x >= 0 && y >= 0 && x < window.innerWidth && y < window.innerHeight);
+  const left = Math.max(rect.left, 0);
+  const right = Math.min(rect.right, window.innerWidth);
+  const top = Math.max(rect.top, 0);
+  const bottom = Math.min(rect.bottom, window.innerHeight);
+  const inView = right - left > 2 * inset && bottom - top > 2 * inset;
+  const points = inView
+    ? [
+        [(left + right) / 2, (top + bottom) / 2],
+        [left + inset, top + inset],
+        [right - inset, top + inset],
+        [left + inset, bottom - inset],
+        [right - inset, bottom - inset],
+      ]
+    : [];
   const hidden = points
     .map(([x, y]) => {
-      const top = document.elementFromPoint(x, y);
-      return top && top !== element && !element.contains(top) && !top.contains(element) ? top : null;
+      const above = document.elementFromPoint(x, y);
+      return above && above !== element && !element.contains(above) && !above.contains(element) ? above : null;
     })
     .filter(Boolean);
   const name =
@@ -705,12 +723,62 @@ async function walk(page, look) {
 
 const browser = await chromium.launch({ channel: CHANNEL, headless: true });
 
+/** The review workspace: its nineteen pages, and one row opened. Nothing is written or decided. */
+const REVIEW_PAGES = [
+  ['', 'review: overview'],
+  ['diseases', 'review: condition names'],
+  ['features', 'review: item names'],
+  ['data', 'review: repeated headings'],
+  ['links', 'review: links to outside lists'],
+  ['suggestions', 'review: suggested matches'],
+  ['evidence', 'review: statements'],
+  ['rules', 'review: urgency rules'],
+  ['releases', 'review: published versions'],
+  ['more', 'review: more lists'],
+  ['conditions', 'review: conditions'],
+  ['items', 'review: items'],
+  ['pairs', 'review: names that may mean the same'],
+  ['facts', 'review: facts'],
+  ['text-parts', 'review: parts of the text files'],
+  ['sources', 'review: data sources'],
+  ['questions', 'review: follow-up questions'],
+  ['replies', 'review: standard replies'],
+  ['rule-sets', 'review: sets of urgency rules'],
+];
+
+async function walkReview(page, look) {
+  for (const [path, name] of REVIEW_PAGES) {
+    await page.goto(`${BASE}/review/${path}`);
+    await heading(page, /./, 1).waitFor({ timeout: 60_000 });
+    // A list is read once its rows are there: the page asks the service for them after it is shown.
+    await page.waitForLoadState('networkidle', { timeout: 90_000 });
+    await page.waitForTimeout(400);
+    await look(page, name);
+  }
+  // One row opened: the panel in which a note is written or a decision made. It is only looked at.
+  await page.goto(`${BASE}/review/conditions`);
+  await page.locator('tbody tr').first().waitFor({ timeout: 90_000 });
+  await page.locator('tbody tr').first().getByRole('button').first().click();
+  await page.getByRole('dialog').first().waitFor();
+  await page.waitForLoadState('networkidle', { timeout: 90_000 });
+  await look(page, 'review: one row opened');
+  await page.keyboard.press('Escape');
+}
+
 async function pass(viewport, look) {
   const context = await browser.newContext({ viewport, reducedMotion: 'reduce' });
   const page = await context.newPage();
   page.setDefaultTimeout(10_000);
+  if (TARGET === 'review') {
+    // Reading only: a request that would change the stored data is a failure of the audit itself.
+    page.on('request', (request) => {
+      if (request.method() !== 'GET' && request.method() !== 'OPTIONS') {
+        fail('wrote data', `@${viewport.width}`, `${request.method()} ${new URL(request.url()).pathname}`);
+      }
+    });
+  }
   try {
-    await walk(page, look);
+    await (TARGET === 'review' ? walkReview : walk)(page, look);
   } catch (error) {
     fail('walk', `@${viewport.width}`, String(error).split('\n').slice(0, 3).join(' | '));
   }

@@ -84,6 +84,9 @@
     -webkit-text-size-adjust: 100%;
     text-size-adjust: 100%;
     scroll-behavior: smooth;
+    /* The notice at the top stays in place while the page scrolls. A control that is scrolled into view (by
+       the Tab key, or by a link to it) stops below the notice, not under it (WCAG 2.4.11). */
+    scroll-padding-top: var(--demo-banner-height, 0px);
   }
 
   body {

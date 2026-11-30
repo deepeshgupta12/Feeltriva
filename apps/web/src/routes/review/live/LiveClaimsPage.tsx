@@ -166,7 +166,7 @@ export function LiveClaimsPage() {
         <button
           type="button"
           onClick={() => setOpenClaim({ claim: entry, statement })}
-          className="min-h-11 text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary-hover"
+          className="min-h-11 min-w-11 text-left font-semibold text-primary underline decoration-primary/40 underline-offset-4 hover:text-primary-hover"
           aria-label={`Review claim: ${field(entry, 'text')}`}
         >
           {field(entry, 'text')}
@@ -233,7 +233,12 @@ export function LiveClaimsPage() {
           </select>
         </div>
         <label className="flex min-h-11 items-center gap-2 text-ink">
-          <input type="checkbox" checked={withFeature} onChange={(event) => setWithFeature(event.target.checked)} />
+          <input
+            type="checkbox"
+            checked={withFeature}
+            onChange={(event) => setWithFeature(event.target.checked)}
+            className="size-5 shrink-0 accent-primary"
+          />
           Only texts in which a symptom was recognised
         </label>
         <Button type="submit" size="sm" variant="secondary">
