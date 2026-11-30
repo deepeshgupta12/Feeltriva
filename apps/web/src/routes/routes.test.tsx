@@ -735,3 +735,43 @@ describe('saved history from the service', () => {
     expect(screen.queryByRole('button', { name: 'Reset demo history' })).not.toBeInTheDocument();
   });
 });
+
+describe('accessibility findings of the audit, held by tests', () => {
+  it('names a button with the words that are shown on it', async () => {
+    const { services, route } = await seedScenario('conflict');
+    renderApp(route, services);
+    const buttons = await screen.findAllByRole('button', { name: /^Remove or correct: / });
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+      // What a person sees on the button is what they say to a voice control, so it has to be in the name.
+      expect(button.getAttribute('aria-label')).toContain(button.textContent.trim());
+    }
+  });
+
+  it('keeps the entries of the conversation as entries of a list inside the live region', async () => {
+    const { services, route } = await seedScenario('conflict');
+    renderApp(route, services);
+    const log = await screen.findByRole('log', { name: 'Conversation' });
+    const list = within(log).getByRole('list');
+    expect(within(list).getAllByRole('listitem').length).toBeGreaterThan(0);
+    expect(log.tagName).not.toBe('OL'); // a list that is itself the log is no longer a list
+  });
+
+  it('does not skip a heading level between a section of the result and its groups', async () => {
+    const { services, route } = await seedScenario('correction');
+    renderApp(route, services);
+    expect(await screen.findByRole('heading', { level: 2, name: 'What we understood' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 3, name: 'Reported' })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { level: 4, name: 'Reported' })).not.toBeInTheDocument();
+  });
+
+  it('keeps room above the composer bar while a conversation is open, and gives it back afterwards', async () => {
+    const { services, route } = await seedScenario('conflict');
+    const view = renderApp(route, services);
+    await screen.findByRole('log', { name: 'Conversation' });
+    // The page is told how much of its lower edge the bar takes, so that a focused control is not left under it.
+    expect(document.documentElement.style.scrollPaddingBottom).toMatch(/^\d+px$/);
+    view.unmount();
+    expect(document.documentElement.style.scrollPaddingBottom).toBe('');
+  });
+});

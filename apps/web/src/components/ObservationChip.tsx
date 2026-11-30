@@ -93,7 +93,7 @@ export function ObservationChip({
               aria-label={`Remove or correct: ${label}`}
             >
               <Undo2 aria-hidden="true" className="size-4" />
-              Remove/correct
+              Remove or correct
             </button>
           ) : null}
         </div>

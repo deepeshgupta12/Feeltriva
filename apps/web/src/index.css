@@ -145,7 +145,9 @@
   .field-control {
     width: 100%;
     min-height: 3rem;
-    border: 1px solid var(--color-line);
+    /* The edge is what shows where to type, so it has to stand out by itself: 4.98:1 on white (WCAG 1.4.11
+       asks for 3:1). The lighter line colour is for dividers, which carry no meaning. */
+    border: 1px solid var(--color-ink-muted);
     border-radius: var(--radius-control);
     background-color: var(--color-surface);
     padding: 0.625rem 0.875rem;
@@ -155,7 +157,7 @@
   }
 
   .field-control:hover {
-    border-color: var(--color-ink-muted);
+    border-color: var(--color-ink);
   }
 
   .field-control[aria-invalid='true'] {

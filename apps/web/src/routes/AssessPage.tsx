@@ -15,6 +15,7 @@ import { Button, ButtonLink } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
 import { SampleTag, StatusBadge } from '@/components/ui/StatusBadge';
 import { errorCopy, errorReference } from '@/lib/errorCopy';
+import { useBottomBarClearance } from '@/lib/useBottomBarClearance';
 import type { AssessmentController, AssessmentViewState } from '@/state/AssessmentController';
 import { useAssessment, useOnlineStatus, usePageMeta } from '@/state/hooks';
 import { currentObservations, isAssessmentStale } from '@/state/selectors';
@@ -50,6 +51,8 @@ function Conversation({ session, state, controller }: ConversationProps) {
   const [restartOpen, setRestartOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  // The bar that holds the composer stays at the bottom of the window; a focused control must not end up under it.
+  const composerBar = useBottomBarClearance<HTMLDivElement>();
 
   const flow = parseSessionState(session.state);
   const observations = currentObservations(session);
@@ -162,13 +165,17 @@ function Conversation({ session, state, controller }: ConversationProps) {
               </p>
             ) : null}
 
-            <ol role="log" aria-live="polite" aria-label="Conversation" className="space-y-3">
-              {state.transcript.map((entry) => (
-                <MessageCard key={entry.id} author={entry.role}>
-                  {entry.text}
-                </MessageCard>
-              ))}
-            </ol>
+            {/* The log is around the list: a list that is itself the log is no longer a list to a screen reader,
+                and its entries then belong to nothing. */}
+            <div role="log" aria-live="polite" aria-label="Conversation">
+              <ol className="space-y-3">
+                {state.transcript.map((entry) => (
+                  <MessageCard key={entry.id} author={entry.role}>
+                    {entry.text}
+                  </MessageCard>
+                ))}
+              </ol>
+            </div>
 
             {state.conflict ? (
               <StatusPanel
@@ -256,7 +263,10 @@ function Conversation({ session, state, controller }: ConversationProps) {
           </div>
         </div>
 
-        <div className="sticky bottom-0 z-10 border-t border-line bg-page/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6 print:hidden">
+        <div
+          ref={composerBar}
+          className="sticky bottom-0 z-10 border-t border-line bg-page/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6 print:hidden"
+        >
           <div className="mx-auto w-full max-w-[760px]">
             {questioningPaused ? (
               <p className="py-2 text-[0.9375rem] text-ink-secondary">

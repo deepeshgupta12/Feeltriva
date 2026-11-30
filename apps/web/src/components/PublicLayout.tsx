@@ -19,7 +19,7 @@ export function PublicLayout() {
   return (
     <>
       <header className="border-b border-line bg-surface print:hidden">
-        <div className="mx-auto flex max-w-[1200px] items-center justify-between gap-2 px-4 py-2 sm:px-6">
+        <div className="mx-auto flex max-w-[1200px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-6">
           <Link to="/" className="inline-flex min-h-11 items-center rounded-control">
             <Logo />
           </Link>

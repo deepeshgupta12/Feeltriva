@@ -49,6 +49,7 @@ command output, not estimated.
 | BUG-038 | M3.6 / M3.9 | The live browser test (`pnpm e2e:live`) counted, after a page reload, every answer of the service that arrived from then on. An answer to a request the page had sent just before the reload could arrive afterwards and was counted as the reloaded page's own; the check then failed (once in M2.4j, once in M3.9). A fault of the test, not of the product | Fixed in M3.9: each request is marked with the phase it was sent in and the check counts the reloaded page's own requests; 3 runs of 3 pass |
 | BUG-039 | M2.4a / M3.12 | Two component tests of the review workspace failed once with "unable to find" an element and passed in the next three runs. Each was the first test of its kind to render the whole app, on a machine busy with a type check; the test library gives up waiting after one second. No element was missing | Fixed in M3.12: the waits of the web tests give up after three seconds. A real absence still fails |
 | BUG-040 | M3.6 / M3.16 | The demo walk-through (`pnpm smoke`) read where the keyboard focus was at the instant the About dialog had gone. The focus is put back on the button that opened it a moment later (measured: on the page body at once, on the button 50 ms later, in 4 of 6 runs). The check failed twice in a row in M3.16 and had passed in every run before. A fault of the test, not of the product: the focus does return | Fixed in M3.16: the check waits up to three seconds for the focus to be on the button. A focus that never returns still fails |
+| BUG-041 | M3.15 | The first version of the accessibility audit read the page straight after changing the text size or the spacing. With "reduce motion" on, the app gives every change of style a transition of 0.01 ms, so a change is laid out one frame later; the audit read the old layout. Measured: a page 51 px too wide at twice the text size was reported as fitting in 3 of 6 tries, and the first runs reported no failure at 200 % text. A fault of the new audit script, not of the product | Fixed in M3.15 before the audit was written: the script waits two frames after every change of style. Every number in the audit is from runs after the fix; the earlier readings were discarded |
 
 ## Entries
 
@@ -6784,4 +6785,82 @@ HTTP.
   (notifications) is offered. The tools do not use any.
 - It runs on this machine (port 8100) when started. It is not deployed, and nothing starts it
   with the API.
+
+### M3.15 — Accessibility audit
+
+**What it is for.** The plan row: a WCAG 2.2 AA review with a screen reader pass, 200 % zoom,
+measured colour contrast and real iOS and Android keyboards; a written audit with each failure
+fixed or listed. Fifth of the five sub-steps the owner asked for on 2026-11-27.
+
+**What could and could not be done.** A program can measure contrast, the keyboard path,
+structure, reflow and text size in a real browser, and run automated rules. It cannot listen with
+a screen reader or type on a phone. Those two parts are not done; the audit says so in its first
+lines and gives the steps, and they have a plan row of their own (M3.15a). The sub-step is
+therefore marked partial, not done.
+
+**Impact analysis before editing.** All LOW in the graph, which does not trace the use of a
+component in JSX; found by search and reported to the owner before the edits: the shared field
+style is used in 13 files, `Dialog` in 6, and `Sheet`, `Composer`, `ObservationChip`,
+`DemoBanner`, `AppShell`, `PublicLayout`, the conversation and result pages each by their route.
+Because the field style and the dialog are also the review workspace's, its browser test was run
+after the fixes.
+
+**Implemented** (decision E114).
+
+- `apps/web/scripts/a11y-audit.mjs`, run by `pnpm a11y`: walks 32 screens of the design demo at
+  1440, 390 and 320 px and measures, on each, 70 automated rules (axe-core 4.14.0), the contrast
+  of every piece of text and of every field's edge, the Tab path, the page structure, and the fit
+  at 320 px, at 200 % text and with wider spacing. Failures end the run with exit code 1; what is
+  beyond level AA is printed as a note.
+- `docs/ACCESSIBILITY_AUDIT.md`: the method, the 8 failures with their measurements before and
+  after, what was measured and passes, the notes, what the rule engine could not decide, what
+  needs a person with the steps, and the level A and AA criteria one by one.
+- Fixes: a darker edge for fields (`index.css`, the composer box); the standard focus outline on
+  the message box; `useBottomBarClearance` (the page keeps a focused control above the message
+  bar); "Remove or correct" on the button; the live region around the conversation list;
+  `useScrollable` (a dialog or sheet body takes the focus when it scrolls); the heading level on
+  the result page; the demo notice and the two page headers no longer push a button out of the
+  window.
+- `axe-core` named as a development dependency at the version already installed (added from the
+  local store, no download).
+
+**Bugs.** BUG-041 (index above): the audit's own early readings, found by an intermittent result
+and traced to the 0.01 ms transition the app sets under "reduce motion"; fixed in the script
+before the audit was written. Three other corrections of the script's method, made while it was
+being written: colours in the `oklab` notation were not read (now painted on a canvas and read
+back); a page heading hidden under an open dialog was counted as missing; a link inside a closed
+"details" was expected to be reachable.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `pnpm a11y` (design demo, `pnpm dev` on port 5173), final run | 0 failures, 24 notes; 96 screen readings, 2,593 pieces of text, 48 field edges, 442 keyboard stops, 224 fit measurements |
+| `pnpm a11y`, first complete run before any fix | 111 failures of 8 kinds (the 8 findings of the audit; the count includes each screen and width) |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` / `pnpm build` | clean; built |
+| `pnpm test` | 196 passed (10 files; 4 new) |
+| `pnpm smoke` (design demo) | 378 passed, 0 failed |
+| `pnpm e2e:live` (`pnpm dev:api` on port 5173) | 62 passed, 0 failed |
+| `pnpm e2e:review` (test database with invented rows, a temporary API on port 8001, stopped afterwards) | 26 passed, 0 failed |
+| Python suites | not rerun: no Python file changed in this sub-step |
+| `detect_changes` before commit | high by its own count (28 symbols, 12 flows: the conversation, the result page, the detail chip, the app shell). Compared with the diff: `AppShell`, `PublicLayout`, `DemoBanner`, `Composer`, `ObservationChip`, `Dialog`, `Sheet`, `Conversation` and `Results` changed, each as intended; the two constants listed in the conversation page only moved; `docs/HANDOFF_README.md` is listed and is not changed (the tool matched the root README's lines to it) |
+
+New tests: a button's name contains the words shown on it; the conversation's entries are entries
+of a list inside the live region; no heading level is skipped between a section of the result and
+its groups; room is kept above the message bar while a conversation is open and given back
+afterwards.
+
+**Limits, stated plainly.**
+
+- No screen reader pass and no real phone keyboard. The audit does not claim that the app meets
+  WCAG 2.2 AA.
+- One point is listed, not fixed: the field for describing one's gender says
+  `autocomplete="off"`, where WCAG 1.3.5 asks for its purpose. It is the owner's choice.
+- 24 screens become wider than a 320 px window at twice the text size. That is more than the
+  standard asks and is left as it is, listed in the audit.
+- The review workspace was not audited (M3.15a). Live mode was not measured separately; it uses
+  the same components.
+- Browser zoom was not used; the text size and the window width were changed instead. Windows
+  high-contrast mode was not tried.
+- `pnpm a11y` is not part of CI.
 

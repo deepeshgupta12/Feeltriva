@@ -32,19 +32,20 @@ under ESLint 10 here, which is why `pnpm install` prints one peer-dependency war
 
 Run from `apps/web`. Node ≥ 22.22 and pnpm are required.
 
-| Command                    | What it does                                                                                              |
-| -------------------------- | --------------------------------------------------------------------------------------------------------- |
-| `pnpm install`             | Install dependencies                                                                                      |
-| `pnpm dev`                 | Dev server on http://localhost:5173 (mock mode unless configured otherwise)                               |
-| `pnpm build`               | Type-check, then build to `dist/`                                                                         |
-| `pnpm preview`             | Serve the production build on port 4173                                                                   |
-| `pnpm typecheck`           | `tsc -b --noEmit`                                                                                         |
-| `pnpm lint`                | ESLint, zero warnings allowed                                                                             |
-| `pnpm test`                | Unit, flow, component and route tests                                                                     |
-| `pnpm format`              | Prettier (`pnpm format:check` to verify only)                                                             |
-| `pnpm gen:api`             | Regenerate `src/api/generated/schema.ts` from `../../specs/openapi.json`                                  |
-| `pnpm gen:review-fixtures` | Regenerate reviewer audit fixtures from `../../data_audit/`                                               |
-| `pnpm smoke`               | Browser smoke test. Needs `pnpm dev` running and Google Chrome installed (see [Smoke test](#smoke-test)). |
+| Command                    | What it does                                                                                                                                                                                                                                      |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm install`             | Install dependencies                                                                                                                                                                                                                              |
+| `pnpm dev`                 | Dev server on http://localhost:5173 (mock mode unless configured otherwise)                                                                                                                                                                       |
+| `pnpm build`               | Type-check, then build to `dist/`                                                                                                                                                                                                                 |
+| `pnpm preview`             | Serve the production build on port 4173                                                                                                                                                                                                           |
+| `pnpm typecheck`           | `tsc -b --noEmit`                                                                                                                                                                                                                                 |
+| `pnpm lint`                | ESLint, zero warnings allowed                                                                                                                                                                                                                     |
+| `pnpm test`                | Unit, flow, component and route tests                                                                                                                                                                                                             |
+| `pnpm format`              | Prettier (`pnpm format:check` to verify only)                                                                                                                                                                                                     |
+| `pnpm gen:api`             | Regenerate `src/api/generated/schema.ts` from `../../specs/openapi.json`                                                                                                                                                                          |
+| `pnpm gen:review-fixtures` | Regenerate reviewer audit fixtures from `../../data_audit/`                                                                                                                                                                                       |
+| `pnpm smoke`               | Browser smoke test. Needs `pnpm dev` running and Google Chrome installed (see [Smoke test](#smoke-test)).                                                                                                                                         |
+| `pnpm a11y`                | Accessibility measurements in a real browser (WCAG 2.2 A and AA): automated rules, contrast, keyboard path, structure, reflow and text size. Needs `pnpm dev` running. Ends with 0 failures or names each one; see `docs/ACCESSIBILITY_AUDIT.md`. |
 
 ## Configuration
 

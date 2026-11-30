@@ -102,7 +102,7 @@ export const DEMO_SCENARIOS: readonly DemoScenario[] = [
     number: 2,
     title: 'Correct an earlier answer',
     description: 'A finished sample result becomes stale after a correction, then refreshes.',
-    hint: 'Under “What we understood”, choose Edit or Remove/correct. The result is marked as needing an update; choose “Update result”.',
+    hint: 'Under “What we understood”, choose Edit or Remove or correct. The result is marked as needing an update; choose “Update result”.',
   },
   {
     id: 'urgent',

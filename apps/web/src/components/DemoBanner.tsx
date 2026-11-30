@@ -53,9 +53,11 @@ export function DemoBanner() {
       className="sticky top-0 z-40 border-b border-attention/25 bg-attention-soft text-attention [@media(max-height:560px)]:static print:hidden"
     >
       <div className="mx-auto flex max-w-[1440px] items-center justify-between gap-3 px-4 py-1 sm:px-6">
-        <p className="flex items-start gap-2 py-1.5 text-sm font-medium">
+        {/* The notice may shrink to make room for the button: at very large text on a narrow window its longest
+            word would otherwise push the button out of the window. */}
+        <p className="flex min-w-0 items-start gap-2 py-1.5 text-sm font-medium">
           <FlaskConical aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span>{config.serviceMode === 'http' ? LIVE_BANNER_TEXT : DEMO_BANNER_TEXT}</span>
+          <span className="min-w-0">{config.serviceMode === 'http' ? LIVE_BANNER_TEXT : DEMO_BANNER_TEXT}</span>
         </p>
         {toolsEnabled ? (
           <button

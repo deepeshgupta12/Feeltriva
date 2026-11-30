@@ -115,7 +115,7 @@ function Results({ session, state, controller }: ResultsProps) {
           onConfirm={(id) => controller.confirmObservation(id)}
           onRevise={(id, revision) => controller.reviseObservation(id, revision)}
           showTitle={false}
-          headingLevel="h3"
+          headingLevel="h2"
           optionLabels={state.optionLabels}
         />
         <div className="mt-5">{correctDetailsLink}</div>

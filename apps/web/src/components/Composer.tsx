@@ -68,8 +68,8 @@ export function Composer({
       </label>
       <div
         className={cn(
-          'flex items-end gap-2 rounded-card border bg-surface p-2 pl-3 transition-colors duration-150 focus-within:border-primary',
-          error ? 'border-urgent' : 'border-line',
+          'flex items-end gap-2 rounded-card border bg-surface p-2 pl-3 transition-colors duration-150 has-[textarea:focus-visible]:outline-2 has-[textarea:focus-visible]:outline-offset-2 has-[textarea:focus-visible]:outline-focus',
+          error ? 'border-urgent' : 'border-ink-muted',
         )}
       >
         <textarea

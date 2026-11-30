@@ -83,6 +83,7 @@ starts fresh by design.
 ```bash
 pnpm typecheck && pnpm lint && pnpm test && pnpm build
 pnpm smoke      # real Chrome against :5173 — routes, ten scenarios, four viewports
+pnpm a11y       # accessibility measurements in real Chrome against the design demo on :5173 (docs/ACCESSIBILITY_AUDIT.md)
 pnpm e2e:live   # real Chrome against :5173 in live mode (`pnpm dev:api`) + the API — intake to deletion through REST
 pnpm e2e:rules  # real Chrome against :5173 in live review mode (`pnpm dev:review`) + the API: every urgency rule on the screen in the words of the review document; reads only
 ```

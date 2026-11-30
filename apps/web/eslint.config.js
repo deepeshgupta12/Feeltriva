@@ -75,8 +75,9 @@ export default tseslint.config(
     languageOptions: { ecmaVersion: 2023, globals: globals.node },
   },
   {
-    // The smoke test passes callbacks to the browser (page.evaluate), so it sees both worlds.
-    files: ['scripts/smoke.mjs'],
+    // The smoke test and the accessibility audit pass callbacks to the browser (page.evaluate), so they see
+    // both worlds.
+    files: ['scripts/smoke.mjs', 'scripts/a11y-audit.mjs'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },
   },
 );

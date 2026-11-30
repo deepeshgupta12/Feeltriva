@@ -6,6 +6,7 @@ import { cn } from '@/lib/cn';
 
 import { IconButton } from './Button';
 import { useRestoreFocus } from './useRestoreFocus';
+import { useScrollable } from './useScrollable';
 
 export type SheetSide = 'left' | 'right' | 'responsive';
 
@@ -48,6 +49,7 @@ export function Sheet({
 }: SheetProps) {
   const tools = tone === 'tools';
   const focus = useRestoreFocus();
+  const [bodyRef, bodyScrolls] = useScrollable<HTMLDivElement>();
   return (
     <RadixDialog.Root open={open} onOpenChange={onOpenChange}>
       <RadixDialog.Portal>
@@ -87,7 +89,12 @@ export function Sheet({
               </IconButton>
             </RadixDialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]">
+          <div
+            ref={bodyRef}
+            // Content that does not fit is scrolled with the arrow keys, so the box takes the focus then.
+            {...(bodyScrolls ? { tabIndex: 0, role: 'group', 'aria-label': title } : {})}
+            className="min-h-0 flex-1 overflow-y-auto px-5 py-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+          >
             {children}
           </div>
           {footer ? (

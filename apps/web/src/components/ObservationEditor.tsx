@@ -30,7 +30,7 @@ const PRESENCE_OPTIONS: ReadonlyArray<{ value: EditablePresence; label: string; 
  * Corrects one shared detail. Corrections are sent as a new revision that supersedes the
  * old one; nothing is silently deleted, and any earlier result stops being current.
  *
- * "Edit" changes presence and timing details. "Remove/correct" asks what is true instead,
+ * "Edit" changes presence and timing details. "Remove or correct" asks what is true instead,
  * with no option preselected.
  */
 export function ObservationEditor({

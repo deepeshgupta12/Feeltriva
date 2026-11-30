@@ -145,7 +145,7 @@ export function AppShell() {
       </nav>
 
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-1 border-b border-line bg-surface px-2 py-1.5 xl:hidden print:hidden">
+        <header className="flex flex-wrap items-center gap-1 border-b border-line bg-surface px-2 py-1.5 xl:hidden print:hidden">
           <IconButton label="Open navigation" onClick={() => setDrawerOpen(true)}>
             <Menu aria-hidden="true" className="size-5" />
           </IconButton>
