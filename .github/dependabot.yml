@@ -5,6 +5,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    ignore:
+      # experiments/requirements.txt pins the versions the handoff's own experiment was measured with. The file
+      # is kept as supplied (pull request 13 was closed for that reason). Remove an entry here on the day the
+      # product itself depends on that package.
+      - dependency-name: numpy
+      - dependency-name: Pillow
   - package-ecosystem: npm
     directory: /apps/web
     schedule:

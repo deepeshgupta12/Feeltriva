@@ -7097,3 +7097,49 @@ of the audit script (above).
 - 14 of the 20 screens become wider than a 320 px window at twice the text size (64 to 160 px).
   Beyond the standard; left as it is.
 
+### Dependency updates — fourteen pull requests of the dependency robot
+
+**What it is for.** The owner on 2026-11-30, about the fourteen open pull requests listed in the
+M3.15 report: "Resolve above". Each was opened by the dependency robot; none had been asked for
+before and none had been touched.
+
+**Looked at before anything was merged.** For each: who opened it (the robot, all fourteen), which
+files it changes, whether GitHub calls it clean, and its own CI run (all passed).
+
+**Done.**
+
+| Pull request | What | Outcome |
+|---|---|---|
+| 1, 2, 4, 5 | GitHub Actions in `.github/workflows/ci.yml`: `actions/checkout` 4 → 7, `astral-sh/setup-uv` 6 → 7, `pnpm/action-setup` 4 → 6, `actions/setup-node` 4 → 7 | Merged. 2 and 4 conflicted with main after 1 and 5 (neighbouring lines); the robot was asked to rebase them, their CI passed again, then merged |
+| 9, 10, 11, 16 | `uv.lock`: ruff 0.17.5 → 0.17.6, sqlalchemy 2.1.8 → 2.1.9, boto3 1.44.4 → 1.44.7 (botocore 1.44.9 with it), pydantic 2.14.3 → 2.14.4 (pydantic-core 2.50.5 with it) | Merged |
+| 12, 14, 17, 18, 19 | `apps/web`: eslint-plugin-react-refresh 0.5.7 → 0.5.8, @testing-library/user-event 14.6.8 → 14.6.13, lucide-react 1.73.0 → 1.81.0, vite 8.3.8 → 8.4.0, react-router 8.5.1 → 8.5.3 | Merged |
+| 13 | numpy 2.3.5 → 2.5.5 in `experiments/requirements.txt` | **Closed, not merged.** That file pins the versions the handoff's own experiment was measured with and is kept as supplied (M4.1 is to reproduce its result). The robot is told to leave numpy and Pillow alone (`.github/dependabot.yml`), with a note to lift that on the day the product itself depends on either |
+
+Thirteen merge commits, `3f83e81` to `280e34d`. Nothing in the product's code changed.
+
+**Outside requests of this step,** asked for by the owner's instruction: GitHub through `gh`
+(reading, merging, one comment asking for a rebase on each of 2 and 4, closing 13 with its
+reason); `uv sync`, which fetched six packages from the Python package index; `pnpm install
+--frozen-lockfile`, which fetched the five web packages and what they bring from the npm
+registry. Each carried package names and versions and nothing of the project.
+
+**Tests run on the whole of the merged state,** not on each pull request alone.
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` (ruff 0.17.6) / `uv run mypy packages services pipelines` | clean; no issues in 85 files |
+| `uv run ruff format --check services packages pipelines` | 86 files already formatted: the new ruff re-lays nothing |
+| `uv run pytest` (SQLite, archives included) | 350 passed, 81 skipped |
+| `uv run pytest` on PostgreSQL, archives, object store and `tests/mcp` included; full output saved | 430 passed, 1 skipped |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` / `pnpm build` (vite 8.4.0) | clean; built |
+| `pnpm test` | 204 passed (10 files) |
+| `pnpm e2e:live` (API and web restarted on the new versions) | 66 passed, 0 failed |
+| CI on main after the first eleven merges (`b00317a`) | passed, run 46387335285 |
+
+**Bugs.** None.
+
+**Limits, stated plainly.** The demo walk-through and the accessibility audit were not run again
+on vite 8.4.0 in this step; the build, the unit tests and the live browser test were. The runs of
+the intermediate merge commits on main were cancelled by the next merge, as the workflow is set
+up to do; the run of the last one is recorded with the round.
+
