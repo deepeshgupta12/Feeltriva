@@ -8,8 +8,9 @@ Sub-step M3.15. Measured on 2026-11-30 in Chrome 158 on macOS, on the design dem
 - It found **8 failures. All 8 are fixed**, and the measurements were run again: no failure is left.
 - It found one thing that is more than the standard asks (very large text on the narrowest window). Three
   cases of it are fixed; 24 screens are listed below as they are.
-- One point is listed and not fixed, because it is a choice for the owner: the field for describing one's
-  gender tells the browser not to remember it, where the standard asks that it says what it is for.
+- One point was a choice for the owner: the field for describing one's gender told the browser not to
+  remember it, where the standard asks that it says what it is for. The owner decided on 2026-11-30 that
+  the browser may remember it, and the field now says what it is for.
 - **Two parts of the plan row were not done, because they need a person:** listening to the app with a
   screen reader, and typing on real iOS and Android keyboards. The steps for both are written below.
 
@@ -148,7 +149,7 @@ Also not measured here:
 | 1.3.1 Info and Relationships | Measured; findings 5 and 7 fixed. Screen reader: person |
 | 1.3.2 Meaningful Sequence | Keyboard order measured (442 controls, in page order). Reading order: person |
 | 1.3.4 Orientation | Not locked to one orientation (nothing in the code does); not measured on a device |
-| 1.3.5 Identify Input Purpose | **Listed, not fixed.** One field collects something the standard lists: "How do you describe your gender?". The standard asks that such a field tells the browser its purpose (`autocomplete="sex"`). The field says `autocomplete="off"` on purpose, so that the browser does not store what is typed. The two requirements pull against each other; the choice is the owner's. No other field asks for data the standard lists (age is not on its list) |
+| 1.3.5 Identify Input Purpose | **Fixed on 2026-11-30** (the owner's decision E115). The two gender fields collect something the standard lists and now tell the browser so (`autocomplete="sex"`); before, the free-text one said `autocomplete="off"`. No other field asks for data the standard lists (age is not on its list). Held by a test |
 | 1.4.1 Use of Color | By design: the badge and panel components always carry an icon and words beside the colour. Not measured by this audit |
 | 1.4.3 Contrast (Minimum) | Measured: 2,593 pieces of text, all pass |
 | 1.4.4 Resize Text | Measured at 200 % on a 1280 px window: passes. Browser zoom: person |

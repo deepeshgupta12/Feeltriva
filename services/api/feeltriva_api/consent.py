@@ -1,14 +1,17 @@
 """The consent a person gives before a session starts (M3.16, owner decision E32).
 
-The text is a file with a version. A session can be started only with the current version, so that what a person
-agreed to is known exactly: the session keeps the version, and the time it was started is the time of the
-agreement. Agreeing to the conversation being used to improve the product is a separate choice, kept on its
-own and off unless the person makes it (the handoff's rule; whether it is to be required is the owner's open
-decision D-L2).
+The terms are files, one per version, in `texts/consent/`. A version is never edited: it is the record of what
+the people who agreed to it were shown, and a change of the wording is a new file with a new version. A session
+can be started only with the version that is current, so that what a person agreed to is known exactly: the
+session keeps the version, and the time it was started is the time of the agreement.
+
+Agreeing to the conversation being used to improve the product is a separate choice, kept on its own and off
+unless the person makes it. It stays optional (the owner's decision of 2026-11-30, E115).
 
 Taking the agreement back is deleting the conversation, which the service already does on request.
 
-The wording in the file is a draft for the owner's review. It is not legal advice, and no lawyer has read it.
+The current terms were accepted by the owner on 2026-11-30. They are not legal advice and no lawyer has read
+them.
 """
 
 from __future__ import annotations
@@ -22,7 +25,9 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from .errors import ApiError
 
-PATH = Path(__file__).parent / "texts" / "consent_in_en_draft.json"
+DIRECTORY = Path(__file__).parent / "texts" / "consent"
+# The version a session is started with. Changing it is the last step of adding a new file.
+CURRENT = "consent-in-en-1"
 
 
 class _Strict(BaseModel):
@@ -56,18 +61,27 @@ class ConsentText(_Strict):
         return self.model_dump(exclude={"note"})
 
 
-def load(path: Path = PATH) -> ConsentText:
-    return ConsentText.model_validate(json.loads(path.read_text(encoding="utf-8")))
+def load(path: Path) -> ConsentText:
+    """One version, read from its file. The file's name is its version."""
+    text = ConsentText.model_validate(json.loads(path.read_text(encoding="utf-8")))
+    if text.version != path.stem:
+        raise ValueError(f"{path.name} holds version {text.version!r}: a file is named after the version it holds")
+    return text
 
 
 @lru_cache
+def versions() -> dict[str, ConsentText]:
+    """Every version there has been, by its name: what a person who agreed to it was shown."""
+    return {path.stem: load(path) for path in sorted(DIRECTORY.glob("*.json"))}
+
+
 def current() -> ConsentText:
-    return load()
+    return versions()[CURRENT]
 
 
 def require_current(version: str) -> None:
     """Refuse an agreement to any text but the current one."""
-    if version != current().version:
+    if version != CURRENT:
         raise ApiError(
             409,
             "consent_version_not_current",

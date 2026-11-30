@@ -775,3 +775,17 @@ describe('accessibility findings of the audit, held by tests', () => {
     expect(document.documentElement.style.scrollPaddingBottom).toBe('');
   });
 });
+
+describe('what the browser is told about a field', () => {
+  it('says what the gender fields are for, so that the browser may remember the answer', async () => {
+    const { user } = renderApp('/start');
+    await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const gender = screen.getByLabelText(/Gender identity/);
+    expect(gender).toHaveAttribute('autocomplete', 'sex');
+    await user.selectOptions(gender, 'self_describe');
+    expect(screen.getByLabelText('How do you describe your gender?')).toHaveAttribute('autocomplete', 'sex');
+    // The age is not something the standard lists, and it is not remembered.
+    expect(screen.getByLabelText('Age in years')).toHaveAttribute('autocomplete', 'off');
+  });
+});

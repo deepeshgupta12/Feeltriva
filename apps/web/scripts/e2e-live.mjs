@@ -414,7 +414,7 @@ async function answerCurrent(page, wording, act) {
     api.some((call) => call.method === 'GET' && call.path === '/v1/consent' && call.status === 200) &&
       text.includes('We keep a conversation for 30 days and then delete it') &&
       text.includes('Taking back your agreement') &&
-      text.includes('These terms are a draft'),
+      !text.includes('These terms are a draft'),
   );
   const agree = page.getByRole('checkbox', { name: /I have read this and agree/ });
   const improve = page.getByRole('checkbox', { name: /You may also use my conversation/ });

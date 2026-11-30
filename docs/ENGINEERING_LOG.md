@@ -6874,3 +6874,51 @@ mode (`pnpm dev:api`) on port 5173, because consent and saved history show throu
 Nothing runs on ports 5174, 8001 or 8100; the MCP server over HTTP is started by its command.
 Fourteen dependency pull requests are open and untouched (numbers 1, 2, 4, 5, 9 to 14, 16 to 19).
 
+### M3.16a — The owner's decisions of 2026-11-30
+
+**What it is for.** The owner answered the four questions of the M3.15 report: the terms are
+fine as written; consent to improving the product stays optional; a kept conversation may be
+read after its 24 hours; the browser may remember the gender field. First of the sub-steps the
+owner asked for on 2026-11-30 ("Resolve above … proceed ahead with the next sub step").
+
+**Impact analysis before editing.** `consent.current` and `consent.load`: LOW (the consent
+route, the MCP tool `get_consent`, `start_session` through `require_current`, the tests).
+`StartPage` and `PrivacyPage`: LOW.
+
+**Implemented** (decision E115).
+
+- The terms are now one file per version in `services/api/feeltriva_api/texts/consent/`. The
+  draft the owner read was moved there unchanged as `consent-in-en-draft-1.json`; what the owner
+  accepted is `consent-in-en-1.json`: the same wording, the status `approved`. `consent.CURRENT`
+  names the version sessions are started with; `consent.versions()` gives every version there
+  has been. A file whose name is not the version it holds is refused.
+- The start page shows no "Draft" mark for approved terms (it never did; the service now says
+  `approved`). The privacy page no longer calls the terms a draft.
+- The gender list and the field "How do you describe your gender?" carry `autocomplete="sex"`.
+- D-L2 is closed (optional). Point 4 of E112 is confirmed. Nothing to build for either.
+
+**Bugs.** None.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `uv run ruff check .` / `uv run mypy packages services pipelines` | clean; no issues in 85 files |
+| `uv run pytest` (SQLite, archives included) | 346 passed, 80 skipped |
+| `uv run pytest` on PostgreSQL, archives, object store and `tests/mcp` included; full output saved | 425 passed, 1 skipped |
+| `pnpm typecheck` / `pnpm lint` / `pnpm format:check` | clean |
+| `pnpm test` | 197 passed (10 files) |
+| `pnpm e2e:live` (API restarted with the accepted terms; `pnpm dev:api` on port 5173) | 62 passed, 0 failed |
+| `detect_changes` before commit | medium by its own count (31 symbols, 1 flow). Compared with the diff: `consent.py` (`load`, `versions`, `current`, `require_current`), the start page and the privacy page changed, as intended; the listed test variables only moved; `docs/HANDOFF_README.md` is listed and is not changed |
+
+New tests: every version that was served stays on file with its wording pinned; what the owner
+accepted differs from the draft in the version and the status only; a session cannot be started
+with the draft's version any more; the gender fields say what they are for and the age field
+does not.
+
+**Limits, stated plainly.**
+
+- No lawyer has read the terms. The owner did not ask for that.
+- Sessions started before today carry `consent-in-en-draft-1`; its file stays as their record.
+- The design demo keeps its own short terms, marked as a draft.
+

@@ -475,6 +475,9 @@ export function StartPage() {
                   </p>
                   <select
                     id={`${id}-gender`}
+                    // The browser is told what this field is for and may remember the answer (WCAG 1.3.5; the
+                    // owner's decision of 2026-11-30).
+                    autoComplete="sex"
                     value={gender}
                     aria-describedby={`${id}-gender-hint`}
                     onChange={(event) => setGender(event.target.value as GenderChoice)}
@@ -495,7 +498,7 @@ export function StartPage() {
                         id={`${id}-gender-description`}
                         type="text"
                         maxLength={100}
-                        autoComplete="off"
+                        autoComplete="sex"
                         value={genderDescription}
                         onChange={(event) => setGenderDescription(event.target.value)}
                         className="field-control mt-1.5"

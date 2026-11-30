@@ -151,8 +151,7 @@ export function PrivacyPage() {
           </p>
           <p>
             <strong className="font-semibold text-ink">In the live service:</strong> what is kept, and for how long, is
-            written in the terms you agree to before a check starts. Those terms are a draft until they have been
-            reviewed.
+            written in the terms you agree to before a check starts.
           </p>
         </SettingsSection>
 

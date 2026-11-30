@@ -49,11 +49,11 @@ curl -s localhost:8000/readyz
 AUTH='Authorization: Bearer dev:local-user'      # mock auth exists only in development/test
 curl -s localhost:8000/v1/consent -H "$AUTH"     # the terms a person agrees to, with their version
 curl -s -X POST localhost:8000/v1/sessions -H "$AUTH" -H 'Content-Type: application/json' \
-  -H 'Idempotency-Key: demo-1' -d '{"consent_version":"consent-in-en-draft-1","demographics":{"age_years":34}}'
+  -H 'Idempotency-Key: demo-1' -d '{"consent_version":"consent-in-en-1","demographics":{"age_years":34}}'
 ```
 
 A session starts only with the current version of the terms; any other version is refused
-(409 `consent_version_not_current`). The wording is a draft and has not been reviewed.
+(409 `consent_version_not_current`). The owner accepted the wording on 2026-11-30; no lawyer has read it.
 
 The fixture vocabulary is deliberately nonmedical: try the text `I have alpha but no beta`
 (`escalation marker` triggers the urgent-state preview, `scope marker` the out-of-scope one).

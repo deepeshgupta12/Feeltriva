@@ -15,8 +15,15 @@ from sqlalchemy import select
 from tests.conftest import CONSENT, Api
 
 # The wording each version stands for. A change of the wording without a new version fails here: a person who
-# agreed to a version agreed to exactly these words.
-WORDING = {"consent-in-en-draft-1": "398581eafc00e4c999eb2ee4748a05dd68c48af062070bb829dc7ab7efd00d4f"}
+# agreed to a version agreed to exactly these words. A version that was once served stays on file.
+WORDING = {
+    "consent-in-en-draft-1": "398581eafc00e4c999eb2ee4748a05dd68c48af062070bb829dc7ab7efd00d4f",
+    "consent-in-en-1": "eb41bef8c26a9c0bd368adc1acc532ec3dba095d1a8458d0fade7b0c723dc6be",
+}
+
+
+def _fingerprint(shown: dict) -> str:
+    return hashlib.sha256(json.dumps(shown, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
 def test_the_terms_are_served_with_their_version_and_without_the_writers_notes(client, api: Api, validate_contract):
@@ -27,10 +34,23 @@ def test_the_terms_are_served_with_their_version_and_without_the_writers_notes(c
     validate_contract("Consent", terms)
     assert terms["version"] == CONSENT == consent.current().version
     assert "note" not in terms
-    # A draft is said to be a draft; the choice about improving the product is described apart from the terms.
-    assert terms["status"] == "draft" and terms["training"]["label"] and terms["acknowledgement"]
-    wording = hashlib.sha256(json.dumps(terms, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    assert WORDING[terms["version"]] == wording, "the wording changed: give the terms a new version"
+    # The owner accepted these terms (2026-11-30); the choice about improving the product is described apart.
+    assert terms["status"] == "approved" and terms["training"]["label"] and terms["acknowledgement"]
+    assert WORDING[terms["version"]] == _fingerprint(terms), "the wording changed: give the terms a new version"
+
+
+def test_every_version_that_was_served_stays_on_file_with_its_wording(client, api: Api):
+    on_file = consent.versions()
+    assert set(on_file) == set(WORDING), "a version was added or removed: pin its wording here"
+    for version, text in on_file.items():
+        assert WORDING[version] == _fingerprint(text.shown()), f"{version} was edited: a version is never edited"
+    # What the owner accepted is the draft's wording, unchanged: only the version and the status differ.
+    draft, accepted = on_file["consent-in-en-draft-1"].shown(), on_file["consent-in-en-1"].shown()
+    assert {key for key in draft if draft[key] != accepted[key]} == {"version", "status"}
+    assert (draft["status"], accepted["status"]) == ("draft", "approved")
+    # An earlier version is a record, not something a session can still be started with.
+    earlier = client.post("/v1/sessions", headers=api.headers(), json={"consent_version": "consent-in-en-draft-1"})
+    assert (earlier.status_code, earlier.json()["code"]) == (409, "consent_version_not_current")
 
 
 def test_no_session_is_started_without_an_agreement_to_the_current_terms(client, api: Api, validate_contract):
