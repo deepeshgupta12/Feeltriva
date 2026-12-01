@@ -25,10 +25,10 @@ What this store rests on, each measured on the node before it was written (engin
 
 from __future__ import annotations
 
-import base64
 import json
 import threading
 import uuid
+from collections import Counter
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -39,16 +39,14 @@ from cassandra.query import UNSET_VALUE, BatchStatement, PreparedStatement
 from cassandra.util import uuid_from_time
 
 from . import conversation_schema as cs
+from . import conversations_cassandra_records as records
 from .conversations import (
     Change,
     Conversation,
     Earlier,
     Kept,
     Replay,
-    StoredAnswer,
-    StoredAssessment,
     StoredMessage,
-    StoredObservation,
     StoredSession,
 )
 from .crypto import FieldCipher
@@ -131,18 +129,6 @@ def _ms(value: datetime) -> datetime:
     return value.replace(microsecond=value.microsecond // 1000 * 1000)
 
 
-def _b64(value: bytes | None) -> str | None:
-    return base64.b64encode(bytes(value)).decode() if value is not None else None
-
-
-def _raw(value: str | None) -> bytes | None:
-    return base64.b64decode(value) if value is not None else None
-
-
-def _id(value: str | None) -> uuid.UUID | None:
-    return uuid.UUID(value) if value is not None else None
-
-
 class CassandraConversationStore:
     def __init__(
         self,
@@ -159,6 +145,8 @@ class CassandraConversationStore:
         self._live: Session | None = None
         self._prepared: dict[str, PreparedStatement] = {}
         self._prepared_settled: dict[str, PreparedStatement] = {}
+        # What the conditional writes came to since this store was made. Numbers only.
+        self._counts: Counter[str] = Counter()
 
     @classmethod
     def later(cls, settings: Settings, cipher: FieldCipher) -> CassandraConversationStore:
@@ -218,6 +206,13 @@ class CassandraConversationStore:
             if self._cluster is not None:
                 self._cluster.shutdown()
             self._cluster, self._live = None, None
+
+    def stats(self) -> dict[str, int]:
+        """How the conditional writes went since the service started: `applied`; `refused` (the conversation
+        had moved on, or a retry key was held: the ordinary outcome of two requests at once); and `unanswered`
+        (the node did not answer in time and the outcome was read back). A rising share of `unanswered` says the
+        node is overloaded or far away."""
+        return {name: self._counts[name] for name in ("applied", "refused", "unanswered")}
 
     def ready(self) -> bool:
         try:
@@ -281,123 +276,32 @@ class CassandraConversationStore:
             rows.append((*address, record_type, uuid_from_time(at), version, body, key, kept, left))
 
         for m in change.messages:
-            sealed = self._seal(
-                {
-                    "message_id": str(m.message_id),
-                    "role": m.role,
-                    "content": _b64(m.encrypted_content),
-                    "created_at": m.created_at.isoformat(),
-                }
-            )
-            row("message", m.created_at, UNSET_VALUE, sealed)
+            row("message", m.created_at, UNSET_VALUE, self._seal(records.message_body(m)))
         for o in change.observations:
-            sealed = self._seal(
-                {
-                    "observation_id": str(o.observation_id),
-                    "feature_id": o.feature_id,
-                    "presence": o.presence,
-                    "observation_version": o.observation_version,
-                    "created_at": o.created_at.isoformat(),
-                    "confirmed": o.confirmed,
-                    "value": o.value,
-                    "modifiers": o.modifiers,
-                    "raw_phrase": _b64(o.raw_phrase_encrypted),
-                    "supersedes": str(o.supersedes) if o.supersedes else None,
-                    "message_id": str(o.message_id) if o.message_id else None,
-                }
-            )
-            row("observation", o.created_at, o.observation_version, sealed)
+            row("observation", o.created_at, o.observation_version, self._seal(records.observation_body(o)))
         for a in change.answers:
-            sealed = self._seal(
-                {
-                    "answer_id": str(a.answer_id),
-                    "question_id": a.question_id,
-                    "value": a.value,
-                    "observation_version": a.observation_version,
-                    "created_at": a.created_at.isoformat(),
-                }
-            )
-            row("answer", a.created_at, a.observation_version, sealed)
+            row("answer", a.created_at, a.observation_version, self._seal(records.answer_body(a)))
         for s in change.assessments:
-            sealed = self._seal(
-                {
-                    "assessment_id": str(s.assessment_id),
-                    "observation_version": s.observation_version,
-                    "status": s.status,
-                    "urgency": s.urgency,
-                    "next_action": s.next_action,
-                    "prompt_version": s.prompt_version,
-                    "created_at": s.created_at.isoformat(),
-                    "candidates": s.candidates,
-                    "unknowns": s.unknowns,
-                    "evidence_ids": s.evidence_ids,
-                    "knowledge_release_id": s.knowledge_release_id,
-                    "rule_bundle_id": s.rule_bundle_id,
-                    "model_release_id": s.model_release_id,
-                }
-            )
-            row("assessment", s.created_at, s.observation_version, sealed)
+            row("assessment", s.created_at, s.observation_version, self._seal(records.assessment_body(s)))
         if replay is not None:
             # Already encrypted by the service. It is stored as it came.
             row(kind, datetime.now(UTC), UNSET_VALUE, replay.response, replay.key, replay.expires_at)
         return rows
 
     def _record(self, conversation: Conversation, record_type: str, sealed: Any) -> None:
-        body = self._open(sealed)
-        at = datetime.fromisoformat(body["created_at"])
-        if record_type == "observation":
-            conversation.observations.append(
-                StoredObservation(
-                    observation_id=uuid.UUID(body["observation_id"]),
-                    feature_id=body["feature_id"],
-                    presence=body["presence"],
-                    observation_version=body["observation_version"],
-                    created_at=at,
-                    confirmed=bool(body["confirmed"]),
-                    value=body["value"],
-                    modifiers=body["modifiers"] or {},
-                    raw_phrase_encrypted=_raw(body["raw_phrase"]),
-                    supersedes=_id(body["supersedes"]),
-                    message_id=_id(body["message_id"]),
-                )
-            )
-        elif record_type == "answer":
-            conversation.answers.append(
-                StoredAnswer(
-                    answer_id=uuid.UUID(body["answer_id"]),
-                    question_id=body["question_id"],
-                    value=body["value"],
-                    observation_version=body["observation_version"],
-                    created_at=at,
-                )
-            )
-        elif record_type == "assessment":
-            conversation.assessments.append(
-                StoredAssessment(
-                    assessment_id=uuid.UUID(body["assessment_id"]),
-                    observation_version=body["observation_version"],
-                    status=body["status"],
-                    urgency=body["urgency"],
-                    next_action=body["next_action"] or {},
-                    prompt_version=body["prompt_version"],
-                    created_at=at,
-                    candidates=body["candidates"] or [],
-                    unknowns=body["unknowns"] or [],
-                    evidence_ids=body["evidence_ids"] or [],
-                    knowledge_release_id=body["knowledge_release_id"],
-                    rule_bundle_id=body["rule_bundle_id"],
-                    model_release_id=body["model_release_id"],
-                )
-            )
+        records.into(conversation, record_type, self._open(sealed))
 
     # ------------------------------------------------------------------ conditional writes
     def _conditional(self, statement: Any, parameters: Sequence[Any] | None, landed: Callable[[], bool]) -> bool:
         """Run a conditional write and say whether it was applied. When the node does not answer in time the
         write may or may not have been applied: `landed` is then asked, after the node has settled it."""
         try:
-            return bool(self._session.execute(statement, parameters).was_applied)
+            applied = bool(self._session.execute(statement, parameters).was_applied)
         except (WriteTimeout, OperationTimedOut):
-            return landed()
+            self._counts["unanswered"] += 1
+            applied = landed()
+        self._counts["applied" if applied else "refused"] += 1
+        return applied
 
     def _batch(
         self, head: tuple[str, tuple], rows: list[tuple], also: Sequence[tuple[str, tuple]] = ()
@@ -449,10 +353,12 @@ class CassandraConversationStore:
         mine = (request_hash, operation, session_id, expires_at)
         try:
             taken = self._session.execute(self._q["reserve"], (owner, key, *mine, self._key_seconds)).one()
+            self._counts["applied" if taken.applied else "refused"] += 1
             if taken.applied:
                 return None
             held = taken
         except (WriteTimeout, OperationTimedOut):
+            self._counts["unanswered"] += 1
             held = self._session.execute(self._settled["held"], (owner, key)).one()
             if held is None:
                 return Earlier(request_hash, None)  # not settled: the caller is told to try again
@@ -584,15 +490,6 @@ class CassandraConversationStore:
 
     # -- for tests: what is held, without going through the service ------------------------------------
     def transcript(self, owner: str, session_id: uuid.UUID) -> list[StoredMessage]:
-        messages = []
-        for row in self._session.execute(self._q["transcript"], (owner, session_id)):
-            body = self._open(row.body_enc)
-            messages.append(
-                StoredMessage(
-                    message_id=uuid.UUID(body["message_id"]),
-                    role=body["role"],
-                    encrypted_content=_raw(body["content"]) or b"",
-                    created_at=datetime.fromisoformat(body["created_at"]),
-                )
-            )
+        rows = self._session.execute(self._q["transcript"], (owner, session_id))
+        messages = [records.message_of(self._open(row.body_enc)) for row in rows]
         return sorted(messages, key=lambda m: m.created_at)

@@ -25,6 +25,7 @@ from __future__ import annotations
 import argparse
 import logging
 import threading
+from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
@@ -121,9 +122,18 @@ class DailyPurge:
     A run that fails is logged and tried again at the next turn; it never takes the service down. Nothing a
     person wrote is logged: only how many links and files were removed."""
 
-    def __init__(self, db: Database, *, backups: Path | None, interval_seconds: float) -> None:
+    def __init__(
+        self,
+        db: Database,
+        *,
+        backups: Path | None,
+        interval_seconds: float,
+        report: Callable[[], dict[str, int]] | None = None,
+    ) -> None:
         self._db = db
         self._backups = backups
+        # What the conversation store has to say about itself, logged with each run (numbers only).
+        self._report = report
         self._interval = interval_seconds
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -142,6 +152,8 @@ class DailyPurge:
             result["backup_files"],
             DAYS,
         )
+        if self._report is not None:
+            log.info("conversation store, conditional writes since the service started: %s", self._report())
         return result
 
     def _loop(self) -> None:
@@ -165,13 +177,15 @@ class DailyPurge:
             self._thread = None
 
 
-def daily(settings: Settings, db: Database) -> DailyPurge | None:
+def daily(settings: Settings, db: Database, report: Callable[[], dict[str, int]] | None = None) -> DailyPurge | None:
     """The run the service starts with, or none when the settings switch it off (a deployment that runs the
     command on a schedule of its own)."""
     if not settings.retention_purge_enabled:
         return None
     backups = Path(settings.backup_directory) if settings.backup_directory else None
-    return DailyPurge(db, backups=backups, interval_seconds=settings.retention_purge_interval_hours * 3600)
+    return DailyPurge(
+        db, backups=backups, interval_seconds=settings.retention_purge_interval_hours * 3600, report=report
+    )
 
 
 def main() -> int:

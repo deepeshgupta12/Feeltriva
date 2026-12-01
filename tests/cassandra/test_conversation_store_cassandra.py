@@ -180,6 +180,20 @@ def test_a_key_whose_taking_was_not_answered_is_still_this_requests(made):
     assert len(lost) == 1
 
 
+def test_the_store_counts_how_its_conditional_writes_went(made):
+    _, store = made
+    before = store.stats()
+    session = _started(store)  # the key taken, the conversation made: two applied
+    session.observation_version = 1
+    assert store.commit(session, 0, Change(observations=[_observation(1)])) is True
+    assert store.commit(session, 0, Change(observations=[_observation(1)])) is False  # stale
+    with _Late(store, reaches_the_node=True):
+        session.observation_version = 2
+        assert store.commit(session, 1, Change(observations=[_observation(2)])) is True
+    after = store.stats()
+    assert {name: after[name] - before[name] for name in after} == {"applied": 4, "refused": 1, "unanswered": 1}
+
+
 def test_after_a_deletion_only_the_receipt_is_left_on_the_node(made):
     settings, store = made
     session = _started(store)

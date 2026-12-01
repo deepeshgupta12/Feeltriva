@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-steps C9 and C10 (2026-12-01).
+Last updated after sub-step C11 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -307,7 +307,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Instruction | Status | Sub-step |
 |---|---|---|---|
-| U1 | Conversations in Cassandra; everything conversational moves | Done for the service: every conversation is kept on Cassandra and no table in PostgreSQL holds one (C3 – C10). Open: operations for more than one node (C11) and the check of references between the two stores (C12) | C1 – C12 |
+| U1 | Conversations in Cassandra; everything conversational moves | Done for the service: every conversation is kept on Cassandra and no table in PostgreSQL holds one (C3 – C10). Running it on one node is written down and drilled (C11). Open: the check of references between the two stores (C12); several nodes are a matter of hosting (M6.4) | C1 – C12 |
 | U2 | PostgreSQL is the source of truth for data; new entities learned from conversations are written there carefully | Missing | L3a – L3c |
 | U3 | Product and model learn and evolve; a person approves go-live | Missing | L |
 | U4 | Impact analysis before every code change | In force | `CLAUDE.md` |

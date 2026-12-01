@@ -252,6 +252,7 @@ def test_the_development_sign_in_is_for_development_only(remote: Remote):
         auth_audience=REST_AUDIENCE,
         auth_jwks_url="https://issuer.test/keys",
         session_encryption_key="k" * 44,
+        cassandra_replication="{'class': 'NetworkTopologyStrategy', 'dc1': 3}",
         mcp_resource_url="http://mcp.example/mcp",
     )
     with pytest.raises(ValueError, match="https"):

@@ -89,7 +89,7 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # While the service runs, it deletes what is older than 30 days by itself (M3.16b).
-        daily = retention.daily(settings, container.db)
+        daily = retention.daily(settings, container.db, getattr(container.conversations, "stats", None))
         app.state.retention = daily
         if daily is not None:
             daily.start()

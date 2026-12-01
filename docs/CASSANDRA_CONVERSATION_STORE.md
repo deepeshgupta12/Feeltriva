@@ -4,7 +4,8 @@ Status: **boundary confirmed by the owner on 2026-11-16** (decisions E25, E27, E
 `DECISIONS.md`). Built: the node, roles, keyspace and tables (C2), the interface the service
 works through (C3, section 7a), the store (C4 to C7, section 4a), the 30 days (C8, section
 5), and the switch (C9, C10): **the service keeps conversations here and the six PostgreSQL
-tables of section 1 are gone.** Open: operations (C11) and the check of references (C12).
+tables of section 1 are gone.** Running it (copies, backup and restore, room, what to watch) is
+in `CASSANDRA_OPERATIONS.md` (C11). Open: the check of references (C12).
 
 ## 1. What moves and what stays
 

@@ -81,6 +81,13 @@ class Settings(BaseSettings):
         if self.auth_mode == "jwt" and not self.is_local:
             if not (self.auth_issuer and self.auth_audience and self.auth_jwks_url):
                 raise ValueError("AUTH_ISSUER, AUTH_AUDIENCE and AUTH_JWKS_URL are required for jwt auth")
+        if not self.is_local and "NetworkTopologyStrategy" not in self.cassandra_replication:
+            # One copy on one node is what a laptop has. Anywhere else a conversation must survive the loss
+            # of a node: the keyspace names its datacentres and how many copies each keeps (C11).
+            raise ValueError(
+                "CASSANDRA_REPLICATION must use NetworkTopologyStrategy outside development/test, "
+                "for example {'class': 'NetworkTopologyStrategy', 'dc1': 3}"
+            )
         if self.conversation_store == "memory" and self.app_env != "test":
             raise ValueError("CONVERSATION_STORE=memory keeps nothing and is only permitted in tests")
         if self.clinical_mode_enabled and not self.rule_bundle_path:

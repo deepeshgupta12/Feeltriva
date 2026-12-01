@@ -7665,3 +7665,81 @@ and others of the Cassandra store are listed and only moved. `docs/HANDOFF_READM
 - `conversations_cassandra.py` is 29.7 KB. The graph stops reading a file at 32 KB; it is split
   before it grows further (C11).
 - One node, no encryption on the connection, development passwords: C11, M0.10, M6.4.
+
+**Committed and indexed (C9 with C10).** `e56acd9`. GitNexus index at `e56acd9`, up to date. CI of
+`68cce22` (C8) passed on both jobs, run 46608140007. CI of `e56acd9` passed on both jobs, run
+46612931472: the first run of the whole suite on PostgreSQL with Cassandra in CI.
+
+### C11 — Running the conversation store
+
+**What it is for.** The plan row: replication strategy and factor, `LOCAL_QUORUM` reads and writes,
+repair, snapshot backups and a restore drill, a capacity estimate per session, metrics; verified
+by a restore drill recorded here.
+
+**Impact analysis before the change (GitNexus, index at `e56acd9`).** `CassandraConversationStore
+._conditional`: CRITICAL, five direct callers (`create`, `commit`, `delete`, `reserve`,
+`release`), reported to the owner before the edit: only counting is added, what it returns and
+catches is unchanged, no caller is edited. `_rows`: HIGH, three callers in the store; it keeps
+its name and signature and calls the module the record encoding moved to. `_record`, `reserve`,
+`retention.daily`, `Settings._guard`, `lifespan`: LOW.
+
+**What was built.**
+
+- `settings.py`: outside development and test the service refuses a keyspace that is not
+  `NetworkTopologyStrategy`.
+- `infra/cassandra/backup.sh` and `restore.sh`: a copy with an end of 1 to 30 days; bringing a
+  copy back without emptying anything. `infra/cassandra/restore-drill.sh` with
+  `feeltriva_api/conversation_drill.py`: the drill, in a keyspace of its own. CI runs it.
+- The Cassandra store counts how its conditional writes went (`stats()`), and the service's daily
+  run logs the three numbers.
+- `conversations_cassandra_records.py`: the record encoding, moved out of the store's file, which
+  was 29.7 KB and is 25.3 KB now (the code index stops at 32 KB).
+- `docs/CASSANDRA_OPERATIONS.md`: copies and who has to answer, clocks, repair, backup and
+  restore, room, what to watch, what is not done.
+
+**The restore drill, run on 2026-12-01 on the development node** (`bash
+infra/cassandra/restore-drill.sh 200`; it passed on its first run):
+
+| Step | Result |
+|---|---|
+| 1. Written through the service's store | 200 invented conversations |
+| 2. Room on the node (`nodetool tablestats`, table `session`) | 2,489,672 bytes; 200 partitions; 14,237 bytes mean per partition; compression 0.975 |
+| 3. Copy (`backup.sh feeltriva_drill 1`) | `feeltriva-20261201T091017Z`; all four tables end 2026-12-02T09:10:18Z |
+| 4. Loss (tables emptied), then every conversation asked for | 0 there and the same, 200 missing, 0 in lists |
+| 5. Brought back (`restore.sh`) | four tables |
+| 6. Every conversation read again and compared | 200 there and the same, 0 different, 0 missing; 50 in their owners' lists (every fourth was a kept one) |
+| 7. Tidied | the copy, the keyspace and its role removed |
+
+Room: about 12.4 KB on disk per conversation of the drill's size. One measurement on invented
+conversations; ciphertext hardly compresses.
+
+Also seen while writing the scripts: the copies the node takes by itself now carry an end
+(`dropped-…` of 2026-12-01 ends 2026-12-31), which is the setting of C8 at work.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 91 files |
+| Whole suite on SQLite, conversations in memory | 379 passed, 110 skipped |
+| Whole suite on PostgreSQL with the archives, the object store and conversations on Cassandra | 488 passed, 1 skipped in 3 min 35 s |
+| The restore drill | passed (above) |
+| The service restarted; `/readyz` | both stores up |
+
+New tests: the refusal of a one-copy keyspace outside development; the two consistency levels
+read from the connection's own settings; the scripts' refusals, without a node (more than 30
+days, 0 days, a name that is not a keyspace or a copy, a copy that is not there); the three
+counts across an applied, a refused and an unanswered write.
+
+One expectation of a new test was wrong and showed a gap: the taking of a retry key did not
+count among the conditional writes, although it is one. It counts now.
+
+**`detect_changes` before the commit.** 14 files, 43 symbols, 17 flows, risk critical: the
+service's start (`create_app`, by the one changed line in `lifespan`), the daily run, and the
+Cassandra store. By syntax tree: `_conditional`, `_rows`, `_record`, `reserve`, `transcript`,
+`__init__` of the store; `DailyPurge.__init__`, `run_once`, `daily`; `Settings._guard`;
+`lifespan`. Added: `stats`. Moved to the new module: `_b64`, `_raw`, `_id`.
+
+**Limits.** Everything in section 7 of `CASSANDRA_OPERATIONS.md`: one node; no encryption on the
+connection; development passwords; copies stay on the node's own disk; no repair schedule and no
+clock rule, because there is no cluster; no metrics endpoint and nothing measured under load.

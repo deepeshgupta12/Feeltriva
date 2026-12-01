@@ -75,6 +75,8 @@ jobs:
           TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
           TEST_CASSANDRA_PORT: "9043"
         run: uv run pytest -m "not archives"
+      - name: "Restore drill: invented conversations written, copied, lost, brought back and compared"
+        run: bash infra/cassandra/restore-drill.sh 20
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then
