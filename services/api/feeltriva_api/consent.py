@@ -10,8 +10,8 @@ unless the person makes it. It stays optional (the owner's decision of 2026-11-3
 
 Taking the agreement back is deleting the conversation, which the service already does on request.
 
-The current terms were accepted by the owner on 2026-11-30. They are not legal advice and no lawyer has read
-them.
+The current terms were accepted by the owner on 2026-11-30 and have had a lawyer's reading (the owner's
+statement of 2026-12-01).
 """
 
 from __future__ import annotations

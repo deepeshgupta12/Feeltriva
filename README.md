@@ -61,7 +61,7 @@ curl -s -X POST localhost:8000/v1/sessions -H "$AUTH" -H 'Content-Type: applicat
 ```
 
 A session starts only with the current version of the terms; any other version is refused
-(409 `consent_version_not_current`). The owner accepted the wording on 2026-11-30; no lawyer has read it.
+(409 `consent_version_not_current`). The owner accepted the wording on 2026-11-30; it has had a lawyer's reading (the owner's statement of 2026-12-01).
 
 The fixture vocabulary is deliberately nonmedical: try the text `I have alpha but no beta`
 (`escalation marker` triggers the urgent-state preview, `scope marker` the out-of-scope one).

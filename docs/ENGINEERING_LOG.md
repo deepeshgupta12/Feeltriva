@@ -7249,3 +7249,11 @@ used by the service. Nothing runs on ports 5174, 8001 or 8100.
 Nine pull requests of the dependency robot have been opened since the fourteen were resolved
 (numbers 20 to 28). They were not asked for and are untouched.
 
+**Owner's statements of 2026-12-01 (decision E119), recorded without a sub-step.** The terms have
+had a lawyer's reading and are fine; the reload behaviour of M3.10a is accepted. Changed: the
+sentences that said no lawyer had read the terms (README, plan, traceability, the module comment
+of `consent.py`, the writers' note of `consent-in-en-1.json`). The note is not served and not
+part of the pinned wording; `tests/api/test_consent.py` passes unchanged (6 passed), which is
+the proof that the wording of the version did not move. The plan row M3.5 said "partial, stdio
+only" and had not been brought up to date when M3.11 was done; it says done now.
+
