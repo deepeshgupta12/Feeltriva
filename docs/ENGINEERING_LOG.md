@@ -8021,3 +8021,13 @@ which the lint tool's own range (`^7.0.6`) allows. One package downloaded from t
 204 passed in 10 files. `pnpm build`: built. `pnpm why cross-spawn`: one version, 7.1.2.
 
 **Not done.** The robot's nine open pull requests (20 to 28) are untouched, as before.
+
+**Owner's answers of 2026-12-01 about sign-in (decision E129), recorded without a sub-step; no
+code changed.** Registration and password reset stay off, no second factor, the same refusal
+for an unknown address and a wrong password: these confirm what the set-up of M6.4a1 already
+does, and `python -m feeltriva_api.identity_setup --check` still says nothing to do. New: the
+sign-in page is to be our own. The plan row M6.4a3 is rewritten for it, and two rows are added
+for the points the owner asked to be closed: M6.4a1a (the development-only points) and M6.4a1b
+(CI and the provider's image). The set-up's comment that registration is off "until a mail
+service is chosen" is brought into line with the decision in M6.4a1a, where that file is
+touched anyway.
