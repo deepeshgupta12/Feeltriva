@@ -153,7 +153,11 @@ class DailyPurge:
             DAYS,
         )
         if self._report is not None:
-            log.info("conversation store, conditional writes since the service started: %s", self._report())
+            # What the store says of itself. If it cannot be asked, the run above still stands.
+            try:
+                log.info("conversation store: %s", self._report())
+            except Exception:
+                log.exception("retention: the conversation store could not be asked about itself")
         return result
 
     def _loop(self) -> None:

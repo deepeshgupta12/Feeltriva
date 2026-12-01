@@ -7743,3 +7743,84 @@ Cassandra store. By syntax tree: `_conditional`, `_rows`, `_record`, `reserve`, 
 **Limits.** Everything in section 7 of `CASSANDRA_OPERATIONS.md`: one node; no encryption on the
 connection; development passwords; copies stay on the node's own disk; no repair schedule and no
 clock rule, because there is no cluster; no metrics endpoint and nothing measured under load.
+
+**Committed and indexed (C11).** `e6c2793`. GitNexus index at `e6c2793`, up to date.
+
+### C12 — References from conversations to the data in PostgreSQL
+
+**What it is for.** The plan row: Cassandra has no foreign keys to PostgreSQL, so the service
+validates every item, question and condition before writing, each record stores the release it
+was written under, and a scheduled check reports any identifier in Cassandra that no longer
+resolves in PostgreSQL. Verified by a deliberately orphaned identifier being found and a
+retired entity being reported, not silently dropped. The last sub-step of step C.
+
+**Impact analysis before the change (GitNexus, index at `e6c2793`).** Nothing HIGH.
+`StoredObservation`, `StoredAnswer`: MEDIUM, nine users each (both stores, the service, the
+record encoding, the drill, tests); one field added at the end with a default, so no existing
+construction changes. `records.into`, `submit_answer`: LOW.
+
+**What was built.**
+
+- Observations and answers name the rule set in force when they were written
+  (`rule_bundle_id`), as assessments already did. A record written before C12 names none and
+  is read as before.
+- `conversations.references()` and the store's ninth operation, `references`: every (kind,
+  identifier) the conversations name. On Cassandra this is the one statement that names no
+  caller, `SELECT record_type, body_enc FROM session`; it is outside the table of the store's
+  statements and a test of its own holds it to that text.
+- `conversation_references.py`: the check and its command. The service's daily run makes it
+  and logs the numbers; anything missing or out of use is logged by name as a warning.
+
+**Found by the check on its first run.** A result of fixture mode names the condition
+`fx.possibility_a`, and the check reported it as not in PostgreSQL. It is not: `seed.py`
+registers the synthetic test rule set's items and questions there (pending, as samples that
+cannot be approved, BUG-037) and not its conditions. Before C9 a condition sat in a JSON column
+without a foreign key, so nothing ever compared it. Decision E127, point 5: such a condition is
+counted apart, as a sample of the synthetic rule set in force, and not called missing; the
+conditions are not added to the `diseases` table. Not a bug of behaviour: the service answered
+correctly. It is the kind of thing the check exists to say.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 92 files |
+| Whole suite on SQLite, conversations in memory | 388 passed, 111 skipped |
+| Whole suite on PostgreSQL with the archives, the object store and conversations on Cassandra | 497 passed, 1 failed, 1 skipped: the failure was a fault of a new test (below) |
+| After the correction: API, MCP, PostgreSQL-only, Cassandra and unit tests on PostgreSQL with Cassandra | 380 passed, 1 skipped, twice |
+| The command on the development data | 30 references, 15 identifiers, 0 missing, 0 out of use, 1 sample |
+| The restarted service's daily run | logged the store's counts and the check's numbers |
+
+New tests: on both stores, what a store lists (kinds and identifiers, the rule set once per
+record that names it, nothing of whose or which conversation); the service's records name the
+rule set in force; an unknown item and an unknown question are refused before anything is
+written; an orphaned item, question, condition and rule set are found with how often they are
+named (2, 2, 2 and 6 for two conversations); a retired item is reported as out of use and its
+conversation still holds the record; the invented conditions counted apart, and called missing
+when the synthetic release is not named; the daily run's warning names the identifier and no
+caller; without a node: the text of the one statement across callers, and a record from before
+C12.
+
+**A fault of a new test, corrected before the commit.** The retired item the test adds to
+PostgreSQL had a value type the table does not allow. SQLite has no such check, so the test
+passed there and failed on PostgreSQL. This is the third time in step C that only the
+PostgreSQL run showed a fault (the audit foreign key in C4 to C7 was the first).
+
+**Seen once and not explained.** One run of the API, MCP, PostgreSQL-only, Cassandra and unit
+tests took 7 min 17 s instead of about 2 min 10 s, and passed. PostgreSQL was at over 100 % of
+a processor when I looked and had no query running a moment later. The same run again took
+2 min 13 s; its slowest test took 9.5 s. Not reproduced.
+
+**`detect_changes` before the commit.** 15 files, 70 symbols, 13 flows, risk high: the service's start (by
+the changed `lifespan`), the two write operations of the service, and the stores. By syntax tree: `StoredObservation`,
+`StoredAnswer`, the two functions of `service_intake` that make them (each with its inner `fn`),
+`observation_body`, `answer_body`, `into`, `DailyPurge.run_once`, `lifespan`; added:
+`references` (the function and the operation on both stores), `about_conversations`.
+
+**Limits.**
+
+- The check reads every conversation once a day. At the size measured in C11 that is small; at
+  a large size it reads a sample or only what is new (E127).
+- It checks that what is named exists and is in use. It does not check that a condition's
+  evidence is still what it was when the result was given.
+- The invented conditions of the synthetic rule set are taken on trust (E127, point 5).

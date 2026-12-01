@@ -54,6 +54,7 @@ def observation_body(o: StoredObservation) -> dict[str, Any]:
         "raw_phrase": b64(o.raw_phrase_encrypted),
         "supersedes": str(o.supersedes) if o.supersedes else None,
         "message_id": str(o.message_id) if o.message_id else None,
+        "rule_bundle_id": o.rule_bundle_id,
     }
 
 
@@ -64,6 +65,7 @@ def answer_body(a: StoredAnswer) -> dict[str, Any]:
         "value": a.value,
         "observation_version": a.observation_version,
         "created_at": a.created_at.isoformat(),
+        "rule_bundle_id": a.rule_bundle_id,
     }
 
 
@@ -111,6 +113,7 @@ def into(conversation: Conversation, record_type: str, body: dict[str, Any]) -> 
                 raw_phrase_encrypted=raw(body["raw_phrase"]),
                 supersedes=_id(body["supersedes"]),
                 message_id=_id(body["message_id"]),
+                rule_bundle_id=body.get("rule_bundle_id"),  # records written before C12 name none
             )
         )
     elif record_type == "answer":
@@ -121,6 +124,7 @@ def into(conversation: Conversation, record_type: str, body: dict[str, Any]) -> 
                 value=body["value"],
                 observation_version=body["observation_version"],
                 created_at=at,
+                rule_bundle_id=body.get("rule_bundle_id"),
             )
         )
     elif record_type == "assessment":

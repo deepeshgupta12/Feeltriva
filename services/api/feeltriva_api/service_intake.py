@@ -119,6 +119,7 @@ class IntakeOperations(ServiceCore):
                             confirmed=False,
                             observation_version=version,
                             created_at=stamp,
+                            rule_bundle_id=self._bundle.bundle_id,
                             modifiers={
                                 "span": [item.start, item.end],
                                 "experiencer": item.experiencer,
@@ -177,6 +178,7 @@ class IntakeOperations(ServiceCore):
                             observation_version=version,
                             supersedes=given.supersedes,
                             created_at=stamp,
+                            rule_bundle_id=self._bundle.bundle_id,
                         )
                     )
             # The rows of one request keep the order they were given in. With one time for all of them,
@@ -252,6 +254,7 @@ class IntakeOperations(ServiceCore):
                         value=payload.answer,
                         observation_version=version,
                         created_at=stamp,
+                        rule_bundle_id=self._bundle.bundle_id,
                     )
                 ]
             )
@@ -280,6 +283,7 @@ class IntakeOperations(ServiceCore):
                         observation_version=version,
                         supersedes=prior.observation_id if prior else None,
                         created_at=stamp,
+                        rule_bundle_id=self._bundle.bundle_id,
                     )
                 )
             conversation.observations.extend(change.observations)

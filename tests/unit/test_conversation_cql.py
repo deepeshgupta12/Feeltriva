@@ -7,9 +7,12 @@ a list or a retry key without it.
 
 from __future__ import annotations
 
+import inspect
 import re
 
-from feeltriva_api.conversations_cassandra import ADDRESS, CQL
+from feeltriva_api import conversations_cassandra, conversations_cassandra_records
+from feeltriva_api.conversations import Conversation, StoredSession, references
+from feeltriva_api.conversations_cassandra import ADDRESS, CQL, EVERY_RECORD
 
 TABLES = {"session", "session_by_owner", "idempotency"}
 
@@ -48,3 +51,60 @@ def test_nothing_is_searched_across_callers():
             assert ADDRESS in statement, name
     # No statement empties a table or changes the tables themselves.
     assert not any(s.split()[0] in {"TRUNCATE", "DROP", "ALTER", "CREATE", "GRANT"} for s in CQL.values())
+
+
+def test_the_one_reading_across_callers_asks_only_for_the_kind_and_the_body_of_a_record():
+    # C12: the check of references reads every conversation. It is the one statement that names no caller, and
+    # it is held to asking for nothing that says whose a record is or which conversation it belongs to.
+    assert EVERY_RECORD == "SELECT record_type, body_enc FROM session"
+    assert EVERY_RECORD not in CQL.values()
+    source = inspect.getsource(conversations_cassandra)
+    # It is used in one place, and no other statement is written outside the table of statements.
+    assert source.count("EVERY_RECORD") == 2  # where it is defined, and where `references` runs it
+    assert source.count("SimpleStatement(") == 1
+    assert "def references(self)" in source
+
+
+def test_a_record_written_before_c12_names_no_rule_set_and_is_still_read():
+    import uuid
+    from datetime import UTC, datetime
+
+    nobody = StoredSession(uuid.uuid4(), "", "", 0, "", datetime.now(UTC), datetime.now(UTC))
+    conversation = Conversation(nobody)
+    at = datetime.now(UTC).isoformat()
+    # As such records are on the node since C4 to C7: without the field.
+    conversations_cassandra_records.into(
+        conversation,
+        "observation",
+        {
+            "observation_id": str(uuid.uuid4()),
+            "feature_id": "fx.signal_alpha",
+            "presence": "present",
+            "observation_version": 1,
+            "created_at": at,
+            "confirmed": True,
+            "value": None,
+            "modifiers": {},
+            "raw_phrase": None,
+            "supersedes": None,
+            "message_id": None,
+        },
+    )
+    conversations_cassandra_records.into(
+        conversation,
+        "answer",
+        {
+            "answer_id": str(uuid.uuid4()),
+            "question_id": "fx.q.beta",
+            "value": "yes",
+            "observation_version": 1,
+            "created_at": at,
+        },
+    )
+    assert conversation.observations[0].rule_bundle_id is None and conversation.answers[0].rule_bundle_id is None
+    assert sorted(references(conversation)) == [("feature", "fx.signal_alpha"), ("question", "fx.q.beta")]
+    # And what is written now says it.
+    body = conversations_cassandra_records.observation_body(conversation.observations[0])
+    assert "rule_bundle_id" in body and "rule_bundle_id" in conversations_cassandra_records.answer_body(
+        conversation.answers[0]
+    )

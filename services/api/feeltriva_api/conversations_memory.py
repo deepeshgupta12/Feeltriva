@@ -11,10 +11,20 @@ from __future__ import annotations
 import copy
 import threading
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import datetime
 
-from .conversations import Change, Conversation, Earlier, Kept, Replay, StoredMessage, StoredSession
+from .conversations import (
+    Change,
+    Conversation,
+    Earlier,
+    Kept,
+    Replay,
+    StoredMessage,
+    StoredSession,
+    references,
+)
 
 
 @dataclass
@@ -117,6 +127,12 @@ class MemoryConversationStore:
 
     def ready(self) -> bool:
         return True
+
+    def references(self) -> Iterator[tuple[str, str]]:
+        """What every conversation names of the data in PostgreSQL, for the check of C12. Identifiers only."""
+        with self._lock:
+            found = [pair for conversation in self._conversations.values() for pair in references(conversation)]
+        return iter(found)
 
     # -- for tests: what is held, without going through the service ------------------------------------
     def transcript(self, owner: str, session_id: uuid.UUID) -> list[StoredMessage]:

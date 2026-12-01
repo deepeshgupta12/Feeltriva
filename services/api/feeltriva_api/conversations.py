@@ -21,6 +21,7 @@ over the PostgreSQL tables of M3.3; those tables are gone.
 from __future__ import annotations
 
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any, Protocol
@@ -66,6 +67,8 @@ class StoredObservation:
     raw_phrase_encrypted: bytes | None = None
     supersedes: uuid.UUID | None = None  # the observation this one corrects
     message_id: uuid.UUID | None = None
+    # The rule set in force when it was written: the item named above is an item of that rule set (C12).
+    rule_bundle_id: str | None = None
 
 
 @dataclass
@@ -75,6 +78,8 @@ class StoredAnswer:
     value: Any
     observation_version: int
     created_at: datetime
+    # The rule set in force when it was given: the question named above is a question of that rule set (C12).
+    rule_bundle_id: str | None = None
 
 
 @dataclass
@@ -120,6 +125,29 @@ class Conversation:
         if not self.assessments:
             return None
         return max(self.assessments, key=lambda a: (a.observation_version, a.created_at))
+
+
+def references(conversation: Conversation) -> Iterator[tuple[str, str]]:
+    """What a conversation names of the data in PostgreSQL, as (kind, identifier): items, questions,
+    conditions, and the rule sets and knowledge releases its records were written under. A conversation holds
+    these by identifier only; it never copies what they mean (C12). Nothing of what was said is among them."""
+    for o in conversation.observations:
+        if o.feature_id:
+            yield "feature", o.feature_id
+        if o.rule_bundle_id:
+            yield "rule_bundle", o.rule_bundle_id
+    for a in conversation.answers:
+        yield "question", a.question_id
+        if a.rule_bundle_id:
+            yield "rule_bundle", a.rule_bundle_id
+    for s in conversation.assessments:
+        for candidate in s.candidates:
+            if isinstance(candidate, dict) and candidate.get("disease_id"):
+                yield "disease", str(candidate["disease_id"])
+        if s.rule_bundle_id:
+            yield "rule_bundle", s.rule_bundle_id
+        if s.knowledge_release_id:
+            yield "knowledge_release", s.knowledge_release_id
 
 
 @dataclass
@@ -213,4 +241,11 @@ class ConversationStore(Protocol):
 
     def ready(self) -> bool:
         """Whether the store can be reached now. Asked by the service's readiness check; it never raises."""
+        ...
+
+    def references(self) -> Iterator[tuple[str, str]]:
+        """What all conversations name of the data in PostgreSQL, as (kind, identifier), once per record that
+        names it: for the check that those things still exist (C12). The one operation that is not about one
+        caller. It gives out identifiers of reference data only: not whose a conversation is, not which
+        conversation, nothing that was said."""
         ...

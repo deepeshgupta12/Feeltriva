@@ -185,6 +185,43 @@ def test_a_correction_replaces_what_it_corrects_and_keeps_it_on_record(store: Co
     assert loaded.current() == [corrected, other]
 
 
+def test_a_store_lists_what_its_conversations_name_and_nothing_of_whose_they_are(store: ConversationStore):
+    owner, tag = someone(), uuid.uuid4().hex[:10]
+    session = started(store, owner)
+    session.observation_version = 1
+    assessed = an_assessment(1)
+    assessed.candidates = [{"disease_id": f"fx.condition_{tag}", "name": "invented"}]
+    assessed.rule_bundle_id, assessed.knowledge_release_id = f"rules-{tag}", f"knowledge-{tag}"
+    change = Change(
+        messages=[StoredMessage(uuid.uuid4(), "user", b"sealed-text", NOW)],
+        observations=[
+            an_observation(1, feature_id=f"fx.item_{tag}", rule_bundle_id=f"rules-{tag}"),
+            an_observation(1, feature_id=None),
+        ],
+        answers=[StoredAnswer(uuid.uuid4(), f"fx.q.{tag}", "yes", 1, NOW, rule_bundle_id=f"rules-{tag}")],
+        assessments=[assessed],
+    )
+    assert store.commit(session, 0, change)
+    mine = sorted(pair for pair in store.references() if tag in pair[1])
+    assert mine == [
+        ("disease", f"fx.condition_{tag}"),
+        ("feature", f"fx.item_{tag}"),
+        ("knowledge_release", f"knowledge-{tag}"),
+        ("question", f"fx.q.{tag}"),
+        ("rule_bundle", f"rules-{tag}"),  # named by the observation,
+        ("rule_bundle", f"rules-{tag}"),  # the answer
+        ("rule_bundle", f"rules-{tag}"),  # and the assessment
+    ]
+    # Pairs of a kind and an identifier, and nothing else: no caller, no conversation number.
+    everything = list(store.references())
+    assert all(isinstance(kind, str) and isinstance(identifier, str) for kind, identifier in everything)
+    assert not any(owner in identifier or str(session.session_id) in identifier for _, identifier in everything)
+    # What it was written under comes back with the record.
+    loaded = store.load(owner, session.session_id)
+    assert loaded is not None and loaded.answers[0].rule_bundle_id == f"rules-{tag}"
+    assert {o.rule_bundle_id for o in loaded.observations} == {f"rules-{tag}", None}
+
+
 def test_a_store_says_whether_it_can_be_reached(store: ConversationStore):
     assert store.ready() is True
 

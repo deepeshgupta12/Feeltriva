@@ -16,6 +16,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (
     consent,
+    conversation_references,
     disease_merges,
     feature_merges,
     published_knowledge,
@@ -89,7 +90,17 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         # While the service runs, it deletes what is older than 30 days by itself (M3.16b).
-        daily = retention.daily(settings, container.db, getattr(container.conversations, "stats", None))
+
+        def about_conversations() -> dict[str, int]:
+            # Numbers only: how the store's conditional writes went, and whether the conversations still name
+            # things that exist in PostgreSQL (C11, C12).
+            store = container.conversations
+            numbers: dict[str, int] = dict(store.stats()) if hasattr(store, "stats") else {}
+            samples = conversation_references.samples_of(container.bundle)
+            numbers.update(conversation_references.daily_numbers(container.db, store, samples))
+            return numbers
+
+        daily = retention.daily(settings, container.db, about_conversations)
         app.state.retention = daily
         if daily is not None:
             daily.start()

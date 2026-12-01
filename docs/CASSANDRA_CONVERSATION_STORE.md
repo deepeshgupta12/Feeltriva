@@ -5,7 +5,8 @@ Status: **boundary confirmed by the owner on 2026-11-16** (decisions E25, E27, E
 works through (C3, section 7a), the store (C4 to C7, section 4a), the 30 days (C8, section
 5), and the switch (C9, C10): **the service keeps conversations here and the six PostgreSQL
 tables of section 1 are gone.** Running it (copies, backup and restore, room, what to watch) is
-in `CASSANDRA_OPERATIONS.md` (C11). Open: the check of references (C12).
+in `CASSANDRA_OPERATIONS.md` (C11). The check of references to PostgreSQL is section 7b (C12).
+**Step C is complete.**
 
 ## 1. What moves and what stays
 
@@ -271,6 +272,29 @@ over the PostgreSQL tables, was removed with the tables in C9. Since C9 the inte
 eighth operation, `ready`, for the readiness check.
 `tests/api/test_conversation_store.py` checks every store through the interface alone; the
 Cassandra store has to pass the same file.
+
+## 7b. References to PostgreSQL, as built in C12
+
+Cassandra has no foreign keys to PostgreSQL. In their place:
+
+- **Before writing**, the service takes an identifier only from the release it has loaded: an item
+  or question that is not in it is refused (422, `unknown_feature`, `unknown_question`), what a
+  text extractor returns outside it is left out, and a condition comes from the release's own
+  candidates.
+- **Each record names what it was written under**: observations and answers the rule set
+  (`rule_bundle_id`, since C12), assessments the rule set, the knowledge release and the prompt
+  version.
+- **A check reads every identifier the conversations name and looks it up in PostgreSQL**
+  (`conversation_references.py`; the store's ninth operation, `references`). Not there:
+  *missing*. There but retired or rejected: *out of use*. Each with how often it is named.
+  Nothing is dropped or changed. The service runs it once a day with its retention run and
+  logs the result; `python -m feeltriva_api.conversation_references` prints it.
+- **The one reading across callers.** `SELECT record_type, body_enc FROM session`: the kind and
+  the body of each record, not whose it is and not which conversation. What it gives out are
+  identifiers of reference data and counts.
+- **Samples.** While clinical mode is off the service runs on the synthetic test rule set. Its
+  invented conditions are not in PostgreSQL; the check counts them apart and does not call them
+  missing (decision E127).
 
 ## 8. Costs and risks to accept knowingly
 

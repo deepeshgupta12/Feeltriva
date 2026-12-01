@@ -29,13 +29,13 @@ import json
 import threading
 import uuid
 from collections import Counter
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cassandra import ConsistencyLevel, OperationTimedOut, WriteTimeout
 from cassandra.cluster import Cluster, Session
-from cassandra.query import UNSET_VALUE, BatchStatement, PreparedStatement
+from cassandra.query import UNSET_VALUE, BatchStatement, PreparedStatement, SimpleStatement
 from cassandra.util import uuid_from_time
 
 from . import conversation_schema as cs
@@ -48,6 +48,7 @@ from .conversations import (
     Replay,
     StoredMessage,
     StoredSession,
+    references,
 )
 from .crypto import FieldCipher
 from .settings import Settings
@@ -117,6 +118,16 @@ CQL = {
     "list": "SELECT session_id FROM session_by_owner WHERE owner_subject = ? LIMIT ?",
     "unlisted": "DELETE FROM session_by_owner WHERE owner_subject = ? AND created_at = ? AND session_id = ?",
 }
+
+
+# The one statement that does not name a caller (C12). It is not among the store's statements above, which a
+# test holds to the rule that each names the caller; a test of its own holds this one to reading only the kind
+# and the body of a record.
+EVERY_RECORD = "SELECT record_type, body_enc FROM session"
+# A head to hang one record on while its references are read. It belongs to nobody and is never stored.
+_NOBODY = StoredSession(
+    uuid.UUID(int=0), "", "", 0, "", datetime.min.replace(tzinfo=UTC), datetime.min.replace(tzinfo=UTC)
+)
 
 
 def _utc(value: datetime | None) -> datetime | None:
@@ -487,6 +498,18 @@ class CassandraConversationStore:
         found.sort(key=lambda pair: str(pair[0].session_id))
         found.sort(key=lambda pair: pair[0].created_at, reverse=True)
         return [Kept(head, assessed) for head, assessed in found[:limit]]
+
+    def references(self) -> Iterator[tuple[str, str]]:
+        """What every conversation names of the data in PostgreSQL, for the check of C12: the one reading that
+        goes across callers. It asks the node for the kind and the body of each record and nothing else, not
+        whose it is and not which conversation; what it gives out are identifiers of items, questions,
+        conditions and releases, never a conversation."""
+        scan = SimpleStatement(EVERY_RECORD, fetch_size=500)
+        for row in self._session.execute(scan):
+            if row.record_type in RECORDS and row.body_enc is not None:
+                one = Conversation(_NOBODY)
+                records.into(one, row.record_type, self._open(row.body_enc))
+                yield from references(one)
 
     # -- for tests: what is held, without going through the service ------------------------------------
     def transcript(self, owner: str, session_id: uuid.UUID) -> list[StoredMessage]:
