@@ -160,11 +160,16 @@ def test_the_applications_role_reads_and_writes_conversations_and_nothing_else(s
         with cs.connect(store, cs.app_credentials(store), keyspace) as app:
             session_id, record = uuid.uuid4(), uuid.uuid1()
             key = ("dev:someone", session_id)
-            app.execute(
+            # The first write is conditional too, as the design has it. A plain write is stamped with this
+            # machine's clock and a conditional one with the node's; mixed, a write that Cassandra reports as
+            # applied can lose to an earlier plain one, and then the stale write below is let through
+            # (BUG-042: 23 of 300 tries on this machine; none with a conditional first write).
+            started = app.execute(
                 "INSERT INTO session (owner_subject, session_id, record_type, record_id, state, observation_version, body_enc) "
-                "VALUES (%s, %s, 'message', %s, 'intake', 0, %s)",
+                "VALUES (%s, %s, 'message', %s, 'intake', 0, %s) IF NOT EXISTS",
                 (*key, record, b"ciphertext"),
-            )
+            ).one()
+            assert started.applied
             row = app.execute(
                 "SELECT state, observation_version, body_enc FROM session WHERE owner_subject = %s AND session_id = %s",
                 key,

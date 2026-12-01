@@ -50,6 +50,7 @@ command output, not estimated.
 | BUG-039 | M2.4a / M3.12 | Two component tests of the review workspace failed once with "unable to find" an element and passed in the next three runs. Each was the first test of its kind to render the whole app, on a machine busy with a type check; the test library gives up waiting after one second. No element was missing | Fixed in M3.12: the waits of the web tests give up after three seconds. A real absence still fails |
 | BUG-040 | M3.6 / M3.16 | The demo walk-through (`pnpm smoke`) read where the keyboard focus was at the instant the About dialog had gone. The focus is put back on the button that opened it a moment later (measured: on the page body at once, on the button 50 ms later, in 4 of 6 runs). The check failed twice in a row in M3.16 and had passed in every run before. A fault of the test, not of the product: the focus does return | Fixed in M3.16: the check waits up to three seconds for the focus to be on the button. A focus that never returns still fails |
 | BUG-041 | M3.15 | The first version of the accessibility audit read the page straight after changing the text size or the spacing. With "reduce motion" on, the app gives every change of style a transition of 0.01 ms, so a change is laid out one frame later; the audit read the old layout. Measured: a page 51 px too wide at twice the text size was reported as fitting in 3 of 6 tries, and the first runs reported no failure at 200 % text. A fault of the new audit script, not of the product | Fixed in M3.15 before the audit was written: the script waits two frames after every change of style. Every number in the audit is from runs after the fix; the earlier readings were discarded |
+| BUG-042 | C2, found in C3 | A test of the Cassandra set-up failed in one full run of three. It wrote a row with a plain `INSERT` and then made two conditional updates that both name version 0; the second must be refused. Cassandra stamps a plain write with the clock of the machine that sends it and a conditional write with its own. When this machine's clock is ahead of the container's, the first conditional update is reported as applied and still loses to the earlier plain write, the version reads 0 again, and the stale update is let through. Measured with invented rows: the stale update was applied in 23 of 300 tries after a plain insert stamped by this machine, in 0 of 300 after a plain insert stamped by the node, and in 0 of 300 after a conditional insert. A fault of the test, and a rule for the store that is not built yet: nothing in the service writes to Cassandra | Fixed in C3 for the test: its first write is conditional, as the design has it; 69 of 70 repeats passed. The one that did not was an error while the test was being set up, whose output my loop had not kept; it did not come back in 40 further runs with the output kept. Rule for C4 to C7, written into the design (section 4): every write to a conversation's partition is conditional, and the store's connection lets the node stamp what it writes. Clocks kept in step between nodes are part of C11 |
 
 ## Entries
 
@@ -7291,3 +7292,99 @@ of the three containers (M6.4a1 measures that first).
 
 Step C: the owner asked for it to be wound up early so that M4 and M5 can begin. The order is
 C3, C4 to C7 as one sub-step, C8, C9 with C10, C11, C12 (E121). Nothing is left out.
+
+### C3 — The service works through one storage interface
+
+**What it is for.** The plan row: a storage port (`ConversationStore`) used by the assessment
+service, with an in-memory adapter, so that the service's logic no longer depends on the
+SQLAlchemy session tables. First sub-step of the shorter order of step C (decision E121; the
+owner asked on 2026-12-01 for step C to be wound up early).
+
+**Impact analysis before the change (GitNexus, index at `ceeb9d0`).** CRITICAL, reported to the
+owner before any edit with the plan for every caller.
+
+| Symbol | Risk | Direct callers | Flows |
+|---|---|---|---|
+| `ServiceCore._idempotent` | CRITICAL | 6 | 8 |
+| `ServiceCore._load` | CRITICAL | 6 | 8 |
+| `ServiceCore._audit` | HIGH | 3 | 4 |
+| `ServiceCore` | MEDIUM | 6 | 0 |
+| `Settings` | MEDIUM | 13 | 0 |
+| `build_container`, `Settings._guard`, the two fixtures of `tests/conftest.py` | LOW | 1, 0, 0 | 1, 0, 0 |
+
+The plan: the eleven public operations keep their names, arguments, answers and error codes, so
+the REST routes and the MCP tools are not edited; the default store stays the PostgreSQL tables;
+and no existing test is edited, so that the old suite judges the change. The graph does not
+trace MCP tools to the service: `services/mcp/feeltriva_mcp/server.py` was searched for any use
+of the changed parts (none; it calls public operations only) and `tests/mcp` was run.
+
+**What was built.**
+
+- `conversations.py`: the records of a conversation as plain values, and the interface. Seven
+  operations (`reserve`, `release`, `create`, `load`, `commit`, `delete`, `kept`), each with the
+  caller's name. The service loads a whole conversation, decides, and commits one change; a
+  store applies it whole or not at all and only at the version that was read.
+- `conversations_memory.py`: the store in memory, for tests. What it hands out is a copy.
+- `conversations_sql.py`: the store over the PostgreSQL tables of M3.3, the default. Each
+  operation is one transaction bound to the caller, so row-level security still stands behind
+  every query. A change is one conditional `UPDATE` of the version with its inserts.
+- `service_core.py`, `service_intake.py`, `service_results.py`, `service_history.py`: no SQL
+  left; `_bump` and `_current` are gone, `_commit` is new. `container.py` picks the store;
+  `settings.py` has `CONVERSATION_STORE` (`postgres`, or `memory`, refused outside tests).
+- CI runs the API and MCP tests a second time on the store in memory.
+
+**What behaves differently, on purpose (decision E122).** The retry key is taken in a step of its
+own and given back on failure; the audit record is written after the change, in its own
+transaction; a summary is refused when the conversation changed while it was written; a change
+of title or list is tried up to three times.
+
+**A gap of the change itself, found on reading it again before the commit and closed.** With the
+key taken in a step of its own, a request that died between taking the key and storing its
+change would have left the key taken for the full 24 hours, and every retry would have been
+told "still being processed". Now a key is held for two minutes and for the full time only
+once its request has finished (`HOLD` in `service_core.py`; a test on each store). It was never
+committed, so it has no entry in the bug index.
+
+**Bugs.** BUG-042 (index above): a test of C2 let a stale conditional write through in about one
+run of thirteen, because it mixed a write stamped by this machine with writes stamped by the
+node. Found because the full PostgreSQL run is saved to a file every time; the mechanism was
+measured with a probe of 900 invented rows before the test was changed. It matters beyond the
+test: the version check is what the whole design rests on, and the rule that keeps it sound is
+now in the design for the store that C4 to C7 build.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 89 files |
+| Whole suite on SQLite, before any test file was added or edited | 355 passed, 86 skipped: the numbers of the round before |
+| Whole suite on PostgreSQL with the archives, the object store and Cassandra, before any test file was added or edited | 440 passed, 1 skipped in 6 min 50 s: the numbers of the round before |
+| Whole suite on SQLite, final code with the new tests | 377 passed, 88 skipped |
+| Whole suite on PostgreSQL, final code with the new tests | 463 passed, 1 failed, 1 skipped: the failure is BUG-042, a test of C2 against the Cassandra node |
+| The same after the fix of that test | 464 passed, 1 skipped in 7 min 4 s |
+| The fixed test alone, repeated | 69 of 70 passed; one error in set-up, not kept and not seen again in 40 runs with the output kept |
+| `TEST_CONVERSATION_STORE=memory uv run pytest tests/api tests/mcp` | 175 passed, 31 skipped |
+| `pnpm e2e:live` (real Chrome, live mode, the restarted API) | 66 passed, 0 failed |
+
+The new tests, `tests/api/test_conversation_store.py`: twelve checks, each run on both stores
+(round trip and ownership; a change stored whole; a change for an earlier version stores
+nothing, its answer included; corrections; what is loaded is a copy; retry keys, their expiry
+and the two-minute hold; deletion with the earlier answers; the list; six changes and five keys
+arriving together). The two that need real concurrency are skipped for the tables on SQLite,
+which is one connection in the tests, and run on PostgreSQL.
+
+On the store in memory twelve existing tests fail, and each fails at its own read of a
+PostgreSQL table (`tx.get(Session, …)` is nothing, a count is 0), not at an answer of the
+service. They are named in `tests/conftest.py` and skipped in that mode; C9 rewrites them to look
+through the store.
+
+**`detect_changes` before the commit.** 64 symbols in 7 files, risk critical, all in the service's
+conversation operations, the container, the settings and `tests/conftest.py`. Compared with
+`HEAD` by syntax tree: every function listed did change, except `owner_db` in `tests/conftest.py`,
+which only moved down. Nothing outside the intended scope.
+
+**Limits.**
+
+- Conversations are still in PostgreSQL. Nothing uses Cassandra yet (C4 to C7).
+- The audit record and the change are no longer one transaction (E122, point 5).
+- No file is over 32 KB (the largest, `service_results.py`, is 18.9 KB), so the graph reads all.

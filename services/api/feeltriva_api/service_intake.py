@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from datetime import timedelta
 from typing import Any
 
@@ -15,19 +16,15 @@ from feeltriva_clinical import (
     screen,
 )
 from feeltriva_llm import ExtractionError
-from sqlalchemy.orm import Session as Tx
 
 from . import consent
 from . import schemas as sc
 from .auth import Principal
+from .conversations import Change, Replay, StoredAnswer, StoredMessage, StoredObservation, StoredSession
 from .errors import ApiError, stale_version
-from .models import (
-    Session,
-    SessionAnswer,
-    SessionMessage,
-    SessionObservation,
-)
 from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, ServiceCore, aware
+
+Seal = Callable[[dict[str, Any]], Replay]
 
 
 class IntakeOperations(ServiceCore):
@@ -36,12 +33,12 @@ class IntakeOperations(ServiceCore):
         # No session without an agreement to the current terms (M3.16).
         consent.require_current(payload.consent_version)
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
+        def fn(new_id: uuid.UUID, seal: Seal) -> dict[str, Any]:
             demographics = payload.demographics.model_dump(exclude_none=True) if payload.demographics else {}
             facts = self._facts([], demographics, confirmed_only=False)
             state = "out_of_scope" if screen(self._bundle, facts).scope_exclusion else "intake"
-            session = Session(
-                session_id=uuid.uuid4(),
+            session = StoredSession(
+                session_id=new_id,
                 owner_subject=principal.subject,
                 state=state,
                 observation_version=0,
@@ -52,10 +49,9 @@ class IntakeOperations(ServiceCore):
                 created_at=self._now(),  # the time of the agreement
                 expires_at=self._now() + timedelta(minutes=self._settings.session_ttl_minutes),
             )
-            tx.add(session)
-            tx.flush()
+            body = self._session_out(session, [])
+            self._store.create(session, seal(body))
             self._audit(
-                tx,
                 principal,
                 session.session_id,
                 "session_started",
@@ -64,29 +60,32 @@ class IntakeOperations(ServiceCore):
                 saved=payload.saved,
                 state=state,
             )
-            return self._session_out(session, []), session.session_id
+            return body
 
         return self._idempotent(principal, idempotency_key, "start_session", None, payload.model_dump(mode="json"), fn)
 
     def get_session(self, principal: Principal, session_id: uuid.UUID) -> dict[str, Any]:
         principal.require_scope("assessment:read")
-        with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id, reading=True)
-            return self._session_out(session, self._current(tx, session_id))
+        conversation = self._load(principal, session_id, reading=True)
+        return self._session_out(conversation.session, conversation.current())
 
     def submit_observations(
         self, principal: Principal, session_id: uuid.UUID, payload: sc.ObservationSubmit, idempotency_key: str
     ) -> dict[str, Any]:
         principal.require_scope("assessment:write")
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id, lock=True)
+        def fn(_: uuid.UUID, seal: Seal) -> dict[str, Any]:
+            conversation = self._load(principal, session_id)
+            session = conversation.session
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
-            current = self._current(tx, session_id)
+            current = conversation.current()
             by_id = {o.observation_id: o for o in current}
             by_feature = {o.feature_id: o for o in current if o.feature_id}
-            new_rows: list[SessionObservation] = []
+            change = Change()
+            new_rows: list[StoredObservation] = []
+            version = payload.observation_version + 1
+            stamp = self._now()
             if payload.text is not None:
                 try:
                     extraction = self._extractor.extract(payload.text, self._vocabulary)
@@ -99,29 +98,27 @@ class IntakeOperations(ServiceCore):
                         "We couldn't process your message. Nothing was saved; please try again.",
                         retryable=True,
                     ) from exc
-                version = self._bump(tx, session, payload.observation_version)
-                message = SessionMessage(
+                message = StoredMessage(
                     message_id=uuid.uuid4(),
-                    session_id=session_id,
                     role="user",
                     encrypted_content=self._cipher.encrypt(payload.text),
+                    created_at=stamp,
                 )
-                tx.add(message)
-                tx.flush()
+                change.messages.append(message)
                 for item in extraction.observations:
                     if item.feature_id is not None and item.feature_id not in self._bundle.feature_ids():
                         continue  # a provider may only return concepts from the supplied vocabulary
                     prior = by_feature.get(item.feature_id) if item.feature_id else None
                     new_rows.append(
-                        SessionObservation(
+                        StoredObservation(
                             observation_id=uuid.uuid4(),
-                            session_id=session_id,
                             message_id=message.message_id,
                             feature_id=item.feature_id,
                             raw_phrase_encrypted=self._cipher.encrypt(item.text),
                             presence=item.presence,
                             confirmed=False,
                             observation_version=version,
+                            created_at=stamp,
                             modifiers={
                                 "span": [item.start, item.end],
                                 "experiencer": item.experiencer,
@@ -169,35 +166,33 @@ class IntakeOperations(ServiceCore):
                         if v is not None
                     }
                     new_rows.append(
-                        SessionObservation(
+                        StoredObservation(
                             observation_id=uuid.uuid4(),
-                            session_id=session_id,
                             feature_id=given.feature_id,
                             raw_phrase_encrypted=target.raw_phrase_encrypted if target else None,
                             presence=given.presence,
                             value=given.value,
                             modifiers=modifiers,
                             confirmed=given.confirmed,
-                            observation_version=0,
+                            observation_version=version,
                             supersedes=given.supersedes,
+                            created_at=stamp,
                         )
                     )
-                version = self._bump(tx, session, payload.observation_version)
-                for row in new_rows:
-                    row.observation_version = version
-            # The rows of one request keep the order they were given in. Left to the database, every row of a
-            # transaction gets the same time, and then nothing orders them when the session is read (BUG-035).
-            stamp = self._now()
+            # The rows of one request keep the order they were given in. With one time for all of them,
+            # nothing would order them when the session is read (BUG-035).
             for position, row in enumerate(new_rows):
                 row.created_at = stamp + timedelta(microseconds=position)
-            tx.add_all(new_rows)
-            tx.flush()
-            current = self._current(tx, session_id)
+            change.observations = new_rows
+            conversation.observations.extend(new_rows)
+            current = conversation.current()
+            session.observation_version = version
             session.state = self._state_after_change(
                 session.state, self._facts(current, session.demographics, confirmed_only=False)
             )
+            body = self._session_out(session, current)
+            self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
-                tx,
                 principal,
                 session_id,
                 "observations_submitted",
@@ -206,7 +201,7 @@ class IntakeOperations(ServiceCore):
                 mode="text" if payload.text is not None else "structured",
                 state=session.state,
             )
-            return self._session_out(session, current), session_id
+            return body
 
         return self._idempotent(
             principal, idempotency_key, "submit_observations", session_id, payload.model_dump(mode="json"), fn
@@ -217,11 +212,12 @@ class IntakeOperations(ServiceCore):
     ) -> dict[str, Any]:
         principal.require_scope("assessment:write")
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id, lock=True)
+        def fn(_: uuid.UUID, seal: Seal) -> dict[str, Any]:
+            conversation = self._load(principal, session_id)
+            session = conversation.session
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
-            current = self._current(tx, session_id)
+            current = conversation.current()
             facts = self._facts(current, session.demographics, confirmed_only=False)
             screening = screen(self._bundle, facts)
             if session.state in PAUSED_STATES or screening.escalation or screening.scope_exclusion:
@@ -247,15 +243,17 @@ class IntakeOperations(ServiceCore):
                 )
             except AnswerValidationError as exc:
                 raise ApiError(422, "invalid_answer", f"The answer is not valid for this question: {exc}.") from exc
-            version = self._bump(tx, session, payload.observation_version)
-            tx.add(
-                SessionAnswer(
-                    answer_id=uuid.uuid4(),
-                    session_id=session_id,
-                    question_id=question.question_id,
-                    value=payload.answer,
-                    observation_version=version,
-                )
+            version, stamp = payload.observation_version + 1, self._now()
+            change = Change(
+                answers=[
+                    StoredAnswer(
+                        answer_id=uuid.uuid4(),
+                        question_id=question.question_id,
+                        value=payload.answer,
+                        observation_version=version,
+                        created_at=stamp,
+                    )
+                ]
             )
             if question.stores == "context":
                 # Kept with the session's context, apart from the observations and from the self-described gender.
@@ -270,10 +268,9 @@ class IntakeOperations(ServiceCore):
                 session.demographics = {**(session.demographics or {}), CONTEXT: kept}
             else:
                 prior = next((o for o in current if o.feature_id == question.feature_id), None)
-                tx.add(
-                    SessionObservation(
+                change.observations.append(
+                    StoredObservation(
                         observation_id=uuid.uuid4(),
-                        session_id=session_id,
                         feature_id=question.feature_id,
                         presence=outcome.presence,
                         value=outcome.value,
@@ -282,15 +279,18 @@ class IntakeOperations(ServiceCore):
                         confirmed=True,
                         observation_version=version,
                         supersedes=prior.observation_id if prior else None,
+                        created_at=stamp,
                     )
                 )
-            tx.flush()
-            current = self._current(tx, session_id)
+            conversation.observations.extend(change.observations)
+            current = conversation.current()
+            session.observation_version = version
             session.state = self._state_after_change(
                 session.state, self._facts(current, session.demographics, confirmed_only=False)
             )
+            body = self._session_out(session, current)
+            self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
-                tx,
                 principal,
                 session_id,
                 "answer_submitted",
@@ -298,7 +298,7 @@ class IntakeOperations(ServiceCore):
                 question_id=question.question_id,
                 state=session.state,
             )
-            return self._session_out(session, current), session_id
+            return body
 
         return self._idempotent(
             principal, idempotency_key, "submit_answer", session_id, payload.model_dump(mode="json"), fn
@@ -308,29 +308,29 @@ class IntakeOperations(ServiceCore):
         self, principal: Principal, session_id: uuid.UUID, observation_version: int
     ) -> dict[str, Any] | None:
         principal.require_scope("assessment:read")
-        with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id, reading=True)
-            if session.observation_version != observation_version:
-                raise stale_version(session.observation_version)
-            if aware(session.expires_at) <= self._now():
-                return None  # a kept conversation that has ended is read, not continued (M3.10)
-            facts = self._facts(self._current(tx, session_id), session.demographics, confirmed_only=False)
-            screening = screen(self._bundle, facts)
-            if session.state in PAUSED_STATES or screening.escalation or screening.scope_exclusion:
-                return None  # routine questioning stops; never gate escalation on a questionnaire
-            question = next_question(self._bundle, facts)
-            if question is None:
-                return None
-            return sc.dump(
-                sc.QuestionOut(
-                    question_id=question.question_id,
-                    wording=question.wording,
-                    # A context question always offers "prefer not to answer"; the question says so itself.
-                    answer_schema=(
-                        {**question.answer_schema, "allow_prefer_not_to_answer": True}
-                        if question.stores == "context"
-                        else question.answer_schema
-                    ),
-                    observation_version=session.observation_version,
-                )
+        conversation = self._load(principal, session_id, reading=True)
+        session = conversation.session
+        if session.observation_version != observation_version:
+            raise stale_version(session.observation_version)
+        if aware(session.expires_at) <= self._now():
+            return None  # a kept conversation that has ended is read, not continued (M3.10)
+        facts = self._facts(conversation.current(), session.demographics, confirmed_only=False)
+        screening = screen(self._bundle, facts)
+        if session.state in PAUSED_STATES or screening.escalation or screening.scope_exclusion:
+            return None  # routine questioning stops; never gate escalation on a questionnaire
+        question = next_question(self._bundle, facts)
+        if question is None:
+            return None
+        return sc.dump(
+            sc.QuestionOut(
+                question_id=question.question_id,
+                wording=question.wording,
+                # A context question always offers "prefer not to answer"; the question says so itself.
+                answer_schema=(
+                    {**question.answer_schema, "allow_prefer_not_to_answer": True}
+                    if question.stores == "context"
+                    else question.answer_schema
+                ),
+                observation_version=session.observation_version,
             )
+        )

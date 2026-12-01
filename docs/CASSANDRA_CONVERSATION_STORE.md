@@ -1,9 +1,9 @@
 # Conversation store on Apache Cassandra — design for sub-step C1
 
 Status: **boundary confirmed by the owner on 2026-11-16** (decisions E25, E27, E28 in
-`DECISIONS.md`). Implementation has not started; the conversation data is still in PostgreSQL
-(M3.3). Versions of Cassandra and its Python driver are chosen and pinned in C2, after checking
-the installed packages.
+`DECISIONS.md`). Built so far: the node, roles, keyspace and tables (C2) and the interface the
+service works through (C3, section 7a). The conversation data is still in PostgreSQL (M3.3)
+until the Cassandra store exists (C4 to C7) and the service is switched to it (C9).
 
 ## 1. What moves and what stays
 
@@ -156,6 +156,15 @@ application).
 Consistency: `SERIAL` for the conditional statements, `LOCAL_QUORUM` for other reads and
 writes.
 
+**Every write to a conversation's partition is conditional, and the node stamps it** (found in C3,
+BUG-042). Cassandra stamps a plain write with the clock of the machine that sends it and a
+conditional write with its own. Mixed on one partition, a conditional write that is reported as
+applied can lose to an earlier plain one, and the version check then lets a stale write
+through: measured, 23 of 300 tries on the development machine, and none when the first write
+was conditional or stamped by the node. So the store creates the head with `IF NOT EXISTS`,
+changes it only in conditional batches, and its connection does not send its own time
+(`use_client_timestamp = False`).
+
 ## 5. Deletion, expiry and honesty of the receipt
 
 - Deleting the partition removes all conversation content for that session in one statement.
@@ -185,6 +194,29 @@ writes.
 - New Cassandra tests: six concurrent writers on one version → one succeeds; five concurrent
   identical retries apply once; another caller cannot address a partition; deleted session is
   unreadable; ciphertext only at rest; TTL expiry.
+
+## 7a. The interface, as built in C3
+
+`services/api/feeltriva_api/conversations.py`. The service loads a whole conversation, decides,
+and commits one change. Seven operations; the caller's name is an argument of each.
+
+| Operation | What it promises | On Cassandra (section 4) |
+|---|---|---|
+| `reserve` | Of requests with one retry key, one is given the key; the others see the earlier use | `INSERT … IF NOT EXISTS` in `idempotency`, with a time-to-live |
+| `release` | A key whose request failed is free again | `DELETE … IF` the request has not finished |
+| `create` | A new conversation and the answer of the request that started it | Header `IF NOT EXISTS`, the `op` record, the row in `session_by_owner` |
+| `load` | The whole conversation, or nothing when it is not this caller's | One partition read |
+| `commit` | Head, new records and the request's answer, all or nothing, only at the version read | One conditional batch on the partition |
+| `delete` | Everything gone, earlier answers included; only the receipt kept | Partition delete, then the receipt |
+| `kept` | The caller's kept conversations, newest first | `session_by_owner`, then the heads |
+
+The order of the two things that are no longer one transaction (decision E122): the retry key is
+taken first and held for two minutes until the request finishes; the audit record is written to
+PostgreSQL after the change is stored.
+
+Stores: `conversations_memory` (tests), `conversations_sql` (the PostgreSQL tables, until C9).
+`tests/api/test_conversation_store.py` checks every store through the interface alone; the
+Cassandra store has to pass the same file.
 
 ## 8. Costs and risks to accept knowingly
 

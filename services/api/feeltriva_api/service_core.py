@@ -1,5 +1,9 @@
 """Shared machinery of the assessment service: construction, idempotent execution, owner-scoped
-session loading, observation versions, current-observation resolution and audit."""
+session loading, observation versions and audit.
+
+Since C3 a conversation is read and written through `conversations.ConversationStore` only: the service
+loads a conversation, decides, and commits one change. Which database keeps it is the store's matter. The
+audit record stays in PostgreSQL and holds no content."""
 
 from __future__ import annotations
 
@@ -20,21 +24,21 @@ from feeltriva_clinical import (
 from feeltriva_inference import CandidateProvider
 from feeltriva_llm import Extractor, VocabularyTerm
 from feeltriva_retrieval import EvidenceProvider
-from sqlalchemy import CursorResult, select, update
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session as Tx
 
 from . import schemas as sc
 from .auth import Principal
+from .conversations import (
+    Change,
+    Conversation,
+    ConversationStore,
+    Replay,
+    StoredObservation,
+    StoredSession,
+)
 from .crypto import FieldCipher
 from .db import Database
 from .errors import ApiError, not_found, stale_version
-from .models import (
-    AuditEvent,
-    IdempotencyKey,
-    Session,
-    SessionObservation,
-)
+from .models import AuditEvent
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -43,6 +47,9 @@ CONTEXT = "clinically_relevant_context"  # the part of a session's demographics 
 # What is known about a symptom beside its presence: kept with the observation, returned as given (M3.12).
 ATTRIBUTES = ("location", "pattern", "triggers", "relieving_factors")
 PAUSED_STATES = {"urgent_handoff", "out_of_scope", "closed"}
+# How long an Idempotency-Key is held for a request that has not finished. A request takes milliseconds; one
+# that died without giving its key back stops blocking its own retry after this.
+HOLD = timedelta(minutes=2)
 
 
 def aware(value: datetime) -> datetime:
@@ -58,6 +65,7 @@ class ServiceCore:
         self,
         *,
         db: Database,
+        store: ConversationStore,
         settings: Settings,
         cipher: FieldCipher,
         bundle: ReleaseBundle,
@@ -67,6 +75,7 @@ class ServiceCore:
         clock: Callable[[], datetime] | None = None,
     ) -> None:
         self._db, self._settings, self._cipher, self._bundle = db, settings, cipher, bundle
+        self._store = store
         self._extractor, self._candidates, self._evidence = extractor, candidates, evidence
         self._now = clock or (lambda: datetime.now(UTC))
         self._vocabulary = [VocabularyTerm(f.feature_id, tuple(f.aliases)) for f in bundle.features]
@@ -79,108 +88,64 @@ class ServiceCore:
         operation: str,
         session_id: uuid.UUID | None,
         payload: Any,
-        fn: Callable[[Tx], tuple[dict[str, Any], uuid.UUID]],
+        fn: Callable[[uuid.UUID, Callable[[dict[str, Any]], Replay]], dict[str, Any]],
     ) -> dict[str, Any]:
+        """Run a request once for its Idempotency-Key. `fn` is given the conversation the request is about
+        (for a start, the number of the one it will create) and `seal`, which turns the answer into the record
+        a retry is answered from; `fn` hands that record to the store together with its change, so that the
+        two are stored together or not at all."""
         if not isinstance(key, str) or not 1 <= len(key) <= 128:
             raise ApiError(400, "invalid_idempotency_key", "Idempotency-Key must be 1 to 128 characters.")
         request_hash = hashlib.sha256(
             json.dumps([operation, str(session_id), payload], sort_keys=True, default=str).encode()
         ).hexdigest()
-        with self._db.transaction(principal.subject) as tx:
-            now = self._now()
-            record = tx.get(IdempotencyKey, (principal.subject, key))
-            if record is not None and aware(record.expires_at) <= now:
-                tx.delete(record)
-                tx.flush()
-                record = None
-            if record is not None:
-                if record.request_hash != request_hash:
-                    raise ApiError(
-                        409,
-                        "idempotency_key_conflict",
-                        "This Idempotency-Key was already used for a different request.",
-                    )
-                if record.state == "completed" and record.encrypted_response is not None:
-                    return json.loads(self._cipher.decrypt(record.encrypted_response))
-                raise ApiError(409, "request_in_progress", "This request is still being processed.", retryable=True)
-            record = IdempotencyKey(
-                owner_subject=principal.subject,
-                key=key,
-                request_hash=request_hash,
-                operation=operation,
-                state="in_progress",
-                expires_at=now + timedelta(minutes=self._settings.idempotency_ttl_minutes),
-            )
-            tx.add(record)
-            try:
-                tx.flush()
-            except IntegrityError as exc:  # a concurrent request holds the same key
+        owner, now, about = principal.subject, self._now(), session_id or uuid.uuid4()
+        kept_until = now + timedelta(minutes=self._settings.idempotency_ttl_minutes)
+        earlier = self._store.reserve(owner, key, request_hash, operation, about, now, now + HOLD)
+        if earlier is not None:
+            if earlier.request_hash != request_hash:
                 raise ApiError(
-                    409, "request_in_progress", "This request is still being processed.", retryable=True
-                ) from exc
-            body, owned_session_id = fn(tx)
-            record.session_id = owned_session_id
-            record.response_status = 200
-            record.encrypted_response = self._cipher.encrypt(json.dumps(body))
-            record.state = "completed"
-            return body
+                    409,
+                    "idempotency_key_conflict",
+                    "This Idempotency-Key was already used for a different request.",
+                )
+            if earlier.response is not None:
+                return cast(dict[str, Any], json.loads(self._cipher.decrypt(earlier.response)))
+            raise ApiError(409, "request_in_progress", "This request is still being processed.", retryable=True)
+        try:
+            return fn(about, lambda body: Replay(key, self._cipher.encrypt(json.dumps(body)), kept_until))
+        except BaseException:
+            # Nothing was stored for this request: the key is given back so that it can be sent again.
+            self._store.release(owner, key)
+            raise
 
     def _load(
         self,
-        tx: Tx,
         principal: Principal,
         session_id: uuid.UUID,
         *,
-        lock: bool = False,
         allow_expired: bool = False,
         reading: bool = False,
-    ) -> Session:
-        stmt = select(Session).where(
-            Session.session_id == session_id,
-            Session.owner_subject == principal.subject,
-            Session.deleted_at.is_(None),
-        )
-        if lock:
-            stmt = stmt.with_for_update()
-        session = tx.execute(stmt).scalar_one_or_none()
-        if session is None:
+    ) -> Conversation:
+        conversation = self._store.load(principal.subject, session_id)
+        if conversation is None:
             raise not_found()
+        session = conversation.session
         if not allow_expired and aware(session.expires_at) <= self._now():
             # A conversation the person chose to keep can still be read after it has ended (M3.10). It cannot
             # be changed: only an operation that reads says `reading`.
             if not (reading and session.saved):
                 raise ApiError(403, "session_expired", "This session has ended. Start a new symptom check.")
-        return session
+        return conversation
 
-    def _bump(self, tx: Tx, session: Session, expected: int) -> int:
-        if session.observation_version != expected:
-            raise stale_version(session.observation_version)
-        result = cast(
-            CursorResult[Any],
-            tx.execute(
-                update(Session)
-                .where(Session.session_id == session.session_id, Session.observation_version == expected)
-                .values(observation_version=expected + 1)
-                .execution_options(synchronize_session=False)
-            ),
-        )
-        if result.rowcount != 1:  # lost a race with another tab / MCP client
-            raise stale_version(expected + 1)
-        tx.refresh(session)
-        return expected + 1
+    def _commit(
+        self, session: StoredSession, expected: int, change: Change | None = None, replay: Replay | None = None
+    ) -> None:
+        """Store what a request changed, if the conversation is still at the version the request read."""
+        if not self._store.commit(session, expected, change or Change(), replay):
+            raise stale_version(expected + 1)  # lost a race with another tab / MCP client
 
-    def _current(self, tx: Tx, session_id: uuid.UUID) -> list[SessionObservation]:
-        rows = list(
-            tx.execute(
-                select(SessionObservation)
-                .where(SessionObservation.session_id == session_id)
-                .order_by(SessionObservation.observation_version, SessionObservation.created_at)
-            ).scalars()
-        )
-        superseded = {r.supersedes for r in rows if r.supersedes is not None}
-        return [r for r in rows if r.observation_id not in superseded]
-
-    def _facts(self, current: list[SessionObservation], demographics: dict[str, Any], *, confirmed_only: bool) -> Facts:
+    def _facts(self, current: list[StoredObservation], demographics: dict[str, Any], *, confirmed_only: bool) -> Facts:
         presence = {o.feature_id: o.presence for o in current if o.feature_id and (o.confirmed or not confirmed_only)}
         # What the person answered about clinically relevant context (M3.9), for the context questions of the rule
         # set only. It is kept apart from what they report, and the self-described gender is never read: nothing
@@ -192,7 +157,7 @@ class ServiceCore:
                 presence[question.feature_id] = entry["presence"]
         return Facts(presence, {"demographics.age_years": (demographics or {}).get("age_years")})
 
-    def _record(self, o: SessionObservation) -> sc.ObservationRecord:
+    def _record(self, o: StoredObservation) -> sc.ObservationRecord:
         mods = o.modifiers or {}
         item = self._bundle.feature(o.feature_id) if o.feature_id else None
         return sc.ObservationRecord(
@@ -212,7 +177,7 @@ class ServiceCore:
             raw_phrase=self._cipher.decrypt(o.raw_phrase_encrypted) if o.raw_phrase_encrypted else None,
         )
 
-    def _in_words(self, o: SessionObservation) -> str | None:
+    def _in_words(self, o: StoredObservation) -> str | None:
         """The stored answer of an observation as a person reads it: the words of the option that was chosen, a
         number with its unit, a date written out. None when there is nothing to say, and never a stored internal
         value (M3.12; the same words the summary uses)."""
@@ -221,7 +186,7 @@ class ServiceCore:
         ] or [None]
         return next((said for said in (answer_in_words(schema, o.value) for schema in asked) if said), None)
 
-    def _session_out(self, session: Session, current: list[SessionObservation]) -> dict[str, Any]:
+    def _session_out(self, session: StoredSession, current: list[StoredObservation]) -> dict[str, Any]:
         demographics = sc.Demographics(**session.demographics) if session.demographics else None
         return sc.dump(
             sc.SessionOut(
@@ -249,18 +214,21 @@ class ServiceCore:
             return "out_of_scope"
         return "assessing" if previous in REASSESS_STATES else "clarifying"
 
-    def _audit(self, tx: Tx, principal: Principal, session_id: uuid.UUID | None, event: str, **meta: Any) -> None:
+    def _audit(self, principal: Principal, session_id: uuid.UUID | None, event: str, **meta: Any) -> None:
         # Metadata is counts/versions/identifiers only. Never symptom text.
-        tx.add(
-            AuditEvent(
-                event_id=uuid.uuid4(),
-                session_id=session_id,
-                actor_subject=principal.subject,
-                event_type=event,
-                redacted_metadata=meta,
+        # Written after the conversation's change is stored, in a transaction of its own: the record of what
+        # was done is in PostgreSQL whichever database keeps the conversation.
+        with self._db.transaction(principal.subject) as tx:
+            tx.add(
+                AuditEvent(
+                    event_id=uuid.uuid4(),
+                    session_id=session_id,
+                    actor_subject=principal.subject,
+                    event_type=event,
+                    redacted_metadata=meta,
+                )
             )
-        )
 
-    def _title(self, session: Session) -> str | None:
+    def _title(self, session: StoredSession) -> str | None:
         """The title the person gave a conversation, or none. It is their own text and is stored encrypted."""
         return self._cipher.decrypt(session.title_encrypted) if session.title_encrypted else None

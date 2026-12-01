@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8100
     mcp_allowed_hosts: str = ""
+    # Where conversations are kept (C3). "postgres": the tables of M3.3, until C9. "memory": in the process,
+    # gone when it ends; allowed in tests only.
+    conversation_store: Literal["postgres", "memory"] = "postgres"
     # Conversations on Cassandra (step C, owner decision E47). Nothing in the service uses it before C3 to C5;
     # C2 builds the node, the roles, the keyspace and the tables. Two roles: the application's, which may read
     # and write in the conversation keyspace and nothing else, and the schema owner's, used by the migration
@@ -78,6 +81,8 @@ class Settings(BaseSettings):
         if self.auth_mode == "jwt" and not self.is_local:
             if not (self.auth_issuer and self.auth_audience and self.auth_jwks_url):
                 raise ValueError("AUTH_ISSUER, AUTH_AUDIENCE and AUTH_JWKS_URL are required for jwt auth")
+        if self.conversation_store == "memory" and self.app_env != "test":
+            raise ValueError("CONVERSATION_STORE=memory keeps nothing and is only permitted in tests")
         if self.clinical_mode_enabled and not self.rule_bundle_path:
             raise ValueError("clinical mode requires RULE_BUNDLE_PATH pointing at an approved release bundle")
         return self

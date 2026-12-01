@@ -1,0 +1,304 @@
+"""What every conversation store has to keep (C3), checked on each store through the interface alone.
+
+The service's own tests prove the service on a store. These prove the stores: the same checks run on the
+store in memory and on the store over the PostgreSQL tables, and the Cassandra store joins them in C4 to C7.
+All content here is invented (`fx.*` items of the test rule set).
+"""
+
+from __future__ import annotations
+
+import threading
+import uuid
+from datetime import UTC, datetime, timedelta
+
+import pytest
+from feeltriva_api.conversations import (
+    Change,
+    ConversationStore,
+    Replay,
+    StoredAnswer,
+    StoredAssessment,
+    StoredMessage,
+    StoredObservation,
+    StoredSession,
+)
+from feeltriva_api.conversations_memory import MemoryConversationStore
+from feeltriva_api.conversations_sql import SqlConversationStore
+
+NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
+LATER = NOW + timedelta(hours=24)
+
+
+@pytest.fixture(params=["memory", "sql"])
+def store(request, db) -> ConversationStore:
+    return MemoryConversationStore() if request.param == "memory" else SqlConversationStore(db)
+
+
+def someone() -> str:
+    return f"dev:store-{uuid.uuid4().hex[:12]}"
+
+
+def a_session(owner: str, **changes) -> StoredSession:
+    values = {
+        "session_id": uuid.uuid4(),
+        "owner_subject": owner,
+        "state": "intake",
+        "observation_version": 0,
+        "consent_version": "consent-test",
+        "created_at": NOW,
+        "expires_at": LATER,
+        "demographics": {"age_years": 30},
+    }
+    return StoredSession(**{**values, **changes})
+
+
+def started(store: ConversationStore, owner: str, **changes) -> StoredSession:
+    """A conversation as the service starts one: the key is taken, then the conversation and its answer stored."""
+    session, key = a_session(owner, **changes), uuid.uuid4().hex
+    assert store.reserve(owner, key, "hash-start", "start_session", session.session_id, NOW, LATER) is None
+    store.create(session, Replay(key, b"sealed-start", LATER))
+    return session
+
+
+def an_observation(version: int, at: datetime = NOW, **changes) -> StoredObservation:
+    values = {
+        "observation_id": uuid.uuid4(),
+        "feature_id": "fx.signal_alpha",
+        "presence": "present",
+        "observation_version": version,
+        "created_at": at,
+        "raw_phrase_encrypted": b"sealed-phrase",
+        "modifiers": {"severity": "mild"},
+    }
+    return StoredObservation(**{**values, **changes})
+
+
+def an_assessment(version: int, at: datetime = NOW) -> StoredAssessment:
+    return StoredAssessment(
+        assessment_id=uuid.uuid4(),
+        observation_version=version,
+        status="insufficient_information",
+        urgency="not_assessed",
+        next_action={"type": "show_summary", "text": "invented"},
+        prompt_version="test",
+        created_at=at,
+        unknowns=["invented"],
+    )
+
+
+def test_a_conversation_comes_back_as_it_was_stored_and_only_to_its_owner(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner, saved=True, title_encrypted=b"sealed-title", training_consent=True)
+    loaded = store.load(owner, session.session_id)
+    assert loaded is not None and loaded.session == session
+    assert (loaded.observations, loaded.answers, loaded.assessments) == ([], [], [])
+    # Someone else asking for the same number, or the owner for a number nobody has, finds nothing.
+    assert store.load(someone(), session.session_id) is None
+    assert store.load(owner, uuid.uuid4()) is None
+
+
+def test_a_change_is_stored_whole_with_the_head(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner)
+    message = StoredMessage(uuid.uuid4(), "user", b"sealed-text", NOW)
+    observation = an_observation(1, message_id=message.message_id)
+    answer = StoredAnswer(uuid.uuid4(), "fx.q.beta", "yes", 1, NOW)
+    session.observation_version, session.state = 1, "clarifying"
+    session.demographics = {"age_years": 30, "noted": {"a": 1}}
+    change = Change(messages=[message], observations=[observation], answers=[answer], assessments=[an_assessment(1)])
+    assert store.commit(session, 0, change) is True
+    loaded = store.load(owner, session.session_id)
+    assert loaded is not None and loaded.session == session
+    assert loaded.observations == [observation] and loaded.answers == [answer]
+    assert [a.observation_version for a in loaded.assessments] == [1]
+    assert loaded.assessments[0].unknowns == ["invented"]
+
+
+def test_a_change_made_for_an_earlier_version_stores_nothing(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner)
+    session.observation_version = 1
+    assert store.commit(session, 0, Change(observations=[an_observation(1)])) is True
+    stale = store.load(owner, session.session_id)
+    assert stale is not None
+    stale.session.observation_version, stale.session.state = 1, "closed"
+    key = uuid.uuid4().hex
+    assert store.reserve(owner, key, "hash", "submit_observations", session.session_id, NOW, LATER) is None
+    late = an_observation(1, feature_id="fx.signal_beta")
+    assert store.commit(stale.session, 0, Change(observations=[late]), Replay(key, b"sealed", LATER)) is False
+    after = store.load(owner, session.session_id)
+    assert after is not None and after.session.state == "intake" and len(after.observations) == 1
+    # Its answer was not kept either: the key is still only held, and can be given back.
+    earlier = store.reserve(owner, key, "hash", "submit_observations", session.session_id, NOW, LATER)
+    assert earlier is not None and earlier.response is None
+    # A change for a conversation that is not there, or not this caller's, stores nothing as well.
+    stranger = a_session(someone(), session_id=session.session_id, observation_version=2)
+    assert store.commit(stranger, 1, Change()) is False
+
+
+def test_a_correction_replaces_what_it_corrects_and_keeps_it_on_record(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner)
+    first = an_observation(1)
+    session.observation_version = 1
+    assert store.commit(session, 0, Change(observations=[first]))
+    corrected = an_observation(2, NOW + timedelta(seconds=1), presence="absent", supersedes=first.observation_id)
+    other = an_observation(2, NOW + timedelta(seconds=2), feature_id="fx.signal_beta", raw_phrase_encrypted=None)
+    session.observation_version = 2
+    assert store.commit(session, 1, Change(observations=[corrected, other]))
+    loaded = store.load(owner, session.session_id)
+    assert loaded is not None and len(loaded.observations) == 3  # nothing is overwritten
+    assert loaded.current() == [corrected, other]
+
+
+def test_what_is_loaded_is_a_copy(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner)
+    loaded = store.load(owner, session.session_id)
+    assert loaded is not None
+    loaded.session.state = "closed"
+    loaded.session.demographics["age_years"] = 99
+    loaded.observations.append(an_observation(1))
+    again = store.load(owner, session.session_id)
+    assert again is not None and again.session == session and again.observations == []
+
+
+def test_a_key_is_held_by_one_request_and_answers_its_retries(store: ConversationStore):
+    owner, key = someone(), uuid.uuid4().hex
+    session = a_session(owner)
+    assert store.reserve(owner, key, "hash-1", "start_session", session.session_id, NOW, LATER) is None
+    held = store.reserve(owner, key, "hash-1", "start_session", session.session_id, NOW, LATER)
+    assert held is not None and (held.request_hash, held.response) == ("hash-1", None)  # still being processed
+    store.create(session, Replay(key, b"sealed-answer", LATER))
+    done = store.reserve(owner, key, "hash-other", "start_session", uuid.uuid4(), NOW, LATER)
+    assert done is not None and (done.request_hash, bytes(done.response or b"")) == ("hash-1", b"sealed-answer")
+    # The same key of another caller is another key.
+    assert store.reserve(someone(), key, "hash-1", "start_session", uuid.uuid4(), NOW, LATER) is None
+    # A finished request keeps its answer when asked to give the key back; an unfinished one gives it back.
+    store.release(owner, key)
+    assert store.reserve(owner, key, "hash-1", "start_session", session.session_id, NOW, LATER) is not None
+    failed = uuid.uuid4().hex
+    assert store.reserve(owner, failed, "hash-2", "assess_session", session.session_id, NOW, LATER) is None
+    store.release(owner, failed)
+    assert store.reserve(owner, failed, "hash-3", "assess_session", session.session_id, NOW, LATER) is None
+
+
+def test_a_key_that_has_expired_is_free_again(store: ConversationStore):
+    owner, key = someone(), uuid.uuid4().hex
+    session = a_session(owner)
+    assert store.reserve(owner, key, "hash-1", "start_session", session.session_id, NOW, LATER) is None
+    store.create(session, Replay(key, b"sealed-answer", LATER))
+    assert store.reserve(owner, key, "hash-1", "start_session", session.session_id, LATER - timedelta(seconds=1), LATER)
+    after = LATER + timedelta(seconds=1)
+    assert (
+        store.reserve(owner, key, "hash-9", "assess_session", session.session_id, after, after + timedelta(1)) is None
+    )
+
+
+def test_a_request_that_never_finished_stops_holding_its_key(store: ConversationStore):
+    owner, key, session_id = someone(), uuid.uuid4().hex, uuid.uuid4()
+    hold = NOW + timedelta(minutes=2)
+    assert store.reserve(owner, key, "hash-1", "start_session", session_id, NOW, hold) is None
+    assert store.reserve(owner, key, "hash-1", "start_session", session_id, hold - timedelta(seconds=1), hold)
+    retry = hold + timedelta(seconds=1)
+    assert store.reserve(owner, key, "hash-1", "start_session", session_id, retry, retry + timedelta(minutes=2)) is None
+    # Once it has finished, its answer is kept for as long as the answer says, not for the short hold.
+    store.create(a_session(owner, session_id=session_id), Replay(key, b"sealed-answer", LATER))
+    long_after = retry + timedelta(hours=1)
+    kept = store.reserve(owner, key, "hash-1", "start_session", session_id, long_after, long_after)
+    assert kept is not None and bytes(kept.response or b"") == b"sealed-answer"
+
+
+def test_deleting_removes_the_content_and_the_earlier_answers_and_keeps_the_receipt(store: ConversationStore):
+    owner = someone()
+    session = started(store, owner, saved=True)
+    earlier_key, delete_key = uuid.uuid4().hex, uuid.uuid4().hex
+    assert store.reserve(owner, earlier_key, "hash-a", "submit_observations", session.session_id, NOW, LATER) is None
+    session.observation_version = 1
+    change = Change(
+        messages=[StoredMessage(uuid.uuid4(), "user", b"sealed-text", NOW)],
+        observations=[an_observation(1)],
+        answers=[StoredAnswer(uuid.uuid4(), "fx.q.beta", "yes", 1, NOW)],
+        assessments=[an_assessment(1)],
+    )
+    assert store.commit(session, 0, change, Replay(earlier_key, b"sealed-health-content", LATER))
+    assert store.reserve(owner, delete_key, "hash-d", "delete_session", session.session_id, NOW, LATER) is None
+    assert (
+        store.delete(someone(), session.session_id, Replay(uuid.uuid4().hex, b"x", LATER), NOW) is False
+    )  # not theirs
+    assert store.delete(owner, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW) is True
+    assert store.load(owner, session.session_id) is None
+    assert store.kept(owner, 10) == []
+    assert store.commit(session, 1, Change()) is False
+    # The answer kept for the earlier request held what the person was told. It is gone: the key is free.
+    assert store.reserve(owner, earlier_key, "hash-a", "submit_observations", session.session_id, NOW, LATER) is None
+    receipt = store.reserve(owner, delete_key, "hash-d", "delete_session", session.session_id, NOW, LATER)
+    assert receipt is not None and bytes(receipt.response or b"") == b"sealed-receipt"
+    assert store.delete(owner, session.session_id, Replay(uuid.uuid4().hex, b"x", LATER), NOW) is False  # nothing left
+
+
+def test_the_list_holds_only_what_was_kept_newest_first_and_says_whether_a_result_stands(store: ConversationStore):
+    owner = someone()
+    old = started(store, owner, saved=True, created_at=NOW - timedelta(days=2))
+    new = started(store, owner, saved=True, created_at=NOW - timedelta(days=1), title_encrypted=b"sealed-title")
+    started(store, owner, saved=False)
+    started(store, someone(), saved=True)
+    assert [k.session.session_id for k in store.kept(owner, 10)] == [new.session_id, old.session_id]
+    assert [k.assessed for k in store.kept(owner, 10)] == [False, False]
+    assert store.kept(owner, 10)[0].session == new
+    assert [k.session.session_id for k in store.kept(owner, 1)] == [new.session_id]
+    # A result for the details as they stand shows; once the details move on, it no longer stands.
+    assert store.commit(old, 0, Change(assessments=[an_assessment(0)]))
+    assert [k.assessed for k in store.kept(owner, 10)] == [False, True]
+    old.observation_version = 1
+    assert store.commit(old, 0, Change(observations=[an_observation(1)]))
+    assert [k.assessed for k in store.kept(owner, 10)] == [False, False]
+    # Taken out of the list, it is still there to be read.
+    new.saved = False
+    assert store.commit(new, 0, Change())
+    assert [k.session.session_id for k in store.kept(owner, 10)] == [old.session_id]
+    assert store.load(owner, new.session_id) is not None
+
+
+def test_of_changes_that_arrive_together_for_one_version_one_is_stored(request, store: ConversationStore, db):
+    if isinstance(store, SqlConversationStore) and not db.is_postgres:
+        pytest.skip("the SQLite of the tests is one connection; PostgreSQL proves this for the tables")
+    owner = someone()
+    session = started(store, owner)
+    barrier, outcomes = threading.Barrier(6), []
+
+    def write(position: int) -> None:
+        mine = store.load(owner, session.session_id)
+        assert mine is not None
+        mine.session.observation_version = 1
+        barrier.wait()
+        added = an_observation(1, feature_id=None, raw_phrase_encrypted=f"sealed-{position}".encode())
+        outcomes.append(store.commit(mine.session, 0, Change(observations=[added])))
+
+    threads = [threading.Thread(target=write, args=(i,)) for i in range(6)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(outcomes) == [False, False, False, False, False, True]
+    after = store.load(owner, session.session_id)
+    assert after is not None and after.session.observation_version == 1 and len(after.observations) == 1
+
+
+def test_of_requests_that_arrive_together_with_one_key_one_holds_it(store: ConversationStore, db):
+    if isinstance(store, SqlConversationStore) and not db.is_postgres:
+        pytest.skip("the SQLite of the tests is one connection; PostgreSQL proves this for the tables")
+    owner, key, session_id = someone(), uuid.uuid4().hex, uuid.uuid4()
+    barrier, outcomes = threading.Barrier(5), []
+
+    def ask() -> None:
+        barrier.wait()
+        outcomes.append(store.reserve(owner, key, "hash", "start_session", session_id, NOW, LATER))
+
+    threads = [threading.Thread(target=ask) for _ in range(5)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sum(1 for outcome in outcomes if outcome is None) == 1
+    assert all(o.response is None and o.request_hash == "hash" for o in outcomes if o is not None)

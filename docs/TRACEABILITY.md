@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step C2 (2026-12-01).
+Last updated after sub-step C3 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -307,7 +307,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Instruction | Status | Sub-step |
 |---|---|---|---|
-| U1 | Conversations in Cassandra; everything conversational moves | Missing (design confirmed) | C1 – C12 |
+| U1 | Conversations in Cassandra; everything conversational moves | Partial: the service works through one storage interface (C3) and the Cassandra node and tables exist (C2); the conversations are still in PostgreSQL until the Cassandra store is built and switched to (C4 – C9) | C1 – C12 |
 | U2 | PostgreSQL is the source of truth for data; new entities learned from conversations are written there carefully | Missing | L3a – L3c |
 | U3 | Product and model learn and evolve; a person approves go-live | Missing | L |
 | U4 | Impact analysis before every code change | In force | `CLAUDE.md` |
@@ -319,7 +319,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | U10 | Feature meanings derived from the supplied data (E34) | Done as proposals; 51 headings listed for the owner | M2.7 |
 | U11 | Urgency rules drafted by the assistant, approved by the owner (E39) | Approved by the owner, not published | 20 rules from published warning signs, each with its basis, stored `pending` and not served (M2.10). The finished text for approval and its approval record are in `docs/review/urgency_rules_final.md` (M2.10a). The owner approved all 20 rules and the rule set on 2026-11-23 (E78), recorded through the review path (M2.5a, M2.5a1); published as release 1 on the owner's instruction (E80, M2.5b1); the serving bundle holding them is assembled (M2.5f) and not served | M2.10, M2.10a, M2.5a, M2.5a1, M2.5b, M2.5f |
 | U12 | Claude API as the language model (E46) | Missing | M5.1 |
-| U13 | Cassandra self-hosted inside this repository (E47) | Partial: the node, its roles, the keyspace and the tables are built (C2); nothing in the service uses them yet | C2; C3 – C12 |
+| U13 | Cassandra self-hosted inside this repository (E47) | Partial: the node, its roles, the keyspace and the tables are built (C2); nothing in the service uses them yet; the interface a Cassandra store plugs into is built (C3) | C2; C3 – C12 |
 | U14 | Not live for now; the whole handoff is built end to end (E45) | In force | all steps |
 | U15 | External cases are also used for training, split once (E35) | Missing | M4.3 |
 | U16 | Standard vocabularies ICD-11, LOINC and SNOMED CT for diseases, symptoms, history, lifestyle and measurements (E51) | Partial: ICD-11 and LOINC links stored as pending candidates (571 and 10; M2.11). SNOMED CT could not be obtained by the owner; in its place HPO and MONDO links are stored as pending candidates (573 and 594; M2.14, E60, and the owner's confirmed readings of abbreviated labels, M2.15, E61). 680 of 960 disease labels and 300 of 738 named terms have at least one candidate; none is approved, and the 223 question sentences are not looked up as names. On the owner's instruction the SNOMED CT and ICD-11 identifiers that MONDO marks equivalent were imported as pending candidates (527 SNOMED CT, 172 ICD-11 MMS, 46 ICD-11 foundation; M2.16, E62): 475 disease labels have an ICD-11 candidate and 501 a SNOMED CT identifier. No code is shown to a user (E63). Links can be decided through the review API; the owner has decided 11 (5 approved, 6 rejected; M2.17, E64) | M2.11, M2.14, M2.15, M2.16, M2.17 |

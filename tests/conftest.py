@@ -28,6 +28,29 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_APP = os.environ.get("TEST_DATABASE_URL", "")
 PG_OWNER = os.environ.get("TEST_MIGRATION_DATABASE_URL", "")
 CASSANDRA = os.environ.get("TEST_CASSANDRA_CONTACT_POINT", "")
+# Where the service under test keeps conversations (C3): the PostgreSQL tables unless this says "memory".
+STORE = os.environ.get("TEST_CONVERSATION_STORE", "postgres")
+
+# Tests that read or change the PostgreSQL conversation tables themselves, beside the service. They mean
+# nothing when the service keeps conversations elsewhere, and are skipped then. C9 rewrites them to look
+# through the store. Each was confirmed to fail on the store in memory at its own read of a table, not at an
+# answer of the service (C3, engineering log).
+READS_THE_TABLES = frozenset(
+    {
+        "test_a_conversation_is_deleted_when_it_is_older_than_thirty_days",
+        "test_details_confirmed_in_one_request_come_back_in_the_order_they_were_given",
+        "test_idempotent_replay_returns_the_original_response_once",
+        "test_delete_removes_content_and_returns_an_honest_receipt",
+        "test_free_text_is_encrypted_at_rest",
+        "test_the_list_is_newest_first_and_holds_no_health_content",
+        "test_a_title_is_the_persons_own_text_and_is_kept_encrypted",
+        "test_a_deleted_conversation_is_gone_from_the_list_with_its_title",
+        "test_a_kept_conversation_can_be_read_after_it_has_ended_and_not_changed",
+        "test_a_conversation_that_was_not_kept_cannot_be_read_after_it_has_ended",
+        "test_the_service_deletes_what_is_older_than_thirty_days_under_its_own_role",
+        "test_the_daily_run_starts_with_the_service_and_stops_with_it",
+    }
+)
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -35,7 +58,10 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     skip_archives = pytest.mark.skip(reason="source archives not present in data/raw")
     skip_cassandra = pytest.mark.skip(reason="set TEST_CASSANDRA_CONTACT_POINT (and TEST_CASSANDRA_PORT) to run")
     have_archives = all((ROOT / "data" / "raw" / f"archive({i}).zip").exists() for i in range(11, 17))
+    skip_tables = pytest.mark.skip(reason="reads the PostgreSQL conversation tables; the service is not using them")
     for item in items:
+        if STORE != "postgres" and getattr(item, "originalname", item.name) in READS_THE_TABLES:
+            item.add_marker(skip_tables)
         if "postgres" in item.keywords and not (PG_APP and PG_OWNER):
             item.add_marker(skip_pg)
         if "archives" in item.keywords and not have_archives:
@@ -51,6 +77,7 @@ def settings() -> Settings:
         app_env="test",
         auth_mode="mock",
         database_url=PG_APP or "sqlite://",
+        conversation_store=STORE,  # type: ignore[arg-type]  # a wrong value is refused by the settings
         clinical_mode_enabled=False,
         session_encryption_key="",
     )

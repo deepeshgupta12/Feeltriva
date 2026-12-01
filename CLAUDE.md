@@ -148,6 +148,7 @@ uv run ruff check . && uv run pytest                           # lint + tests on
 TEST_DATABASE_URL=postgresql+psycopg://feeltriva_app:feeltriva_app_dev@127.0.0.1:5440/feeltriva_test \
 TEST_MIGRATION_DATABASE_URL=postgresql+psycopg://feeltriva:feeltriva_dev@127.0.0.1:5440/feeltriva_test \
   uv run pytest                                                # same suite + RLS/concurrency on PostgreSQL
+TEST_CONVERSATION_STORE=memory uv run pytest tests/api tests/mcp   # the service's tests with conversations kept in memory instead of the PostgreSQL tables (C3)
 TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 uv run pytest tests/cassandra   # the conversation store's set-up against the Cassandra node (skipped without these two)
 uv run python -m feeltriva_ingestion completeness              # read-only: loaded data vs the handoff mapping table
 uv run python -m feeltriva_ingestion load-release              # trace archive 15 to its source release; question dictionary

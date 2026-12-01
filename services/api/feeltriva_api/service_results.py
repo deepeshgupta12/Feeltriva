@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 from typing import Any
 
 from feeltriva_clinical import (
@@ -10,21 +11,21 @@ from feeltriva_clinical import (
     next_question,
     screen,
 )
-from sqlalchemy import delete, select, update
-from sqlalchemy.orm import Session as Tx
 
 from . import schemas as sc
 from .auth import Principal
-from .errors import ApiError, stale_version
-from .models import (
-    Assessment,
-    IdempotencyKey,
-    Session,
-    SessionAnswer,
-    SessionMessage,
-    SessionObservation,
+from .conversations import (
+    Change,
+    Replay,
+    StoredAnswer,
+    StoredAssessment,
+    StoredObservation,
+    StoredSession,
 )
+from .errors import ApiError, not_found, stale_version
 from .service_core import ATTRIBUTES, CONTEXT, ProviderFailure, ServiceCore
+
+Seal = Callable[[dict[str, Any]], Replay]
 
 
 class ResultOperations(ServiceCore):
@@ -33,11 +34,12 @@ class ResultOperations(ServiceCore):
     ) -> dict[str, Any]:
         principal.require_scope("assessment:write")
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id, lock=True)
+        def fn(_: uuid.UUID, seal: Seal) -> dict[str, Any]:
+            conversation = self._load(principal, session_id)
+            session = conversation.session
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
-            current = self._current(tx, session_id)
+            current = conversation.current()
             all_facts = self._facts(current, session.demographics, confirmed_only=False)
             templates = self._bundle.templates
             unknowns: list[str] = []
@@ -139,25 +141,25 @@ class ResultOperations(ServiceCore):
                 evidence=evidence,
             )
             body = sc.dump(out)
-            tx.add(
-                Assessment(
-                    assessment_id=out.assessment_id,
-                    session_id=session_id,
-                    observation_version=out.observation_version,
-                    status=status,
-                    urgency=urgency,
-                    candidates=body["candidates"],
-                    unknowns=unknowns,
-                    evidence_ids=body["evidence_ids"],
-                    knowledge_release_id=self._bundle.knowledge_release_id,
-                    rule_bundle_id=self._bundle.bundle_id,
-                    prompt_version=self._extractor.version,
-                    next_action=body["next_action"],
-                )
+            made = StoredAssessment(
+                assessment_id=out.assessment_id,
+                observation_version=out.observation_version,
+                status=status,
+                urgency=urgency,
+                candidates=body["candidates"],
+                unknowns=unknowns,
+                evidence_ids=body["evidence_ids"],
+                knowledge_release_id=self._bundle.knowledge_release_id,
+                rule_bundle_id=self._bundle.bundle_id,
+                prompt_version=self._extractor.version,
+                next_action=body["next_action"],
+                created_at=self._now(),
             )
             session.state = state
+            # An assessment does not change the details, so the version stays; it is stored only if the
+            # details are still the ones it was made for.
+            self._commit(session, out.observation_version, Change(assessments=[made]), seal(body))
             self._audit(
-                tx,
                 principal,
                 session_id,
                 "assessment_created",
@@ -166,23 +168,19 @@ class ResultOperations(ServiceCore):
                 urgency=urgency,
                 candidate_count=len(candidates),
             )
-            return body, session_id
+            return body
 
         try:
             return self._idempotent(
                 principal, idempotency_key, "assess_session", session_id, payload.model_dump(mode="json"), fn
             )
         except ProviderFailure:
-            with self._db.transaction(principal.subject) as tx:
-                tx.execute(
-                    update(Session)
-                    .where(
-                        Session.session_id == session_id,
-                        Session.owner_subject == principal.subject,
-                        Session.deleted_at.is_(None),
-                    )
-                    .values(state="system_unavailable")
-                )
+            # The conversation says that no assessment could be made. If another request changed it in the
+            # meantime, that request's state stands.
+            conversation = self._store.load(principal.subject, session_id)
+            if conversation is not None:
+                conversation.session.state = "system_unavailable"
+                self._store.commit(conversation.session, conversation.session.observation_version, Change())
             raise ApiError(
                 503, "assessment_unavailable", self._bundle.templates.system_unavailable, retryable=True
             ) from None
@@ -191,84 +189,64 @@ class ResultOperations(ServiceCore):
         """The assessment made for the details as they stand now (M3.12), so that a result can be shown again
         without making a new one. An assessment made for earlier details is not returned: it is not current."""
         principal.require_scope("assessment:read")
-        with self._db.transaction(principal.subject) as tx:
-            session = self._load(tx, principal, session_id, reading=True)
-            stored = tx.execute(
-                select(Assessment)
-                .where(
-                    Assessment.session_id == session_id,
-                    Assessment.observation_version == session.observation_version,
-                )
-                .order_by(Assessment.created_at.desc())
-                .limit(1)
-            ).scalar_one_or_none()
-            if stored is None:
-                raise ApiError(
-                    404, "no_current_assessment", "There is no assessment for the details as they stand now."
-                )
-            found = self._evidence.get_many(sorted(stored.evidence_ids or []))
-            same_rules = stored.rule_bundle_id == self._bundle.bundle_id
-            same_knowledge = stored.knowledge_release_id == self._bundle.knowledge_release_id
-            return sc.dump(
-                sc.AssessmentOut(
-                    assessment_id=stored.assessment_id,
-                    session_id=session_id,
-                    observation_version=stored.observation_version,
-                    status=stored.status,  # type: ignore[arg-type]  # Literal membership is validated by the model
-                    urgency=stored.urgency,  # type: ignore[arg-type]
-                    candidates=[sc.Candidate(**candidate) for candidate in stored.candidates or []],
-                    unknowns=list(stored.unknowns or []),
-                    next_action=sc.NextAction(**stored.next_action),
-                    evidence_ids=list(stored.evidence_ids or []),
-                    # The versions it was made with. A rule set or knowledge that is no longer the one loaded is
-                    # named by what was stored with the assessment, not by today's version.
-                    versions=sc.Versions(
-                        knowledge=self._bundle.knowledge_version if same_knowledge else stored.knowledge_release_id,
-                        rules=self._bundle.rules_version if same_rules else stored.rule_bundle_id,
-                        model=stored.model_release_id,
-                        prompt=stored.prompt_version,
-                    ),
-                    evidence=[
-                        sc.Evidence(
-                            evidence_id=r.evidence_id,
-                            source_title=r.source_title,
-                            source_url=r.source_url,
-                            excerpt=r.excerpt,
-                            knowledge_release=r.knowledge_release,
-                        )
-                        for r in (found[e] for e in stored.evidence_ids or [] if e in found)
-                    ],
-                )
+        conversation = self._load(principal, session_id, reading=True)
+        stored = conversation.assessment_for(conversation.session.observation_version)
+        if stored is None:
+            raise ApiError(404, "no_current_assessment", "There is no assessment for the details as they stand now.")
+        found = self._evidence.get_many(sorted(stored.evidence_ids or []))
+        same_rules = stored.rule_bundle_id == self._bundle.bundle_id
+        same_knowledge = stored.knowledge_release_id == self._bundle.knowledge_release_id
+        return sc.dump(
+            sc.AssessmentOut(
+                assessment_id=stored.assessment_id,
+                session_id=session_id,
+                observation_version=stored.observation_version,
+                status=stored.status,  # type: ignore[arg-type]  # Literal membership is validated by the model
+                urgency=stored.urgency,  # type: ignore[arg-type]
+                candidates=[sc.Candidate(**candidate) for candidate in stored.candidates or []],
+                unknowns=list(stored.unknowns or []),
+                next_action=sc.NextAction(**stored.next_action),
+                evidence_ids=list(stored.evidence_ids or []),
+                # The versions it was made with. A rule set or knowledge that is no longer the one loaded is
+                # named by what was stored with the assessment, not by today's version.
+                versions=sc.Versions(
+                    knowledge=self._bundle.knowledge_version if same_knowledge else stored.knowledge_release_id,
+                    rules=self._bundle.rules_version if same_rules else stored.rule_bundle_id,
+                    model=stored.model_release_id,
+                    prompt=stored.prompt_version,
+                ),
+                evidence=[
+                    sc.Evidence(
+                        evidence_id=r.evidence_id,
+                        source_title=r.source_title,
+                        source_url=r.source_url,
+                        excerpt=r.excerpt,
+                        knowledge_release=r.knowledge_release,
+                    )
+                    for r in (found[e] for e in stored.evidence_ids or [] if e in found)
+                ],
             )
+        )
 
     def create_summary(
         self, principal: Principal, session_id: uuid.UUID, payload: sc.AssessmentRequest, idempotency_key: str
     ) -> dict[str, Any]:
         principal.require_scope("assessment:export")
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id, reading=True)
+        def fn(_: uuid.UUID, seal: Seal) -> dict[str, Any]:
+            conversation = self._load(principal, session_id, reading=True)
+            session = conversation.session
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
-            current = self._current(tx, session_id)
-            answers = list(
-                tx.execute(
-                    select(SessionAnswer)
-                    .where(SessionAnswer.session_id == session_id)
-                    .order_by(SessionAnswer.observation_version)
-                ).scalars()
-            )
-            latest = tx.execute(
-                select(Assessment)
-                .where(Assessment.session_id == session_id)
-                .order_by(Assessment.observation_version.desc(), Assessment.created_at.desc())
-                .limit(1)
-            ).scalar_one_or_none()
-            text = self._summary_text(session, current, answers, latest)
-            self._audit(tx, principal, session_id, "summary_created", observation_version=session.observation_version)
-            return sc.dump(
+            answers = sorted(conversation.answers, key=lambda a: a.observation_version)
+            text = self._summary_text(session, conversation.current(), answers, conversation.latest_assessment())
+            body = sc.dump(
                 sc.SummaryOut(session_id=session_id, observation_version=session.observation_version, summary_text=text)
-            ), session_id
+            )
+            # A summary changes nothing in the conversation; what is stored is its answer, for a retry.
+            self._commit(session, session.observation_version, None, seal(body))
+            self._audit(principal, session_id, "summary_created", observation_version=session.observation_version)
+            return body
 
         return self._idempotent(
             principal, idempotency_key, "create_summary", session_id, payload.model_dump(mode="json"), fn
@@ -276,12 +254,12 @@ class ResultOperations(ServiceCore):
 
     def _summary_text(
         self,
-        session: Session,
-        current: list[SessionObservation],
-        answers: list[SessionAnswer],
-        latest: Assessment | None,
+        session: StoredSession,
+        current: list[StoredObservation],
+        answers: list[StoredAnswer],
+        latest: StoredAssessment | None,
     ) -> str:
-        def describe(o: SessionObservation) -> str:
+        def describe(o: StoredObservation) -> str:
             feature = self._bundle.feature(o.feature_id) if o.feature_id else None
             name = feature.preferred_name if feature else "Unmatched detail"
             phrase = self._cipher.decrypt(o.raw_phrase_encrypted) if o.raw_phrase_encrypted else None
@@ -362,24 +340,18 @@ class ResultOperations(ServiceCore):
     def delete_session(self, principal: Principal, session_id: uuid.UUID, idempotency_key: str) -> dict[str, Any]:
         principal.require_scope("assessment:delete")
 
-        def fn(tx: Tx) -> tuple[dict[str, Any], uuid.UUID]:
-            session = self._load(tx, principal, session_id, lock=True, allow_expired=True)
+        def fn(_: uuid.UUID, seal: Seal) -> dict[str, Any]:
+            self._load(principal, session_id, allow_expired=True)
             receipt_id = f"del_{uuid.uuid4().hex}"
-            for model in (SessionAnswer, Assessment, SessionObservation, SessionMessage):
-                tx.execute(delete(model).where(model.session_id == session_id))
-            # Earlier replay records hold encrypted health content; this request's own record
-            # is not linked to the session yet, so it survives and will only hold the receipt.
-            tx.execute(delete(IdempotencyKey).where(IdempotencyKey.session_id == session_id))
-            session.demographics = {}
-            session.title_encrypted = None
-            session.saved = False
-            session.state = "closed"
-            session.deleted_at = self._now()
-            self._audit(tx, principal, session_id, "session_deleted", receipt_id=receipt_id)
-            # Primary-store content is removed in this transaction. Backups, traces and object
-            # storage have no purge job or retention policy yet, so completion is not claimed.
-            return sc.dump(
+            # The store removes the content, and with it the answers kept for retries of earlier requests,
+            # which hold what the person was told. Only this receipt is kept. Backups, traces and object
+            # storage have no purge job that reports back, so completion is not claimed.
+            body = sc.dump(
                 sc.DeletionReceipt(session_id=session_id, status="deletion_scheduled", receipt_id=receipt_id)
-            ), session_id
+            )
+            if not self._store.delete(principal.subject, session_id, seal(body), self._now()):
+                raise not_found()  # deleted by another request in the meantime
+            self._audit(principal, session_id, "session_deleted", receipt_id=receipt_id)
+            return body
 
         return self._idempotent(principal, idempotency_key, "delete_session", session_id, None, fn)
