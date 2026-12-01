@@ -82,6 +82,66 @@ services:
       start_period: 60s
     profiles: ["conversations"]
 
+  # The identity provider: sign-in with email and password (M6.4a1; owner decision E120, decision E128).
+  # Zitadel, pinned by version and digest, as ONE container: its built-in sign-in pages are used (measured to
+  # be enough, engineering log), not its separate sign-in service and proxy. It keeps its data in a database
+  # of its own, `zitadel`, on the PostgreSQL above, which it makes with a role of its own on its first start.
+  # Started by name, like Cassandra:
+  #   docker compose -f infra/docker-compose.yml up -d zitadel
+  #   uv run python -m feeltriva_api.identity_setup --wait 120
+  # Everything below is a development value. The master key encrypts what Zitadel stores and must be exactly
+  # 32 characters; anywhere but on a developer's machine it, the passwords and the address are given from
+  # outside (M6.4). It serves plain http on 127.0.0.1 only.
+  zitadel:
+    image: ghcr.io/zitadel/zitadel:v4.16.0@sha256:15543f7a80c3e37905fe8c7db56af7ed2a9ece256704322c1449d7e8453afdab
+    # As root inside the container, as in Zitadel's own compose file: it writes the set-up token into the
+    # folder mounted below.
+    user: "0"
+    command: ["start-from-init", "--masterkeyFromEnv", "--tlsMode", "disabled"]
+    environment:
+      ZITADEL_MASTERKEY: ${ZITADEL_MASTERKEY:-FeeltrivaDevMasterkey-NotASecret}
+      ZITADEL_EXTERNALDOMAIN: ${ZITADEL_EXTERNALDOMAIN:-localhost}
+      ZITADEL_EXTERNALPORT: ${ZITADEL_EXTERNALPORT:-8085}
+      ZITADEL_EXTERNALSECURE: "false"
+      ZITADEL_TLS_ENABLED: "false"
+      ZITADEL_DATABASE_POSTGRES_HOST: postgres
+      ZITADEL_DATABASE_POSTGRES_PORT: 5432
+      ZITADEL_DATABASE_POSTGRES_DATABASE: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_USERNAME: zitadel
+      ZITADEL_DATABASE_POSTGRES_USER_PASSWORD: ${ZITADEL_DATABASE_PASSWORD:-zitadel_dev}
+      ZITADEL_DATABASE_POSTGRES_USER_SSL_MODE: disable
+      # Used once, on the first start, to make the database and the role above.
+      ZITADEL_DATABASE_POSTGRES_ADMIN_USERNAME: feeltriva
+      ZITADEL_DATABASE_POSTGRES_ADMIN_PASSWORD: ${POSTGRES_PASSWORD:-feeltriva_dev}
+      ZITADEL_DATABASE_POSTGRES_ADMIN_SSL_MODE: disable
+      # The built-in sign-in pages, not the separate sign-in service (which would be two more containers).
+      ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "false"
+      ZITADEL_FIRSTINSTANCE_ORG_NAME: Feeltriva
+      # The person who administers Zitadel itself, through its own console. Asked for a new password at the
+      # first sign-in.
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin
+      ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:-Feeltriva-Dev-Admin-1!}
+      # The account the set-up command works as, and where its token is written on the first start.
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_USERNAME: feeltriva-setup
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_MACHINE_NAME: Feeltriva set-up
+      ZITADEL_FIRSTINSTANCE_ORG_MACHINE_PAT_EXPIRATIONDATE: ${ZITADEL_SETUP_TOKEN_EXPIRES:-2027-12-01T00:00:00Z}
+      ZITADEL_FIRSTINSTANCE_PATPATH: /zitadel/bootstrap/setup.pat
+    ports:
+      - "127.0.0.1:8085:8080"
+    volumes:
+      # Outside Git (`data/` is ignored). The token in it can change everything in this Zitadel.
+      - ../data/derived/identity:/zitadel/bootstrap
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "/app/zitadel", "ready"]
+      interval: 10s
+      timeout: 30s
+      retries: 12
+      start_period: 20s
+    profiles: ["identity"]
+
   # Optional queue/cache for future ingestion and embedding workers. Not session state.
   redis:
     image: redis:8-alpine

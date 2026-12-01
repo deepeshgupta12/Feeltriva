@@ -38,7 +38,7 @@ packages = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["postgres: requires a disposable PostgreSQL (TEST_DATABASE_URL)", "archives: requires the six source ZIPs in data/raw", "cassandra: requires a Cassandra node with logins on (TEST_CASSANDRA_CONTACT_POINT)"]
+markers = ["postgres: requires a disposable PostgreSQL (TEST_DATABASE_URL)", "archives: requires the six source ZIPs in data/raw", "cassandra: requires a Cassandra node with logins on (TEST_CASSANDRA_CONTACT_POINT)", "identity: requires the Zitadel of the compose file (TEST_IDENTITY_URL)"]
 
 [tool.ruff]
 line-length = 120

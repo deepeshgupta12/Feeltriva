@@ -140,6 +140,7 @@ Known limits of the graph in this repository (measured, see the engineering log,
 docker compose -f infra/docker-compose.yml up -d postgres      # local PostgreSQL on 127.0.0.1:5440
 docker compose -f infra/docker-compose.yml --profile storage up -d objectstore   # object store on 127.0.0.1:9010
 docker compose -f infra/docker-compose.yml up -d cassandra    # the conversation store on 127.0.0.1:9043, with logins on; the service needs it (step C; first start about a minute)
+docker compose -f infra/docker-compose.yml up -d zitadel      # the identity provider (sign-in) on 127.0.0.1:8085, one container, its data in a database of its own on the PostgreSQL above (M6.4a1; ready in about 10 seconds)
 uv sync                                                        # Python 3.12 environment from uv.lock
 uv run alembic upgrade head                                    # PostgreSQL migrations (MIGRATION_DATABASE_URL)
 uv run python -m feeltriva_api.conversation_schema --wait 180  # Cassandra: roles, keyspace and tables of the conversation store; a second run changes nothing
@@ -151,6 +152,7 @@ TEST_MIGRATION_DATABASE_URL=postgresql+psycopg://feeltriva:feeltriva_dev@127.0.0
 TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 \
   uv run pytest                                                # as the service runs: the data on PostgreSQL (RLS, concurrency), the conversations on Cassandra, in a keyspace made for the run
 TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 uv run pytest tests/api tests/mcp tests/cassandra   # without PostgreSQL: the service's tests and the node's own tests with conversations on Cassandra (skipped or in memory without these two)
+TEST_IDENTITY_URL=http://localhost:8085 uv run pytest tests/identity   # the identity provider as it is set up: sign-in policy, published keys, a signed token and whom it is for (skipped without the variable)
 uv run python -m feeltriva_ingestion completeness              # read-only: loaded data vs the handoff mapping table
 uv run python -m feeltriva_ingestion load-release              # trace archive 15 to its source release; question dictionary
 uv run python -m feeltriva_ingestion derive-meanings           # proposed feature kinds and zero meanings (pending)
@@ -171,6 +173,7 @@ uv run python -m feeltriva_api.retention                       # audit records o
 uv run python -m feeltriva_api.conversation_schema             # the conversation store's roles, keyspace and tables on Cassandra: sets up what is missing, a second run changes nothing (--check: says what it would do; --wait SECONDS: for a node that is starting)
 bash infra/cassandra/restore-drill.sh                          # the restore drill of the conversation store: invented conversations written, copied, lost, brought back and compared, in a keyspace of its own (about a minute; `infra/cassandra/backup.sh` and `restore.sh` are the two scripts it uses, see docs/CASSANDRA_OPERATIONS.md)
 uv run python -m feeltriva_api.conversation_references          # what the conversations name of the data (items, questions, conditions, releases), looked up in PostgreSQL: anything not there or taken out of use, with counts; changes nothing; the running API does the same once a day
+uv run python -m feeltriva_api.identity_setup                  # the identity provider set up for Feeltriva: email and password only, the API's project and roles, the web app's client, the MCP server's project; a second run changes nothing (--check: says what it would do; --wait SECONDS: for a Zitadel that is starting). It speaks only to the Zitadel of this stack
 uv run python -m feeltriva_mcp.remote                          # the product's MCP tools over HTTP on 127.0.0.1:8100/mcp (stateless; a token is accepted only when it was issued for this server; `dev:<name>` tokens with the development sign-in)
 ```
 

@@ -36,6 +36,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_APP = os.environ.get("TEST_DATABASE_URL", "")
 PG_OWNER = os.environ.get("TEST_MIGRATION_DATABASE_URL", "")
 CASSANDRA = os.environ.get("TEST_CASSANDRA_CONTACT_POINT", "")
+IDENTITY = os.environ.get("TEST_IDENTITY_URL", "")
 # Where the service under test keeps conversations (step C): on the Cassandra node when its address is given, in
 # a keyspace made for the run; otherwise in memory. `TEST_CONVERSATION_STORE` names one of the two outright.
 STORE = os.environ.get("TEST_CONVERSATION_STORE") or ("cassandra" if CASSANDRA else "memory")
@@ -45,6 +46,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     skip_pg = pytest.mark.skip(reason="set TEST_DATABASE_URL and TEST_MIGRATION_DATABASE_URL to run")
     skip_archives = pytest.mark.skip(reason="source archives not present in data/raw")
     skip_cassandra = pytest.mark.skip(reason="set TEST_CASSANDRA_CONTACT_POINT (and TEST_CASSANDRA_PORT) to run")
+    skip_identity = pytest.mark.skip(reason="set TEST_IDENTITY_URL to run (the Zitadel of the compose file)")
     have_archives = all((ROOT / "data" / "raw" / f"archive({i}).zip").exists() for i in range(11, 17))
     for item in items:
         if "postgres" in item.keywords and not (PG_APP and PG_OWNER):
@@ -53,6 +55,8 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
             item.add_marker(skip_archives)
         if "cassandra" in item.keywords and not CASSANDRA:
             item.add_marker(skip_cassandra)
+        if "identity" in item.keywords and not IDENTITY:
+            item.add_marker(skip_identity)
 
 
 @pytest.fixture(scope="session")

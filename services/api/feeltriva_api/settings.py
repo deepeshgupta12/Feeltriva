@@ -38,6 +38,14 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8100
     mcp_allowed_hosts: str = ""
+    # The identity provider for sign-in (M6.4a1): the Zitadel of this stack, at the address a browser and the
+    # service reach it under. The set-up command works as an account of its own, whose token Zitadel writes into
+    # the file below on its first start; outside development and test the token is given here instead. The web
+    # origin is where the web app is served: a person is sent back there after signing in.
+    identity_url: str = "http://localhost:8085"
+    identity_setup_token: str = ""
+    identity_setup_token_file: str = "data/derived/identity/setup.pat"
+    identity_web_origin: str = "http://localhost:5173"
     # Where conversations are kept (step C). "cassandra": the conversation keyspace of the settings below; nothing
     # of a conversation is in PostgreSQL since C9. "memory": in the process, gone when it ends; allowed in tests only.
     conversation_store: Literal["cassandra", "memory"] = "cassandra"

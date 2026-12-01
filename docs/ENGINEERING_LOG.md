@@ -7850,3 +7850,114 @@ Not part of the commits and not caused by them: a run of the dependency robot's 
 "npm_and_yarn in /apps/web for cross-spawn", fails after every push (four times in this round).
 It is the robot's job, not this repository's CI. Its nine open pull requests (20 to 28) are
 untouched.
+
+### M6.4a1 — The identity provider in this repository's stack
+
+**Why now.** The report of step C ended with M4.1 as the next sub-step and the question whether
+sign-in should come first. The owner answered "go ahead" and then, while M4.1 was being read
+into, "tell me if you want sign-in (M6.4a1) - yes". Nothing of M4.1 had been changed; it waits.
+
+**What it is for.** The plan row: Zitadel in the compose file, pinned by version and digest, its
+data in a database of its own on the stack's PostgreSQL; first measured, whether its built-in
+sign-in page is enough (one container) or its separate sign-in pages are needed (three); a
+set-up command that makes the project, the roles, the web app's client and the MCP server's
+project and changes nothing on a second run; email and password only.
+
+**Impact analysis before the change (GitNexus, index at `dcf1b20`).** The only existing code
+touched is `Settings`: MEDIUM, 13 direct users; four fields are added, each with a default, and
+no user changes. The fixture hook of `tests/conftest.py`: LOW. Everything else is new.
+
+**Outside requests, said to the owner before they were made.** Two files of Zitadel's own
+repository at the tag of the version used, read for the exact names of its settings:
+`cmd/defaults.yaml` and `cmd/setup/steps.yaml` from `raw.githubusercontent.com/zitadel/zitadel/
+v4.16.0/`. Nothing of this project was sent. No image was pulled: `ghcr.io/zitadel/zitadel:
+v4.16.0` was on disk from the cross-check of decision E120. (CI pulls it from `ghcr.io` on every
+run from now on.) The two other trial images, 540 MB, were removed.
+
+**The measurement the row asks for first** (a trial container on the stack's PostgreSQL 18, in a
+database and with a role of its own, both dropped afterwards):
+
+| Measured | Result |
+|---|---|
+| Containers | 1: Zitadel's service with its built-in sign-in page |
+| Ready after the first start, which makes its database | 10 seconds |
+| Memory | 81 MiB at the start, 122 MiB after a sign-in; 130 MiB for the service now in the stack |
+| A whole sign-in in real Chrome | address page, password page, back to the app with a one-time code; the code changed for an access token, an identity token and a token to stay signed in |
+| The access token | a signed token, RS256; `aud` = the client and the project; the role under `urn:zitadel:iam:org:project:<project>:roles` as a mapping; no `scope`, no `roles` |
+| By default | the page offered registration and, after the password, asked to set up a second factor |
+
+The three-container layout measured about 290 MiB on the same machine (E120). My first attempt
+at the sign-in, with a script in place of a browser, ended in an error page of Zitadel
+(`UserAgentNotCorresponding`): the sign-in is tied to a browser cookie that the script's cookie
+handling did not send back to `localhost`. A fault of the probe; a real browser was used.
+
+**What was built.**
+
+- `infra/docker-compose.yml`: the service `zitadel`, image pinned by version and digest
+  (`sha256:15543f7a…`), `127.0.0.1:8085`, started by name; database `zitadel` and role `zitadel`
+  on the stack's PostgreSQL, made by Zitadel on its first start; the built-in sign-in page;
+  the set-up account's token written to `data/derived/identity/` (outside Git).
+- `services/api/feeltriva_api/identity_setup.py`: the set-up command (`--check`, `--wait`).
+  Sign-in policy (email and password only; no registration and no password reset while no mail
+  can be sent; the page does not say whether an address has an account; no second factor
+  offered), the project "Feeltriva API" with the roles `user` and `reviewer`, the client
+  "Feeltriva web" (one-time code with a proof key, no secret, signed access token), the
+  project "Feeltriva MCP". What was changed by hand is brought back.
+- `settings.py`: `IDENTITY_URL`, `IDENTITY_SETUP_TOKEN`, `IDENTITY_SETUP_TOKEN_FILE`,
+  `IDENTITY_WEB_ORIGIN`.
+- `apps/web/scripts/e2e-identity.mjs` (`pnpm e2e:identity`) and CI steps.
+
+**Bugs of the new code, found by running it and fixed before the commit.**
+
+- The second run of the set-up was refused by Zitadel ("has not been changed"). Zitadel leaves
+  a field out of its answer when it is false or the first value of its kind, and the set-up
+  read "left out" as "different" and sent the policy again. It now knows what a left-out field
+  stands for; the stand-in of the unit tests behaves as Zitadel does, refusal included.
+- A token test expected the roles under Zitadel's general claim name. Measured: a machine
+  account has to ask for its roles, and gets them under the name that carries the project's
+  number only. The test pins what was measured.
+- The browser test caught the return to the app with a rule that does not fire for a redirect;
+  it listens for the request now. And after a wrong password Zitadel goes back to the address
+  page, which the test had not expected.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 93 files |
+| Whole suite on SQLite | 397 passed, 115 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 511 passed, 1 skipped in 4 min 46 s |
+| `TEST_IDENTITY_URL=… uv run pytest tests/identity` | 4 passed, four runs |
+| `uv run python -m feeltriva_api.identity_setup`: first run, second run, `--check` | made ten things; nothing to do; nothing to do |
+| `pnpm e2e:identity` (real Chrome) | 17 passed, 0 failed, three runs |
+| `pnpm lint`; `pnpm format:check` | clean |
+| Accounts in Zitadel after all runs | the administrator and the set-up account; no invented one left |
+
+New tests: nine without a service (first and second run, the policy, the client, `--check`,
+bringing back what was changed by hand, two entries of one name, an error answer, what is
+refused outside development, a provider that is not there); four against the running Zitadel
+(set-up again changes nothing; the policy as Zitadel reports it; the published discovery
+document; a token verified with the published keys for issuer and audience, refused for the
+MCP server's audience and refused when changed); seventeen checks in the browser (no
+registration and no other way offered; an unknown address and a wrong password refused in the
+same words; no reset link; email and password enough, with no second factor asked; the code
+and the state come back; the three tokens; RS256; issuer, person and audience; the role `user`;
+no name and no address in the token; the code works once; the invented person removed).
+
+**`detect_changes` before the commit.** 13 files, 33 symbols, no flow, risk low. By syntax tree
+the only existing functions changed are `Settings` and the collection hook of `tests/conftest.py`.
+
+**Limits.**
+
+- Nothing uses the provider yet. The service still accepts the development names and would see
+  no role in a Zitadel token (M6.4a2); the web app has no sign-in (M6.4a3).
+- A person cannot register themselves or reset a password: no mail can be sent. Choosing a
+  mail service is the owner's decision and an outside service.
+- No second factor, by the owner's "email and password, simple". Zitadel's limit on wrong
+  passwords was not looked at or set here (M6.6).
+- The built-in sign-in page is Zitadel's older one. If a later version removes it, the newer
+  one needs two more containers (E128).
+- Development only: plain http on 127.0.0.1, development passwords and master key in the
+  compose file, the set-up account's token in a file. Its token can change everything in this
+  Zitadel.
+- Memory was measured idle and after one sign-in, not under load.

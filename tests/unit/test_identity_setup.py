@@ -1,0 +1,264 @@
+"""The set-up of the identity provider (M6.4a1), against a stand-in for Zitadel that keeps what it is told in
+memory. No service is needed. The same set-up is run against the real Zitadel in `tests/identity`.
+
+The stand-in answers as the real one was seen to: it leaves a field out of an answer when the field is false
+or the first value of its kind, and it refuses a change that changes nothing.
+"""
+
+from __future__ import annotations
+
+import copy
+from typing import Any
+
+import pytest
+from feeltriva_api import identity_setup as setup
+from feeltriva_api.settings import Settings
+
+
+def _settings(**overrides) -> Settings:
+    return Settings(_env_file=None, app_env="test", auth_mode="mock", **overrides)
+
+
+class StandIn:
+    """Zitadel's management calls, as far as the set-up uses them."""
+
+    def __init__(self) -> None:
+        self.policy: dict[str, Any] = {
+            "allowUsernamePassword": True,
+            "allowRegister": True,
+            "allowExternalIdp": True,
+            "passwordlessType": "PASSWORDLESS_TYPE_ALLOWED",
+            "passwordCheckLifetime": "864000s",
+            "mfaInitSkipLifetime": "2592000s",
+            "allowDomainDiscovery": True,
+        }
+        self.factors = {
+            "second_factors": ["SECOND_FACTOR_TYPE_OTP", "SECOND_FACTOR_TYPE_U2F"],
+            "multi_factors": ["MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION"],
+        }
+        self.projects: dict[str, dict[str, Any]] = {"1": {"id": "1", "name": "ZITADEL", "roles": {}, "apps": {}}}
+        self.calls: list[tuple[str, str]] = []
+        self._next = 100
+
+    def _id(self) -> str:
+        self._next += 1
+        return str(self._next)
+
+    @staticmethod
+    def _shown(values: dict[str, Any]) -> dict[str, Any]:
+        # Left out when false, empty, or the first value of its kind.
+        return {
+            k: v
+            for k, v in values.items()
+            if v not in (False, None, [], "PASSWORDLESS_TYPE_NOT_ALLOWED") and k not in ("roles", "apps")
+        }
+
+    def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+        self.calls.append((method, path))
+        parts = path.strip("/").split("/")
+        if path == "/admin/v1/policies/login":
+            if method == "GET":
+                return 200, {"policy": self._shown(self.policy)}
+            assert body is not None
+            changed = {**self.policy, **body}
+            if self._shown(changed) == self._shown(self.policy):
+                return 400, {"message": "Default Login Policy has not been changed (INSTANCE-5M9vdd)"}
+            self.policy = changed
+            return 200, {}
+        if path.startswith("/admin/v1/policies/login/"):
+            kind = parts[4]
+            if method == "POST":
+                return 200, {"result": list(self.factors[kind])} if self.factors[kind] else {}
+            self.factors[kind].remove(parts[5])
+            return 200, {}
+        if path == "/management/v1/projects/_search":
+            return 200, {"result": [self._shown(p) for p in self.projects.values()]}
+        if path == "/management/v1/projects" and body is not None:
+            new = {"id": self._id(), "roles": {}, "apps": {}, **body}
+            self.projects[new["id"]] = new
+            return 200, {"id": new["id"]}
+        project = self.projects[parts[3]]
+        if len(parts) == 4 and method == "PUT" and body is not None:
+            project.update(body)
+            return 200, {}
+        if parts[4] == "roles":
+            if parts[-1] == "_search":
+                return 200, {"result": [{"key": key, "displayName": name} for key, name in project["roles"].items()]}
+            assert body is not None
+            project["roles"][body["roleKey"]] = body["displayName"]
+            return 200, {}
+        if parts[4] == "apps":
+            if parts[-1] == "_search":
+                return 200, {
+                    "result": [
+                        {"id": i, "name": a["name"], "oidcConfig": self._shown(a["config"])}
+                        for i, a in project["apps"].items()
+                    ]
+                }
+            assert body is not None
+            if parts[-1] == "oidc":
+                app_id = self._id()
+                config = {k: v for k, v in body.items() if k != "name"} | {"clientId": f"client-{app_id}"}
+                project["apps"][app_id] = {"name": body["name"], "config": config}
+                return 200, {"appId": app_id, "clientId": config["clientId"]}
+            if parts[-1] == "oidc_config":
+                project["apps"][parts[5]]["config"].update(body)
+                return 200, {}
+        raise AssertionError(f"the set-up made a call the stand-in does not know: {method} {path}")
+
+    def writes(self) -> list[tuple[str, str]]:
+        return [(m, p) for m, p in self.calls if m != "GET" and not p.endswith("_search")]
+
+
+def test_the_first_run_makes_everything_and_a_second_run_changes_nothing():
+    zitadel, settings = StandIn(), _settings()
+    done, known = setup.apply(settings, zitadel)
+    assert done == [
+        "set sign-in to email and password only",
+        "stopped offering SECOND_FACTOR_TYPE_OTP",
+        "stopped offering SECOND_FACTOR_TYPE_U2F",
+        "stopped offering MULTI_FACTOR_TYPE_U2F_WITH_VERIFICATION",
+        "made the project 'Feeltriva API'",
+        "added the role 'user' to 'Feeltriva API'",
+        "added the role 'reviewer' to 'Feeltriva API'",
+        "made the client 'Feeltriva web'",
+        "made the project 'Feeltriva MCP'",
+        "added the role 'user' to 'Feeltriva MCP'",
+    ]
+    by_name = {p["name"]: p for p in zitadel.projects.values()}
+    api, mcp = by_name["Feeltriva API"], by_name["Feeltriva MCP"]
+    # A token for the API is not a token for the MCP server: two projects, two numbers.
+    assert known["api_project_id"] == api["id"] != mcp["id"] == known["mcp_project_id"]
+    assert (known["issuer"], known["jwks_url"]) == ("http://localhost:8085", "http://localhost:8085/oauth/v2/keys")
+    assert set(api["roles"]) == {"user", "reviewer"} and set(mcp["roles"]) == {"user"}
+    assert api["projectRoleAssertion"] is True  # a token says which roles its holder has
+    (client,) = api["apps"].values()
+    assert known["web_client_id"] == client["config"]["clientId"]
+
+    before = copy.deepcopy((zitadel.policy, zitadel.factors, zitadel.projects))
+    zitadel.calls.clear()
+    again, known_again = setup.apply(settings, zitadel)
+    assert again == ["nothing to do: sign-in, the two projects, the roles and the web client are as they should be"]
+    assert known_again == known and zitadel.writes() == []  # it only read
+    assert (zitadel.policy, zitadel.factors, zitadel.projects) == before
+
+
+def test_sign_in_is_by_email_and_password_only():
+    zitadel = StandIn()
+    setup.apply(_settings(), zitadel)
+    policy = zitadel.policy
+    assert policy["allowUsernamePassword"] is True
+    assert policy["allowExternalIdp"] is False  # not through another provider
+    assert policy["passwordlessType"] == "PASSWORDLESS_TYPE_NOT_ALLOWED"  # not without a password
+    assert policy["forceMfa"] is False and zitadel.factors == {"second_factors": [], "multi_factors": []}
+    # Until a mail can be sent: nothing that needs one is offered.
+    assert policy["allowRegister"] is False and policy["hidePasswordReset"] is True
+    assert policy["ignoreUnknownUsernames"] is True  # the page does not say whether an address has an account
+    # What the set-up does not decide stays as it was.
+    assert (policy["passwordCheckLifetime"], policy["mfaInitSkipLifetime"]) == ("864000s", "2592000s")
+
+
+def test_the_web_app_signs_in_with_a_proof_key_and_no_secret_and_gets_a_signed_token():
+    zitadel = StandIn()
+    setup.apply(_settings(), zitadel)
+    api = next(p for p in zitadel.projects.values() if p["name"] == "Feeltriva API")
+    (client,) = api["apps"].values()
+    config = client["config"]
+    assert config["appType"] == "OIDC_APP_TYPE_USER_AGENT" and config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert config["responseTypes"] == ["OIDC_RESPONSE_TYPE_CODE"]
+    assert config["accessTokenType"] == "OIDC_TOKEN_TYPE_JWT" and config["accessTokenRoleAssertion"] is True
+    assert config["redirectUris"] == ["http://localhost:5173/auth/callback"]
+    assert config["postLogoutRedirectUris"] == ["http://localhost:5173/"]
+    assert config["devMode"] is True  # plain http, on a developer's machine only
+
+
+def test_asking_what_would_be_done_changes_nothing():
+    zitadel = StandIn()
+    before = copy.deepcopy((zitadel.policy, zitadel.factors, zitadel.projects))
+    said, known = setup.apply(_settings(), zitadel, check=True)
+    assert said[0] == "would set sign-in to email and password only"
+    assert "would make the project 'Feeltriva API' with the roles user, reviewer" in said
+    assert "would make the client 'Feeltriva web'" in said and all(line.startswith("would ") for line in said)
+    assert known["api_project_id"] == "" and zitadel.writes() == []
+    assert (zitadel.policy, zitadel.factors, zitadel.projects) == before
+
+
+def test_what_was_changed_by_hand_is_brought_back_and_only_that():
+    zitadel, settings = StandIn(), _settings()
+    setup.apply(settings, zitadel)
+    api = next(p for p in zitadel.projects.values() if p["name"] == "Feeltriva API")
+    (client,) = api["apps"].values()
+    # Someone opens the door a little: another redirect address, tokens that are no longer signed, self-registration.
+    client["config"]["redirectUris"] = ["http://localhost:5173/auth/callback", "https://elsewhere.example/cb"]
+    client["config"]["accessTokenType"] = "OIDC_TOKEN_TYPE_BEARER"
+    zitadel.policy["allowRegister"] = True
+    api["projectRoleAssertion"] = False
+    del api["roles"]["reviewer"]
+    assert setup.apply(settings, zitadel, check=True)[0] == [
+        "would set sign-in to email and password only",
+        "would make the project 'Feeltriva API' say a person's roles in their token",
+        "would add the role 'reviewer' to 'Feeltriva API'",
+        "would bring the client 'Feeltriva web' back to its settings (accessTokenType, redirectUris)",
+    ]
+    done, _ = setup.apply(settings, zitadel)
+    assert done[-1] == "brought the client 'Feeltriva web' back to its settings (accessTokenType, redirectUris)"
+    assert client["config"]["redirectUris"] == ["http://localhost:5173/auth/callback"]
+    assert client["config"]["accessTokenType"] == "OIDC_TOKEN_TYPE_JWT"
+    assert zitadel.policy["allowRegister"] is False and api["projectRoleAssertion"] is True
+    assert setup.apply(settings, zitadel)[0][0].startswith("nothing to do")
+
+
+def test_two_entries_of_one_name_are_reported_and_none_is_removed():
+    zitadel = StandIn()
+    for number in ("7", "8"):
+        zitadel.projects[number] = {"id": number, "name": "Feeltriva API", "roles": {}, "apps": {}}
+    with pytest.raises(setup.IdentityError, match="2 entries are named 'Feeltriva API'"):
+        setup.apply(_settings(), zitadel)
+    assert {"7", "8"} <= set(zitadel.projects)
+
+
+def test_an_answer_that_is_an_error_stops_the_set_up_and_says_what_was_being_done():
+    def refusing(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+        return 401, {"message": "invalid token"}
+
+    with pytest.raises(setup.IdentityError, match="reading the sign-in policy: the identity provider answered 401"):
+        setup.apply(_settings(), refusing)
+
+
+def test_outside_development_nothing_is_taken_from_a_developers_machine(tmp_path):
+    production = Settings(
+        _env_file=None,
+        app_env="production",
+        auth_mode="jwt",
+        auth_issuer="https://issuer.test",
+        auth_audience="feeltriva-api",
+        auth_jwks_url="https://issuer.test/keys",
+        session_encryption_key="k" * 44,
+        cassandra_replication="{'class': 'NetworkTopologyStrategy', 'dc1': 3}",
+    )
+    # The token is not read from a file of the working folder, and the web app is not served over plain http.
+    with pytest.raises(setup.IdentityError, match="IDENTITY_SETUP_TOKEN has to be given"):
+        setup.setup_token(production)
+    with pytest.raises(setup.IdentityError, match="https address"):
+        setup.web_client(production)
+    given = production.model_copy(
+        update={"identity_setup_token": "a-token", "identity_web_origin": "https://app.example"}
+    )
+    assert setup.setup_token(given) == "a-token"
+    client = setup.web_client(given)
+    assert client["devMode"] is False and client["redirectUris"] == ["https://app.example/auth/callback"]
+
+    # In development the token is the one Zitadel wrote on its first start; without it the set-up says what to do.
+    missing = _settings(identity_setup_token_file=str(tmp_path / "setup.pat"))
+    with pytest.raises(setup.IdentityError, match="start Zitadel first"):
+        setup.setup_token(missing)
+    (tmp_path / "setup.pat").write_text("written-by-zitadel\n")
+    assert setup.setup_token(missing) == "written-by-zitadel"
+
+
+def test_a_provider_that_is_not_there_is_said_to_be_unreachable():
+    call = setup.http_call("http://127.0.0.1:9", "a-token")  # nothing listens on this port
+    with pytest.raises(setup.IdentityError, match="cannot be reached"):
+        call("GET", "/admin/v1/policies/login", None)
+    with pytest.raises(setup.IdentityError, match="was not ready after"):
+        setup.wait_until_ready(_settings(identity_url="http://127.0.0.1:9"), 0)

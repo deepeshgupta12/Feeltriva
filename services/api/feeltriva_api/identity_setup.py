@@ -1,0 +1,328 @@
+"""Set-up of the identity provider for sign-in (M6.4a1; owner decision E120, decision E128).
+
+Zitadel runs as one container of this repository's stack (`infra/docker-compose.yml`) and keeps accounts and
+passwords. This command makes, in a Zitadel that has just started, what Feeltriva needs of it, and changes
+nothing when it is run again:
+
+    docker compose -f infra/docker-compose.yml up -d zitadel
+    uv run python -m feeltriva_api.identity_setup --wait 120     # sets up what is missing
+    uv run python -m feeltriva_api.identity_setup --check        # says what it would do, changes nothing
+
+What it makes:
+
+1. **Sign-in by email and password only** (the owner, 2026-12-01). Sign-in through another provider and
+   sign-in without a password are switched off, and no second factor is offered. While no mail can be sent
+   (no mail service is chosen yet), a person cannot register themselves and is not offered a password reset:
+   both need a mail that would never arrive. The sign-in page does not say whether an address has an account.
+2. **The project "Feeltriva API"** with the roles `user` and `reviewer`. Its number is what a token for the
+   service is issued for (the audience); a token says which of the roles its holder has.
+3. **The client "Feeltriva web"** in that project: the web app, signing a person in in the browser with a
+   one-time code and a proof key (PKCE), no client secret, and a signed (JWT) access token.
+4. **The project "Feeltriva MCP"**: a project of its own, so that a token issued for the API is not a token
+   for the MCP server over HTTP.
+
+It works as the account `feeltriva-setup`, whose token Zitadel writes on its first start into
+`data/derived/identity/` (outside Git); anywhere else the token is given in `IDENTITY_SETUP_TOKEN`. It speaks
+only to the Zitadel of the settings, which is part of this stack: no outside service is contacted.
+
+What the service and the web app need to know afterwards (the issuer, the audience, the client) is printed
+and written beside the token, in `identity.json`. Nothing in the service uses it yet: that is M6.4a2.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any
+
+from .settings import Settings, get_settings
+
+Call = Callable[[str, str, dict[str, Any] | None], tuple[int, dict[str, Any]]]
+
+API_PROJECT = "Feeltriva API"
+MCP_PROJECT = "Feeltriva MCP"
+WEB_CLIENT = "Feeltriva web"
+ROLES = {
+    "user": "A person using Feeltriva",
+    "reviewer": "A reviewer of the stored knowledge",
+}
+# Sign-in by email and password only. Each line is a field of Zitadel's sign-in policy and the value it is
+# held at; fields that are not named keep whatever they are.
+SIGN_IN = {
+    "allowUsernamePassword": True,
+    "allowExternalIdp": False,  # no sign-in through another provider
+    "passwordlessType": "PASSWORDLESS_TYPE_NOT_ALLOWED",
+    "forceMfa": False,
+    "ignoreUnknownUsernames": True,  # the page does not say whether an address has an account
+    # Until a mail service is chosen: both need a mail that would never arrive (decision E128).
+    "allowRegister": False,
+    "hidePasswordReset": True,
+}
+# Zitadel leaves a field out of its answer when it is false, or the first value of its kind. This is what a
+# field that is left out stands for (found by the second run of this command, which was refused: "has not been
+# changed").
+LEFT_OUT = {"passwordlessType": "PASSWORDLESS_TYPE_NOT_ALLOWED"}
+# What a second run compares of the policy beside the fields above, so that an unchanged policy is not sent.
+POLICY_FIELDS = (
+    "allowUsernamePassword",
+    "allowRegister",
+    "allowExternalIdp",
+    "forceMfa",
+    "passwordlessType",
+    "hidePasswordReset",
+    "ignoreUnknownUsernames",
+    "defaultRedirectUri",
+    "passwordCheckLifetime",
+    "externalLoginCheckLifetime",
+    "mfaInitSkipLifetime",
+    "secondFactorCheckLifetime",
+    "multiFactorCheckLifetime",
+    "allowDomainDiscovery",
+    "disableLoginWithEmail",
+    "disableLoginWithPhone",
+    "forceMfaLocalOnly",
+)
+
+
+class IdentityError(RuntimeError):
+    """The identity provider cannot be set up as asked. The message says why, in words."""
+
+
+def web_client(settings: Settings) -> dict[str, Any]:
+    """The web app as Zitadel is to know it. In development the app is served over plain http, which Zitadel
+    allows only in its development mode; anywhere else the address has to be https and that mode is off."""
+    origin = settings.identity_web_origin.rstrip("/")
+    if not settings.is_local and not origin.startswith("https://"):
+        raise IdentityError("IDENTITY_WEB_ORIGIN must be an https address outside development and test")
+    return {
+        "redirectUris": [f"{origin}/auth/callback"],
+        "postLogoutRedirectUris": [f"{origin}/"],
+        "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+        "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE", "OIDC_GRANT_TYPE_REFRESH_TOKEN"],
+        "appType": "OIDC_APP_TYPE_USER_AGENT",
+        "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",  # no client secret: a browser cannot keep one
+        "devMode": origin.startswith("http://"),
+        "accessTokenType": "OIDC_TOKEN_TYPE_JWT",  # signed, so that the service can check it by itself
+        "accessTokenRoleAssertion": True,
+        "idTokenRoleAssertion": True,
+    }
+
+
+def http_call(base_url: str, token: str) -> Call:
+    """Calls to one Zitadel as the set-up account. An answer that is not JSON is an error of the provider."""
+    base = base_url.rstrip("/")
+
+    def call(method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+        request = urllib.request.Request(  # noqa: S310  # the address is the stack's own, from the settings
+            base + path, method=method, data=json.dumps(body).encode() if body is not None else None
+        )
+        request.add_header("Authorization", f"Bearer {token}")
+        request.add_header("Content-Type", "application/json")
+        try:
+            with urllib.request.urlopen(request, timeout=30) as response:  # noqa: S310
+                return response.status, json.loads(response.read() or b"{}")
+        except urllib.error.HTTPError as error:
+            raw = error.read() or b"{}"
+            try:
+                return error.code, json.loads(raw)
+            except ValueError:
+                return error.code, {"message": raw.decode("utf-8", "replace")[:200]}
+        except urllib.error.URLError as error:
+            raise IdentityError(f"the identity provider at {base} cannot be reached: {error.reason}") from error
+
+    return call
+
+
+def setup_token(settings: Settings) -> str:
+    if settings.identity_setup_token:
+        return settings.identity_setup_token
+    if not settings.is_local:
+        raise IdentityError("IDENTITY_SETUP_TOKEN has to be given outside development and test")
+    path = Path(settings.identity_setup_token_file)
+    if not path.is_file():
+        raise IdentityError(
+            f"no set-up token at {path}: start Zitadel first (docker compose -f infra/docker-compose.yml up -d zitadel)"
+        )
+    return path.read_text().strip()
+
+
+def _ok(answer: tuple[int, dict[str, Any]], what: str) -> dict[str, Any]:
+    status, body = answer
+    if status >= 400:
+        raise IdentityError(f"{what}: the identity provider answered {status}: {body.get('message', body)}")
+    return body
+
+
+def _named(call: Call, path: str, name: str, key: str = "name") -> dict[str, Any] | None:
+    """The one entry of a list with this name, or none. Zitadel's searches match more loosely than this."""
+    found = _ok(call("POST", path, {}), f"listing {path}").get("result") or []
+    matching = [entry for entry in found if entry.get(key) == name]
+    if len(matching) > 1:
+        raise IdentityError(f"{len(matching)} entries are named {name!r}: one is expected, and none is removed here")
+    return matching[0] if matching else None
+
+
+def _sign_in_policy(call: Call, check: bool, done: list[str]) -> None:
+    policy = _ok(call("GET", "/admin/v1/policies/login", None), "reading the sign-in policy").get("policy") or {}
+    wanted = {name: policy.get(name) for name in POLICY_FIELDS if name in policy} | SIGN_IN
+    if any(policy.get(name, LEFT_OUT.get(name, False)) != value for name, value in SIGN_IN.items()):
+        if check:
+            done.append("would set sign-in to email and password only")
+        else:
+            _ok(call("PUT", "/admin/v1/policies/login", wanted), "setting the sign-in policy")
+            done.append("set sign-in to email and password only")
+    # No second factor is offered: with one on offer the sign-in page asks every person to set one up.
+    for kind in ("second_factors", "multi_factors"):
+        offered = (
+            _ok(call("POST", f"/admin/v1/policies/login/{kind}/_search", {}), f"listing {kind}").get("result") or []
+        )
+        for factor in offered:
+            if check:
+                done.append(f"would stop offering {factor}")
+            else:
+                _ok(call("DELETE", f"/admin/v1/policies/login/{kind}/{factor}", None), f"removing {factor}")
+                done.append(f"stopped offering {factor}")
+
+
+def _project(call: Call, name: str, roles: dict[str, str], check: bool, done: list[str]) -> str | None:
+    project = _named(call, "/management/v1/projects/_search", name)
+    if project is None:
+        if check:
+            done.append(f"would make the project {name!r} with the roles {', '.join(roles)}")
+            return None
+        body = {"name": name, "projectRoleAssertion": True}
+        project = {"id": _ok(call("POST", "/management/v1/projects", body), f"making the project {name!r}")["id"]}
+        project["projectRoleAssertion"] = True
+        done.append(f"made the project {name!r}")
+    elif not project.get("projectRoleAssertion"):
+        # Without it a token does not say which roles its holder has.
+        if check:
+            done.append(f"would make the project {name!r} say a person's roles in their token")
+        else:
+            body = {"name": name, "projectRoleAssertion": True}
+            _ok(call("PUT", f"/management/v1/projects/{project['id']}", body), f"changing the project {name!r}")
+            done.append(f"made the project {name!r} say a person's roles in their token")
+    project_id = str(project["id"])
+    there = {
+        role.get("key")
+        for role in _ok(call("POST", f"/management/v1/projects/{project_id}/roles/_search", {}), "listing roles").get(
+            "result"
+        )
+        or []
+    }
+    for key, described in roles.items():
+        if key in there:
+            continue
+        if check:
+            done.append(f"would add the role {key!r} to {name!r}")
+        else:
+            body = {"roleKey": key, "displayName": described}
+            _ok(call("POST", f"/management/v1/projects/{project_id}/roles", body), f"adding the role {key!r}")
+            done.append(f"added the role {key!r} to {name!r}")
+    return project_id
+
+
+def _client(call: Call, project_id: str, wanted: dict[str, Any], check: bool, done: list[str]) -> str | None:
+    path = f"/management/v1/projects/{project_id}/apps"
+    app = _named(call, f"{path}/_search", WEB_CLIENT)
+    if app is None:
+        if check:
+            done.append(f"would make the client {WEB_CLIENT!r}")
+            return None
+        made = _ok(call("POST", f"{path}/oidc", {"name": WEB_CLIENT, **wanted}), f"making the client {WEB_CLIENT!r}")
+        done.append(f"made the client {WEB_CLIENT!r}")
+        return str(made["clientId"])
+    config = app.get("oidcConfig") or {}
+    # A field Zitadel leaves out of its answer is false or empty.
+    differs = [name for name, value in wanted.items() if config.get(name, type(value)()) != value]
+    if differs:
+        if check:
+            done.append(f"would bring the client {WEB_CLIENT!r} back to its settings ({', '.join(sorted(differs))})")
+        else:
+            _ok(call("PUT", f"{path}/{app['id']}/oidc_config", wanted), f"changing the client {WEB_CLIENT!r}")
+            done.append(f"brought the client {WEB_CLIENT!r} back to its settings ({', '.join(sorted(differs))})")
+    return str(config.get("clientId")) if config.get("clientId") else None
+
+
+def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[str], dict[str, str]]:
+    """Make what is missing. Returns what was done, line by line (with `check`: what would be done, and nothing
+    is changed), and what the service and the web app need to know of the result."""
+    done: list[str] = []
+    wanted = web_client(settings)
+    _sign_in_policy(call, check, done)
+    api_project = _project(call, API_PROJECT, ROLES, check, done)
+    client_id = _client(call, api_project, wanted, check, done) if api_project else None
+    if api_project is None and check:
+        done.append(f"would make the client {WEB_CLIENT!r}")
+    mcp_project = _project(call, MCP_PROJECT, {"user": ROLES["user"]}, check, done)
+    if not done:
+        done.append("nothing to do: sign-in, the two projects, the roles and the web client are as they should be")
+    base = settings.identity_url.rstrip("/")
+    known = {
+        "issuer": base,
+        "jwks_url": f"{base}/oauth/v2/keys",
+        "api_project_id": api_project or "",
+        "web_client_id": client_id or "",
+        "mcp_project_id": mcp_project or "",
+    }
+    return done, known
+
+
+def wait_until_ready(settings: Settings, seconds: float) -> None:
+    """Wait for a Zitadel that is still starting."""
+    url, deadline = settings.identity_url.rstrip("/") + "/debug/ready", time.monotonic() + seconds
+    while True:
+        try:
+            with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310  # the stack's own address
+                if response.status == 200:
+                    return
+        except (urllib.error.URLError, OSError):
+            pass
+        if time.monotonic() >= deadline:
+            raise IdentityError(
+                f"the identity provider at {settings.identity_url} was not ready after {seconds:.0f} seconds"
+            )
+        time.sleep(2)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="feeltriva_api.identity_setup")
+    parser.add_argument("--check", action="store_true", help="say what would be done and change nothing")
+    parser.add_argument("--wait", type=float, default=0, metavar="SECONDS", help="wait for a Zitadel that is starting")
+    args = parser.parse_args()
+    settings = get_settings()
+    try:
+        if args.wait:
+            wait_until_ready(settings, args.wait)
+        done, known = apply(settings, http_call(settings.identity_url, setup_token(settings)), check=args.check)
+    except IdentityError as error:
+        print(f"not done: {error}", file=sys.stderr)
+        return 1
+    print("\n".join(done))
+    if args.check or not known["api_project_id"]:
+        return 0
+    if settings.is_local:
+        beside = Path(settings.identity_setup_token_file).parent / "identity.json"
+        try:
+            beside.parent.mkdir(parents=True, exist_ok=True)
+            beside.write_text(json.dumps(known, indent=2) + "\n")
+        except OSError as error:  # a folder made by the container may not be this user's to write in
+            print(f"not written to {beside} ({error.strerror}); what follows is the same")
+    # Numbers of projects and of a public client, and addresses. No secret is printed.
+    print("what the service and the web app are given (M6.4a2, M6.4a3):")
+    print(f"  issuer: {known['issuer']}")
+    print(f"  keys: {known['jwks_url']}")
+    print(f"  audience of the API (its project): {known['api_project_id']}")
+    print(f"  client of the web app: {known['web_client_id']}")
+    print(f"  audience of the MCP server (its project): {known['mcp_project_id']}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

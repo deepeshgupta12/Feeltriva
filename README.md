@@ -22,7 +22,7 @@ gets a provisional next step plus a consultation-ready summary.
 | `packages/llm`, `packages/inference`, `packages/retrieval` | Provider boundaries (mock / bundle-backed implementations only) |
 | `pipelines/ingestion` | Archive verification, positional audit, reference loaders |
 | `migrations` | Alembic migrations including row-level security |
-| `infra` | Local Docker Compose stack (PostgreSQL, object store, Cassandra) and the Cassandra migrations |
+| `infra` | Local Docker Compose stack (PostgreSQL, object store, Cassandra, the identity provider) and the Cassandra migrations |
 | `tests` | Unit, API, PostgreSQL, MCP, ingestion and Cassandra suites |
 | `specs`, `data_audit`, `experiments`, `figures` | Handoff contracts, measured audit and baseline results (unchanged) |
 | `docs` | Product spec, plan, engineering log, decisions |
@@ -64,6 +64,21 @@ A session starts only with the current version of the terms; any other version i
 The fixture vocabulary is deliberately nonmedical: try the text `I have alpha but no beta`
 (`escalation marker` triggers the urgent-state preview, `scope marker` the out-of-scope one).
 Interactive API docs are at `http://localhost:8000/docs` in development.
+
+### Sign-in (identity provider)
+
+Accounts and passwords are kept by [Zitadel](https://zitadel.com), self-hosted as one container of the stack
+(M6.4a1). The service and the web app do not use it yet (M6.4a2, M6.4a3): they still work with the development
+names. To start it and set it up:
+
+```bash
+docker compose -f infra/docker-compose.yml up -d zitadel     # Zitadel v4.16.0 on 127.0.0.1:8085; its data in a database of its own on the PostgreSQL above
+uv run python -m feeltriva_api.identity_setup --wait 120     # email and password only; the API's project and roles, the web app's client, the MCP server's project; a second run changes nothing
+```
+
+Its own console is at `http://localhost:8085/ui/console` (the first administrator is `admin`, with the development
+password of the compose file, and is asked for a new one). A person cannot register themselves yet: no mail can
+be sent until a mail service is chosen.
 
 ## Quick start (web app)
 

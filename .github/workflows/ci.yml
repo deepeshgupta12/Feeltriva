@@ -77,6 +77,19 @@ jobs:
         run: uv run pytest -m "not archives"
       - name: "Restore drill: invented conversations written, copied, lost, brought back and compared"
         run: bash infra/cassandra/restore-drill.sh 20
+      - name: "Identity provider (Zitadel): started, set up, and a second set-up that changes nothing"
+        # One container on a PostgreSQL of the same compose file. The folder is made first so that it is this
+        # user's: Zitadel writes the set-up token into it.
+        run: |
+          mkdir -p data/derived/identity
+          docker compose -f infra/docker-compose.yml up -d zitadel
+          uv run python -m feeltriva_api.identity_setup --wait 240
+          uv run python -m feeltriva_api.identity_setup | tee identity-second-run.txt
+          grep -q "nothing to do" identity-second-run.txt
+      - name: Tests on the identity provider (sign-in policy, published keys, a signed token and whom it is for)
+        env:
+          TEST_IDENTITY_URL: http://localhost:8085
+        run: uv run pytest tests/identity
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then

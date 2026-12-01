@@ -25,6 +25,7 @@
     "e2e:review": "pnpm build:e2e-review && node scripts/e2e-review-live.mjs",
     "e2e:rules": "node scripts/e2e-rules-in-words.mjs",
     "e2e:lists": "node scripts/e2e-lists-readonly.mjs",
+    "e2e:identity": "node scripts/e2e-identity.mjs",
     "a11y": "node scripts/a11y-audit.mjs",
     "a11y:review": "A11Y_TARGET=review node scripts/a11y-audit.mjs",
     "gen:review-fixtures": "node scripts/gen-review-fixtures.mjs",

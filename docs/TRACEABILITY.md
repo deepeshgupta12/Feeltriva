@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step C12 (2026-12-01): step C is complete.
+Last updated after sub-step M6.4a1 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -158,7 +158,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Partial | Streaming loaders and manifest checks. No Parquet exports | M1; M4.3 |
 | A10 | Experiment tracking (MLflow or equivalent) | Missing | | M4.4, L7 |
 | A11 | Observability: OpenTelemetry, redacted logs, metrics | Missing | Request IDs and redacted audit events only | **M0.9 new** |
-| A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). Not deployed; no identity provider | M3.5, M3.11; M6.4a |
+| A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). An identity provider is in the stack since M6.4a1, with a project of its own for the MCP server; the transport does not use it yet (M6.4a5). Not deployed | M3.5, M3.11; M6.4a1, M6.4a5 |
 | A13 | Delivery: Compose locally; containers and managed services for pilot | Partial | Compose for PostgreSQL only; API and web are not containerised | **M0.10 new**, M6 |
 | A14 | GitNexus developer index | Done | Version noted, not pinned in the repository | G; **G6 new** |
 | P1 | Pipeline 1: authenticate, owner from token | Done | | M3.3 |
