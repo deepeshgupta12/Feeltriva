@@ -12,6 +12,7 @@ Each run works in a keyspace and with an application role of its own, removed af
 from __future__ import annotations
 
 import os
+import time
 import uuid
 from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
@@ -46,7 +47,7 @@ def made() -> Iterator[tuple[Settings, CassandraConversationStore]]:
     )
     cs.wait_until_ready(settings, 180)
     said = cs.apply(settings)
-    assert "applied 0002_conversation_store" in said
+    assert "applied 0002_conversation_store" in said and "applied 0003_thirty_days" in said
     store = CassandraConversationStore.open(settings, FieldCipher(settings))
     yield settings, store
     store.close()
@@ -211,3 +212,109 @@ def test_the_node_refuses_a_question_that_leaves_the_caller_out(made):
                 app.execute(question, (session.session_id,))
     assert store.load(session.owner_subject, session.session_id) is not None
     assert store.load("dev:someone-else", session.session_id) is None
+
+
+# ---- 30 days (C8) ------------------------------------------------------------------------------------
+THIRTY_DAYS = 30 * 24 * 3600
+
+
+def _time_left(settings: Settings, session: StoredSession) -> list[tuple[str, int | None, int | None]]:
+    """What the node says each row of a conversation has left, in seconds: the record's and the head's."""
+    with cs.connect(settings, cs.owner_credentials(settings), settings.cassandra_keyspace) as node:
+        return [
+            (row.record_type, row.record_left, row.head_left)
+            for row in node.execute(
+                "SELECT record_type, TTL(body_enc) AS record_left, TTL(state) AS head_left FROM session "
+                "WHERE owner_subject = %s AND session_id = %s",
+                (session.owner_subject, session.session_id),
+            )
+        ]
+
+
+def _begun(store: CassandraConversationStore, created_at: datetime) -> StoredSession:
+    owner, key = f"dev:cassandra-{uuid.uuid4().hex[:12]}", uuid.uuid4().hex
+    session = StoredSession(
+        uuid.uuid4(), owner, "intake", 0, "consent-test", created_at, created_at + timedelta(days=1)
+    )
+    session.saved = True
+    assert store.reserve(owner, key, "hash-start", "start_session", session.session_id, NOW, LATER) is None
+    store.create(session, Replay(key, b"sealed-start", LATER))
+    return session
+
+
+def test_every_row_of_a_conversation_ends_thirty_days_after_its_start(made):
+    settings, store = made
+    # Started five days ago: whatever is written today has 25 days left, not 30.
+    session = _begun(store, datetime.now(UTC) - timedelta(days=5))
+    session.observation_version = 1
+    key = uuid.uuid4().hex
+    assert (
+        store.reserve(session.owner_subject, key, "hash", "submit_observations", session.session_id, NOW, LATER) is None
+    )
+    assert store.commit(session, 0, Change(observations=[_observation(1)]), Replay(key, b"sealed-1", LATER))
+    left = _time_left(settings, session)
+    assert sorted(kind for kind, _, _ in left) == ["observation", "op", "op"]
+    expected = THIRTY_DAYS - 5 * 24 * 3600
+    for kind, record_left, head_left in left:
+        assert record_left is not None and expected - 120 <= record_left <= expected, (kind, record_left)
+        assert head_left is not None and expected - 120 <= head_left <= expected, (kind, head_left)
+    # The receipt of a deletion does not outlast those 30 days either.
+    delete_key = uuid.uuid4().hex
+    assert (
+        store.reserve(session.owner_subject, delete_key, "h", "delete_session", session.session_id, NOW, LATER) is None
+    )
+    assert store.delete(session.owner_subject, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW)
+    ((kind, record_left, head_left),) = _time_left(settings, session)
+    assert kind == "receipt" and head_left is None and expected - 120 <= (record_left or 0) <= expected
+
+
+def test_a_conversation_past_its_thirty_days_is_gone_from_the_node_by_itself(made):
+    settings, store = made
+    # Three seconds short of 30 days old. Nothing deletes it below: the node does.
+    session = _begun(store, datetime.now(UTC) - timedelta(days=30) + timedelta(seconds=3))
+    owner = session.owner_subject
+    session.observation_version = 1
+    assert store.commit(session, 0, Change(observations=[_observation(1)]))
+    assert store.load(owner, session.session_id) is not None
+    assert [k.session.session_id for k in store.kept(owner, 10)] == [session.session_id]
+    assert all(
+        (record_left or 0) <= 3 and (head_left or 0) <= 3 for _, record_left, head_left in _time_left(settings, session)
+    )
+    deadline = time.monotonic() + 20
+    while store.load(owner, session.session_id) is not None and time.monotonic() < deadline:
+        time.sleep(0.5)
+    time.sleep(1.5)  # the rows of one conversation end within the same second or the next
+    assert store.load(owner, session.session_id) is None
+    assert store.kept(owner, 10) == []
+    session.observation_version = 2
+    assert store.commit(session, 1, Change(observations=[_observation(2)])) is False  # nothing to change
+    with cs.connect(settings, cs.owner_credentials(settings), settings.cassandra_keyspace) as node:
+        address = (owner, session.session_id)
+        assert list(node.execute("SELECT * FROM session WHERE owner_subject = %s AND session_id = %s", address)) == []
+        assert list(node.execute("SELECT * FROM session_by_owner WHERE owner_subject = %s", (owner,))) == []
+
+
+def test_the_tables_and_the_node_keep_nothing_for_longer_than_thirty_days(made):
+    settings, _ = made
+    with cs.connect(settings, cs.owner_credentials(settings)) as node:
+        defaults = {
+            row.table_name: row.default_time_to_live
+            for row in node.execute(
+                "SELECT table_name, default_time_to_live FROM system_schema.tables WHERE keyspace_name = %s",
+                (settings.cassandra_keyspace,),
+            )
+        }
+        kept = {
+            row.name: row.value
+            for row in node.execute(
+                "SELECT name, value FROM system_views.settings WHERE name IN ('auto_snapshot', 'auto_snapshot_ttl')"
+            )
+        }
+    # A row written without a time of its own is still removed.
+    assert {name: defaults[name] for name in ("session", "session_by_owner", "idempotency")} == {
+        "session": THIRTY_DAYS,
+        "session_by_owner": THIRTY_DAYS,
+        "idempotency": THIRTY_DAYS,
+    }
+    # The node copies a table that is dropped or emptied. The copy has an end too (`infra/cassandra/start.sh`).
+    assert kept == {"auto_snapshot": "true", "auto_snapshot_ttl": "30d"}

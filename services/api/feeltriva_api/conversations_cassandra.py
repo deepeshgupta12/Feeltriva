@@ -15,6 +15,9 @@ What this store rests on, each measured on the node before it was written (engin
 - **Nothing a person said or was told is stored in the clear.** Every record, and the head's personal part,
   is encrypted by the service before it is sent. In the clear are only what the store must compute with:
   state, version, consent version, the two choices, times, the kind of a record, and the retry key.
+- **A conversation is gone 30 days after it started** (owner decision E33; C8). Every row is written with the
+  time it has left until then, so the whole conversation goes at one moment, whenever a row was written, and
+  the node removes it without any run of the service.
 - **The answer of a request is a row of the same batch as its change**, so the two are stored together or
   not at all. A conditional write that times out may still have been applied; the store then asks the node
   for the settled state and looks for that row before it says what happened.
@@ -26,7 +29,7 @@ import base64
 import json
 import uuid
 from collections.abc import Callable, Sequence
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from cassandra import ConsistencyLevel, OperationTimedOut, WriteTimeout
@@ -58,6 +61,8 @@ ANSWERS = ["op", "receipt"]
 # How many of a caller's conversations are looked through for the kept ones. Conversations are removed after
 # 30 days, which bounds the list; a caller with more than this many in 30 days sees the newest.
 SCAN = 2000
+# How long a conversation is kept, counted from its start (owner decision E33).
+KEEP = timedelta(days=30)
 HEAD = (
     "state, observation_version, consent_version, training_consent, saved, title_enc, demographics_enc, "
     "assessed_version"
@@ -86,11 +91,11 @@ CQL = {
     "head_new": (
         "INSERT INTO session (owner_subject, session_id, state, observation_version, consent_version, "
         "training_consent, saved, title_enc, demographics_enc, created_at, expires_at) "
-        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) IF NOT EXISTS"
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) IF NOT EXISTS USING TTL ?"
     ),
     "head_move": (
-        "UPDATE session SET state = ?, observation_version = ?, saved = ?, title_enc = ?, demographics_enc = ?, "
-        f"assessed_version = ? WHERE {ADDRESS} IF observation_version = ?"
+        "UPDATE session USING TTL ? SET state = ?, observation_version = ?, saved = ?, title_enc = ?, "
+        f"demographics_enc = ?, assessed_version = ? WHERE {ADDRESS} IF observation_version = ?"
     ),
     "head_end": (
         "UPDATE session SET state = null, observation_version = null, consent_version = null, "
@@ -99,7 +104,7 @@ CQL = {
     ),
     "record": (
         "INSERT INTO session (owner_subject, session_id, record_type, record_id, observation_version_at, "
-        "body_enc, idempotency_key, kept_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+        "body_enc, idempotency_key, kept_until) VALUES (?, ?, ?, ?, ?, ?, ?, ?) USING TTL ?"
     ),
     "wipe": f"DELETE FROM session WHERE {ADDRESS} AND record_type = ?",
     "records": f"SELECT record_type, body_enc, {HEAD} FROM session WHERE {ADDRESS} AND record_type IN ?",
@@ -109,7 +114,7 @@ CQL = {
     ),
     "transcript": f"SELECT body_enc FROM session WHERE {ADDRESS} AND record_type = 'message'",
     # ---- a caller's list: numbers only, no content
-    "listed": "INSERT INTO session_by_owner (owner_subject, created_at, session_id) VALUES (?, ?, ?)",
+    "listed": "INSERT INTO session_by_owner (owner_subject, created_at, session_id) VALUES (?, ?, ?) USING TTL ?",
     "list": "SELECT session_id FROM session_by_owner WHERE owner_subject = ? LIMIT ?",
     "unlisted": "DELETE FROM session_by_owner WHERE owner_subject = ? AND created_at = ? AND session_id = ?",
 }
@@ -203,15 +208,21 @@ class CassandraConversationStore:
             demographics=personal["demographics"] or {},
         )
 
+    @staticmethod
+    def _left(session: StoredSession) -> int:
+        """The seconds a conversation has left of its 30 days. Every row written for it is given this, so
+        that all of it ends at the same moment. Counted by the real clock: it is the node that removes it."""
+        return max(1, int((session.created_at + KEEP - datetime.now(UTC)).total_seconds()))
+
     def _rows(self, session: StoredSession, change: Change, replay: Replay | None, kind: str = "op") -> list[tuple]:
         """The rows a change adds: one per record, and the answer of the request that made it."""
-        address = (session.owner_subject, session.session_id)
+        address, left = (session.owner_subject, session.session_id), self._left(session)
         rows: list[tuple] = []
 
         def row(
             record_type: str, at: datetime, version: Any, body: bytes, key: Any = UNSET_VALUE, kept: Any = UNSET_VALUE
         ):
-            rows.append((*address, record_type, uuid_from_time(at), version, body, key, kept))
+            rows.append((*address, record_type, uuid_from_time(at), version, body, key, kept, left))
 
         for m in change.messages:
             sealed = self._seal(
@@ -423,7 +434,8 @@ class CassandraConversationStore:
         address = (session.owner_subject, session.session_id)
         # Listed first: a number in the list without a conversation is skipped when the list is read; a
         # conversation that is not in the list would be lost to its owner.
-        self._session.execute(self._q["listed"], (session.owner_subject, session.created_at, session.session_id))
+        left = self._left(session)
+        self._session.execute(self._q["listed"], (session.owner_subject, session.created_at, session.session_id, left))
         head = (
             *address,
             session.state,
@@ -435,6 +447,7 @@ class CassandraConversationStore:
             self._head_sealed(session),
             session.created_at,
             session.expires_at,
+            left,
         )
         batch = self._batch(("head_new", head), self._rows(session, Change(), replay))
         if not self._conditional(batch, None, lambda: self._stored_with(session, replay)):
@@ -462,6 +475,7 @@ class CassandraConversationStore:
     ) -> bool:
         assessed = max((a.observation_version for a in change.assessments), default=None)
         head = (
+            self._left(session),
             session.state,
             session.observation_version,
             session.saved,

@@ -198,13 +198,27 @@ Measured on the development node, idle: a start, a change and a read together ta
 
 ## 5. Deletion, expiry and honesty of the receipt
 
-- Deleting the partition removes all conversation content for that session in one statement.
-  Physically the data persists as tombstoned SSTable content until compaction and
-  `gc_grace_seconds` pass, and in any snapshot or backup taken earlier. The receipt therefore
-  stays `deletion_scheduled` until a purge-verification job exists (C8).
-- A table-level default TTL removes expired sessions without a job. The retention has been
-  decided since this was written: 30 days (owner decision E33). The TTL itself is C8; the
-  tables of C2 have none yet.
+As built in C8 (decision E124):
+
+- **30 days, kept by the node.** Every row of a conversation is written `USING TTL` with the
+  seconds the conversation has left, counted from its start. All of it ends at one moment. The
+  list entry and the receipt of a deletion end with it. No run of the service is needed.
+- **Behind that:** `default_time_to_live = 2592000` on `session`, `session_by_owner` and
+  `idempotency` (migration 0003), for a row that should ever be written without a time.
+- **Deletion on request** is the conditional batch of section 4a. For every reader the
+  conversation is gone at once.
+- **What the node still holds afterwards.** A removed or expired row leaves a marker, and the
+  node's files hold the row's bytes until it tidies them: after `gc_grace_seconds` (10 days,
+  the default, unchanged) and its next compaction of those files. A copy of the files taken
+  earlier holds them until the copy ends. This is why the receipt says `deletion_scheduled`
+  and not "deleted".
+- **The node's own copies.** It copies every table that is dropped or emptied
+  (`auto_snapshot`), by default for ever. `infra/cassandra/start.sh` sets
+  `auto_snapshot_ttl: 30d` and the container does not start without it. A copy taken by hand
+  has an end only if it is given one (`nodetool snapshot --ttl`); the backup command of C11
+  always gives one.
+- **Not on Cassandra's side:** the audit record in PostgreSQL keeps the conversation's number
+  after the conversation is gone. C9 removes that link when the record is 30 days old.
 
 ## 6. Access control
 

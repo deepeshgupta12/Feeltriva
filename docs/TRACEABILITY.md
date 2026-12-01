@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-steps C4 to C7 (2026-12-01).
+Last updated after sub-step C8 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -315,7 +315,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | U6 | Backend and frontend kept running for the owner | In force | — |
 | U7 | Repository public on the owner's GitHub with description, topics, CI | Done | M0.8 |
 | U8 | Consent taken from users (E32) | Done; the owner accepted the wording of the terms on 2026-11-30 | M3.16, M3.16a |
-| U9 | Conversations kept 30 days (E33) | Partial: kept 30 days and then deleted by the running service, for the store in use (M3.16, M3.16b). The time-to-live on Cassandra is C8 | M3.16, M3.16b; C8 |
+| U9 | Conversations kept 30 days (E33) | Partial: kept 30 days and then deleted by the running service, for the store in use (M3.16, M3.16b). On Cassandra the node removes a conversation 30 days after its start by itself, and its own copies of removed tables after 30 days (C8); the service is switched to it in C9 | M3.16, M3.16b; C8 |
 | U10 | Feature meanings derived from the supplied data (E34) | Done as proposals; 51 headings listed for the owner | M2.7 |
 | U11 | Urgency rules drafted by the assistant, approved by the owner (E39) | Approved by the owner, not published | 20 rules from published warning signs, each with its basis, stored `pending` and not served (M2.10). The finished text for approval and its approval record are in `docs/review/urgency_rules_final.md` (M2.10a). The owner approved all 20 rules and the rule set on 2026-11-23 (E78), recorded through the review path (M2.5a, M2.5a1); published as release 1 on the owner's instruction (E80, M2.5b1); the serving bundle holding them is assembled (M2.5f) and not served | M2.10, M2.10a, M2.5a, M2.5a1, M2.5b, M2.5f |
 | U12 | Claude API as the language model (E46) | Missing | M5.1 |

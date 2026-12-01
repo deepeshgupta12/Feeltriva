@@ -74,6 +74,57 @@ def test_nothing_of_a_conversation_is_written_to_the_postgresql_tables(api: Api,
     assert "alpha" not in " ".join(str(e.redacted_metadata) for e in events)
 
 
+def test_a_deleted_conversation_is_unreadable_on_every_path_and_the_receipt_claims_no_more(api: Api):
+    start_key, text_key, delete_key = uuid.uuid4().hex, uuid.uuid4().hex, uuid.uuid4().hex
+    started = api.client.post(
+        "/v1/sessions",
+        headers=api.headers(start_key),
+        json={"consent_version": CONSENT, "demographics": {"age_years": 37}, "saved": True},
+    )
+    sid = started.json()["session_id"]
+    first = api.text(sid, 0, PHRASE, key=text_key)
+    session = api.answer_all(api.confirm_all(first.json()), DEFAULT_ANSWERS)
+    version = session["observation_version"]
+    assert api.assess(sid, version).status_code == 200
+    assert [s["session_id"] for s in api.client.get("/v1/sessions", headers=api.headers(None)).json()["sessions"]] == [
+        sid
+    ]
+
+    receipt = api.delete(sid, key=delete_key)
+    assert receipt.status_code == 200
+    # Removed from where conversations are kept. Copies the node or a backup may still hold are not claimed.
+    assert receipt.json()["status"] == "deletion_scheduled" and receipt.json()["session_id"] == sid
+    assert api.delete(sid, key=delete_key).json() == receipt.json()  # the same request again: the same receipt
+
+    gone = {
+        "read": api.get(sid),
+        "write text": api.text(sid, version, "beta"),
+        "write details": api.observe(
+            sid, version, [{"feature_id": "fx.signal_beta", "presence": "present", "confirmed": True}]
+        ),
+        "answer": api.answer(sid, version, "fx.q.beta", "yes"),
+        "next question": api.next_question(sid, version),
+        "assess": api.assess(sid, version),
+        "read the result": api.client.get(f"/v1/sessions/{sid}/assessment", headers=api.headers(None)),
+        "summary": api.summary(sid, version),
+        "rename": api.client.patch(f"/v1/sessions/{sid}", headers=api.headers(None), json={"title": "x"}),
+        "delete again": api.delete(sid),
+        # A request made before the deletion, sent again with its own key: its kept answer held what the
+        # person was told, and is gone with the conversation.
+        "an earlier request again": api.text(sid, 0, PHRASE, key=text_key),
+    }
+    for path, answer in gone.items():
+        assert answer.status_code == 404 and answer.json()["code"] == "session_not_found", (path, answer.text)
+    assert api.client.get("/v1/sessions", headers=api.headers(None)).json()["sessions"] == []
+    # The request that started it, sent again, does not bring it back: it starts another conversation.
+    again = api.client.post(
+        "/v1/sessions",
+        headers=api.headers(start_key),
+        json={"consent_version": CONSENT, "demographics": {"age_years": 37}, "saved": True},
+    )
+    assert again.status_code == 201 and again.json()["session_id"] != sid and again.json()["observations"] == []
+
+
 @pytest.mark.skipif(STORE != "cassandra", reason="reads what the Cassandra node holds")
 def test_what_cassandra_holds_cannot_be_read_without_the_services_key(api: Api, settings: Settings, container):
     from feeltriva_api import conversation_schema as cs

@@ -7485,3 +7485,80 @@ is listed and is not changed (the known mis-mapping of README sections).
 - One node, no encryption on the connection, development passwords (C11, M0.10, M6.4).
 - The application's role can empty a table (`TRUNCATE` comes with `MODIFY`); no statement does.
 - A caller's list looks through their 2,000 newest conversations for the kept ones.
+
+**Committed and indexed (C4 to C7).** `3af9dd8`. GitNexus index at `3af9dd8`, up to date. CI of
+`59b0403` (C3) passed on both jobs, run 46593482291.
+
+### C8 — The 30 days on Cassandra, and deletion
+
+**What it is for.** The plan row: every conversation row carries a 30-day time-to-live (owner
+decision E33); deletion on request; what the node still holds afterwards, written down; an
+honest receipt; copies not kept beyond 30 days.
+
+**Impact analysis before the change (GitNexus, index at `3af9dd8`).** `CassandraConversationStore
+._rows`: HIGH, three direct callers (`create`, `commit`, `delete`), all in the Cassandra store,
+three flows; reported to the owner before the edit. All three pass the conversation's start, so
+every row gets the same end; the store's operations keep their signatures. The class itself:
+LOW. Nothing in the running service uses this store yet.
+
+**What was built.**
+
+- The store writes every row `USING TTL` with the seconds the conversation has left, counted
+  from its start (`_left`). The head, the records, the kept answers, the list entry and the
+  receipt of a deletion all end at the same moment.
+- `infra/cassandra/migrations/0003_thirty_days.cql`: `default_time_to_live` of 30 days on the
+  three tables, for a row that should ever be written without a time.
+- `infra/cassandra/start.sh`: the node's own copies of dropped or emptied tables end after 30
+  days (`auto_snapshot_ttl: 30d`); the container does not start if that cannot be set.
+
+**Found on the node.** `nodetool listsnapshots` showed 629 copies with no end: 628 of tables of
+test and probe keyspaces that the test runs of C2 to C7 had dropped, and one of the empty
+`idempotency` table of the development keyspace, from the check in C2 that the application's
+role can empty a table. Cassandra copies every table that is dropped or emptied and by default
+keeps the copy for ever. With real conversations this would have broken the 30 days without
+anyone doing anything. No real conversation was ever on this node (the service has not used
+it; the development keyspace had 0 rows), so the 629 were cleared (`nodetool clearsnapshot
+--all`), the setting was added and the node restarted. Recorded as a finding, not as a bug of
+committed behaviour: nothing was promised of the node before C8.
+
+**Done on the owner's machine, beside the code:** the 629 copies cleared; the Cassandra
+container restarted with the new start script; the set-up command run on the development
+keyspace, which applied migrations 0002 and 0003 there.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 90 files |
+| Whole suite on SQLite | 380 passed, 112 skipped |
+| Whole suite on PostgreSQL with the archives, the object store and Cassandra | 488 passed, 4 skipped in 3 min 55 s |
+| `TEST_CONVERSATION_STORE=memory uv run pytest tests/api tests/mcp` | 177 passed, 44 skipped |
+| `TEST_CONVERSATION_STORE=cassandra … uv run pytest tests/api tests/mcp` | 190 passed, 31 skipped |
+| The node after the restart | `auto_snapshot_ttl` 30d; the three tables 2592000; 0 copies listed |
+
+New tests, in `tests/cassandra/test_conversation_store_cassandra.py`: rows written five days
+into a conversation have 25 days left, head and receipt included; a conversation three seconds
+short of 30 days is gone by itself, from the conversation and from the list, and a change to it
+stores nothing; the three tables and the node's setting. In
+`tests/api/test_conversations_elsewhere.py`, for any store outside PostgreSQL: a deleted
+conversation answers 404 on eleven paths, a retry of an earlier request included; the receipt
+says `deletion_scheduled`; the same deletion again gives the same receipt; the request that
+started it, sent again, starts another conversation and does not bring it back.
+
+One request in that new test was wrong (it left out a required field and got 422); corrected
+before the commit.
+
+**`detect_changes` before the commit.** 38 symbols in 10 files, risk high, all in the Cassandra
+store, its tests and the documents. By syntax tree the functions that changed are `_rows` (with
+its inner `row`), `create` and `commit`; `_left` is new; `load`, `delete` and `_utc` are listed
+and only moved. `apps/web/README.md` is listed and is not changed.
+
+**Limits.**
+
+- The node's files hold the bytes of a removed row until it tidies them: up to 10 days
+  (`gc_grace_seconds`, unchanged) and its next compaction. The receipt says `deletion_scheduled`.
+- A copy taken by hand has no end unless it is given one. The backup command is C11.
+- The audit record in PostgreSQL keeps the conversation's number after the conversation is gone
+  (C9 removes that link when the record is 30 days old).
+- The running service still keeps conversations in PostgreSQL, where the daily run of M3.16b
+  deletes them. The switch is C9.
