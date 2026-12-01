@@ -38,6 +38,20 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8100
     mcp_allowed_hosts: str = ""
+    # Conversations on Cassandra (step C, owner decision E47). Nothing in the service uses it before C3 to C5;
+    # C2 builds the node, the roles, the keyspace and the tables. Two roles: the application's, which may read
+    # and write in the conversation keyspace and nothing else, and the schema owner's, used by the migration
+    # command only. Left empty in development and test, the development names of `conversation_schema` are
+    # used; anywhere else they have to be given.
+    cassandra_contact_points: str = "127.0.0.1"
+    cassandra_port: int = 9043
+    cassandra_local_dc: str = "datacenter1"
+    cassandra_keyspace: str = "feeltriva_conversations"
+    cassandra_replication: str = "{'class': 'SimpleStrategy', 'replication_factor': 1}"
+    cassandra_username: str = ""
+    cassandra_password: str = ""
+    cassandra_migration_username: str = ""
+    cassandra_migration_password: str = ""
     llm_provider: Literal["mock"] = "mock"
     embedding_provider: Literal["mock"] = "mock"
     rule_bundle_path: str = ""

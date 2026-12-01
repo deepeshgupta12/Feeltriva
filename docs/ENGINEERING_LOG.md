@@ -7143,3 +7143,93 @@ on vite 8.4.0 in this step; the build, the unit tests and the live browser test 
 the intermediate merge commits on main were cancelled by the next merge, as the workflow is set
 up to do; the run of the last one is recorded with the round.
 
+### C2 — Cassandra built into this repository
+
+**What it is for.** The plan row, first sub-step of step C after the design (C1): a Cassandra
+service in the compose file with a health check and authentication enabled; keyspace and tables
+made by versioned, repeatable CQL migrations kept here; the driver pinned; settings and
+`.env.example`; CI. Owner decision E47: Cassandra is self-hosted as part of the product's own
+stack. This is the next sub-step in the plan's order after the product gaps of step M3, which
+the owner asked for on 2026-11-30 ("proceed ahead with the next sub step").
+
+**Outside requests of this sub-step,** said to the owner before they were made: the Cassandra
+image from Docker Hub (`cassandra:5.0`, 168 MB) and `cassandra-driver` with three packages it
+brings from the Python package index. Nothing of the project was sent.
+
+**The image and the driver were read before they were used.** The image is Cassandra 5.0.9; its
+configuration file has `authenticator: AllowAllAuthenticator` and `authorizer:
+AllowAllAuthorizer`, and its start script takes eight settings from the environment, neither of
+these among them. The driver is 3.30.1: `Cluster`, `PlainTextAuthProvider`, `ExecutionProfile`,
+`Session.execute` and the error types were read from the installed version; its event loop here
+is the compiled libev one, and the lock file pins compiled builds for Linux as well.
+
+**Impact analysis before editing.** New files, and one existing symbol: `Settings` (MEDIUM, 12
+direct users), which gains nine fields with defaults. `pytest_collection_modifyitems` in the
+tests gains a marker. Nothing in the service calls the new module.
+
+**Implemented** (decision E118).
+
+- `infra/docker-compose.yml`: the `cassandra` service (5.0.9 by digest, `127.0.0.1:9043`, a
+  512 MB heap, a health check that needs no login, its own volume and profile).
+  `infra/cassandra/start.sh` switches logins and permissions on and refuses to start otherwise.
+- `infra/cassandra/migrations/0001_conversation_tables.cql`: `session`, `session_by_owner` and
+  `idempotency` as in the design, with the fields the product gained since (the separate
+  consent, kept-in-the-list, the title); the design document says which.
+- `feeltriva_api/conversation_schema.py`: the schema owner's role (made once with the built-in
+  role, which is then barred), the keyspace, the migrations with their record, the application's
+  role and its two grants; `--check` and `--wait`.
+- Settings and `.env.example`; `cassandra-driver` in `pyproject.toml` and `uv.lock`; a
+  `cassandra` test marker; the CI backend job starts the node from the compose file, runs the
+  set-up twice and the tests.
+
+**Bugs.**
+
+- Found on the first real run: on a brand-new node every login was refused and the runner said
+  the password was wrong. The node opens its port about ten seconds before the role it starts
+  with exists (its log: caches ready at :24, "Created default superuser role" at :35). The
+  runner now tries again for up to a minute before it concludes that. Not numbered: it never
+  left this sub-step.
+- Found by checking the workflow file with a YAML reader before committing: a step name with a
+  colon in it made the file invalid. Quoted.
+
+**Tests run.**
+
+| Command | Result |
+|---|---|
+| `docker compose -f infra/docker-compose.yml up -d cassandra` | started; healthy after about two minutes on the first start |
+| `python -m feeltriva_api.conversation_schema --check`, then twice without `--check`, then `--check` | "would make the schema owner's role … would apply 1 migrations"; then made the role, the keyspace, applied 0001, made the application's role; then "nothing to do"; then "nothing to do" |
+| `uv run ruff check .` / `uv run mypy packages services pipelines` | clean; no issues in 86 files |
+| `uv run pytest` (SQLite; the Cassandra tests are skipped without a node) | 355 passed, 86 skipped |
+| `uv run pytest` with PostgreSQL and Cassandra, archives, object store and `tests/mcp` included; full output saved | 440 passed, 1 skipped |
+| `uv run pytest tests/cassandra` alone | 5 passed in 26 s |
+| The workflow file read with a YAML reader | parses; 13 steps in the backend job |
+| `detect_changes` before commit | low (38 symbols, most of them sections of documents; no flow): `Settings` and the tests' marker hook changed, the other listed symbols only moved |
+
+New tests: 5 that need no node (a file read as its statements without comments, a semicolon in
+quotes kept; the order, numbering and fingerprints of migrations; the repository's own
+migrations only add and name no keyspace; development names in development only, and a
+development password refused elsewhere; a name that goes into a statement is checked) and 5
+against the node (the first run sets everything up and a second changes nothing, down to the
+recorded time; asking what would be done makes nothing; a login is required and the built-in
+role cannot log in; the application's role reads, writes and makes a conditional write in its
+keyspace and is refused nine other things, among them another keyspace, the roles and any
+change of schema; a migration changed after it was applied is refused, a keyspace ahead of the
+files is refused, a statement Cassandra refuses leaves no record).
+
+**Limits, stated plainly.**
+
+- Nothing in the service uses Cassandra yet. Conversations are still in PostgreSQL (C3 to C9).
+- Not for deployment as it stands: one node, replication factor 1, a small heap, development
+  passwords, and no encryption between the service and the node, so a password crosses the
+  connection in the clear. On one machine that is the loopback; across a network it must not
+  be (M0.10, M6.4).
+- The application's role can empty a table: Cassandra's `MODIFY` includes `TRUNCATE`
+  (measured). The two cannot be granted apart.
+- No time-to-live on the tables yet (C8). The node keeps a snapshot of a dropped or emptied
+  table; each test run leaves a few kilobytes of them (`nodetool clearsnapshot --all` in the
+  container removes them).
+- The fresh-node path of the set-up (the wait for the built-in role) was met by accident on
+  this machine and is exercised on every CI run from now on; the CI run of this commit is
+  recorded with the round.
+- The container takes about 1.1 GB of memory beside PostgreSQL's 2 GB on this machine.
+

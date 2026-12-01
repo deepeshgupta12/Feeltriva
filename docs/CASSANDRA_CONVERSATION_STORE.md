@@ -82,6 +82,9 @@ CREATE TABLE session (
     state               text static,
     observation_version bigint static,
     consent_version     text static,
+    training_consent    boolean static,  -- added in C2: the separate choice of M3.16
+    saved               boolean static,  -- added in C2: kept in the person's list (M3.10)
+    title_enc           blob static,     -- added in C2: the person's own title, encrypted
     demographics_enc    blob static,
     created_at          timestamp static,
     expires_at          timestamp static,
@@ -99,6 +102,9 @@ CREATE TABLE session_by_owner (
     created_at    timestamp,
     session_id    uuid,
     state         text,
+    saved         boolean,    -- added in C2, with the next two, for the list of M3.10
+    title_enc     blob,
+    expires_at    timestamp,
     deleted_at    timestamp,
     PRIMARY KEY ((owner_subject), created_at, session_id)
 ) WITH CLUSTERING ORDER BY (created_at DESC, session_id ASC);
@@ -113,6 +119,10 @@ CREATE TABLE idempotency (
     PRIMARY KEY ((owner_subject), key)
 );
 ```
+
+These tables exist since C2: `infra/cassandra/migrations/0001_conversation_tables.cql`, applied by
+`python -m feeltriva_api.conversation_schema`. The columns marked "added in C2" were not in the design of C1;
+the product gained them in M3.10 and M3.16.
 
 Why this shape:
 
@@ -152,13 +162,18 @@ writes.
   Physically the data persists as tombstoned SSTable content until compaction and
   `gc_grace_seconds` pass, and in any snapshot or backup taken earlier. The receipt therefore
   stays `deletion_scheduled` until a purge-verification job exists (C8).
-- A table-level default TTL removes expired sessions without a job. The value is the
-  retention decision that is still open; none is invented here.
+- A table-level default TTL removes expired sessions without a job. The retention has been
+  decided since this was written: 30 days (owner decision E33). The TTL itself is C8; the
+  tables of C2 have none yet.
 
 ## 6. Access control
 
 - Cassandra authentication and authorisation enabled; the API uses a role limited to
-  `SELECT`/`MODIFY` on this keyspace. Schema changes use a separate role (C2).
+  `SELECT`/`MODIFY` on this keyspace. Schema changes use a separate role (C2). Built in C2: the
+  role every Cassandra starts with is barred from logging in on the first set-up.
+- Found in C2: Cassandra's `MODIFY` includes `TRUNCATE`, and the two cannot be granted apart.
+  The application's role can therefore empty a conversation table. Nothing in the service does;
+  the node keeps a snapshot of what a `TRUNCATE` removes, which C8 has to reckon with.
 - Every statement is a prepared statement whose partition key comes from the verified
   principal. No tool or endpoint accepts an owner identifier (already true and tested).
 

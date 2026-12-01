@@ -14,7 +14,7 @@ concurrency:
 
 jobs:
   backend:
-    name: Backend (lint, types, SQLite and PostgreSQL suites)
+    name: Backend (lint, types, SQLite, PostgreSQL and Cassandra suites)
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -34,6 +34,11 @@ jobs:
       PGPASSWORD: feeltriva_ci
     steps:
       - uses: actions/checkout@v7
+      - name: Start Cassandra (the conversation store, with logins on)
+        # Started first, from the same compose file as on a developer's machine, so that it is up by the time
+        # the steps that need it run. A service container cannot be used: the image leaves logins off, and
+        # switching them on takes the start script of this repository.
+        run: docker compose -f infra/docker-compose.yml up -d cassandra
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
@@ -60,6 +65,16 @@ jobs:
           TEST_DATABASE_URL: ${{ env.APP_URL }}
           TEST_MIGRATION_DATABASE_URL: ${{ env.OWNER_URL }}
         run: uv run pytest -m "not archives"
+      - name: "Conversation store on Cassandra: set up, then a second run that changes nothing"
+        run: |
+          uv run python -m feeltriva_api.conversation_schema --wait 300
+          uv run python -m feeltriva_api.conversation_schema | tee second-run.txt
+          grep -q "nothing to do" second-run.txt
+      - name: Tests on Cassandra (roles, keyspace, migrations)
+        env:
+          TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
+          TEST_CASSANDRA_PORT: "9043"
+        run: uv run pytest tests/cassandra
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then

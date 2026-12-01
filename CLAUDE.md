@@ -139,6 +139,7 @@ Known limits of the graph in this repository (measured, see the engineering log,
 ```bash
 docker compose -f infra/docker-compose.yml up -d postgres      # local PostgreSQL on 127.0.0.1:5440
 docker compose -f infra/docker-compose.yml --profile storage up -d objectstore   # object store on 127.0.0.1:9010
+docker compose -f infra/docker-compose.yml up -d cassandra    # the conversation store on 127.0.0.1:9043, with logins on (step C; first start about a minute)
 uv sync                                                        # Python 3.12 environment from uv.lock
 uv run alembic upgrade head                                    # migrations (MIGRATION_DATABASE_URL)
 uv run python -m feeltriva_api.seed                            # register the fixture release rows
@@ -147,6 +148,7 @@ uv run ruff check . && uv run pytest                           # lint + tests on
 TEST_DATABASE_URL=postgresql+psycopg://feeltriva_app:feeltriva_app_dev@127.0.0.1:5440/feeltriva_test \
 TEST_MIGRATION_DATABASE_URL=postgresql+psycopg://feeltriva:feeltriva_dev@127.0.0.1:5440/feeltriva_test \
   uv run pytest                                                # same suite + RLS/concurrency on PostgreSQL
+TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 uv run pytest tests/cassandra   # the conversation store's set-up against the Cassandra node (skipped without these two)
 uv run python -m feeltriva_ingestion completeness              # read-only: loaded data vs the handoff mapping table
 uv run python -m feeltriva_ingestion load-release              # trace archive 15 to its source release; question dictionary
 uv run python -m feeltriva_ingestion derive-meanings           # proposed feature kinds and zero meanings (pending)
@@ -164,6 +166,7 @@ uv run python -m feeltriva_api.contract                        # the review work
 uv run python -m feeltriva_api.duplicates                      # duplicates counted by kind; changes nothing (with --merge --reviewer --note: merges the condition names that are one condition by rule; with --items the names of symptoms and other items, with --items --headings the repeated column headings)
 uv run python -m feeltriva_api.list_approval                   # an approval given for whole lists: counts the rows it can be entered on and those set aside, and changes nothing (with --approve --reviewer --note: enters it row by row; publishes nothing; --suggested-matches only when the approval names that list)
 uv run python -m feeltriva_api.retention                       # conversations and conversation backups older than 30 days, counted; changes nothing (with --delete: deletes them; the running API does the same by itself once a day)
+uv run python -m feeltriva_api.conversation_schema             # the conversation store's roles, keyspace and tables on Cassandra: sets up what is missing, a second run changes nothing (--check: says what it would do; --wait SECONDS: for a node that is starting)
 uv run python -m feeltriva_mcp.remote                          # the product's MCP tools over HTTP on 127.0.0.1:8100/mcp (stateless; a token is accepted only when it was issued for this server; `dev:<name>` tokens with the development sign-in)
 ```
 

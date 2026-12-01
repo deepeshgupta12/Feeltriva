@@ -15,6 +15,7 @@ dependencies = [
   "pyjwt[crypto]",
   "mcp",
   "boto3>=1.44.4",
+  "cassandra-driver>=3.30.1",
 ]
 
 [dependency-groups]
@@ -37,7 +38,7 @@ packages = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-markers = ["postgres: requires a disposable PostgreSQL (TEST_DATABASE_URL)", "archives: requires the six source ZIPs in data/raw"]
+markers = ["postgres: requires a disposable PostgreSQL (TEST_DATABASE_URL)", "archives: requires the six source ZIPs in data/raw", "cassandra: requires a Cassandra node with logins on (TEST_CASSANDRA_CONTACT_POINT)"]
 
 [tool.ruff]
 line-length = 120

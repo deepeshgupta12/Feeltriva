@@ -53,6 +53,35 @@ services:
       retries: 10
     profiles: ["storage"]
 
+  # Conversations (step C, owner decision E47): Apache Cassandra, run as part of the product's own stack.
+  # Nothing in the service uses it until C3 to C5, so it has a profile of its own:
+  #   docker compose -f infra/docker-compose.yml up -d cassandra
+  # A login is required and each role may do only what it was granted (cassandra/start.sh). The roles, the
+  # keyspace and the tables are made by: uv run python -m feeltriva_api.conversation_schema
+  # The image is pinned by version and digest (5.0.9).
+  cassandra:
+    image: cassandra:5.0.9@sha256:5e996210152ab03e7e4af435ea853a6657954f1d6360ef1283f56cdbd8ad5020
+    entrypoint: ["bash", "/opt/feeltriva/start.sh"]
+    environment:
+      CASSANDRA_CLUSTER_NAME: feeltriva-dev
+      # A development node on a machine that also runs PostgreSQL: a small heap. Not production sizing.
+      MAX_HEAP_SIZE: 512M
+      HEAP_NEWSIZE: 128M
+    ports:
+      - "127.0.0.1:9043:9042"
+    volumes:
+      - cassandradata:/var/lib/cassandra
+      - ./cassandra/start.sh:/opt/feeltriva/start.sh:ro
+    healthcheck:
+      # Ready when the port for clients is open. No login is used: after the first set-up the role every
+      # Cassandra starts with can no longer log in.
+      test: ["CMD-SHELL", "nodetool statusbinary | grep -q running"]
+      interval: 15s
+      timeout: 20s
+      retries: 20
+      start_period: 60s
+    profiles: ["conversations"]
+
   # Optional queue/cache for future ingestion and embedding workers. Not session state.
   redis:
     image: redis:8-alpine
@@ -64,3 +93,4 @@ volumes:
   pgdata:
   objectdata:
   objectversions:
+  cassandradata:

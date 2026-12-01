@@ -27,17 +27,21 @@ from starlette.testclient import TestClient
 ROOT = Path(__file__).resolve().parents[1]
 PG_APP = os.environ.get("TEST_DATABASE_URL", "")
 PG_OWNER = os.environ.get("TEST_MIGRATION_DATABASE_URL", "")
+CASSANDRA = os.environ.get("TEST_CASSANDRA_CONTACT_POINT", "")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
     skip_pg = pytest.mark.skip(reason="set TEST_DATABASE_URL and TEST_MIGRATION_DATABASE_URL to run")
     skip_archives = pytest.mark.skip(reason="source archives not present in data/raw")
+    skip_cassandra = pytest.mark.skip(reason="set TEST_CASSANDRA_CONTACT_POINT (and TEST_CASSANDRA_PORT) to run")
     have_archives = all((ROOT / "data" / "raw" / f"archive({i}).zip").exists() for i in range(11, 17))
     for item in items:
         if "postgres" in item.keywords and not (PG_APP and PG_OWNER):
             item.add_marker(skip_pg)
         if "archives" in item.keywords and not have_archives:
             item.add_marker(skip_archives)
+        if "cassandra" in item.keywords and not CASSANDRA:
+            item.add_marker(skip_cassandra)
 
 
 @pytest.fixture(scope="session")
