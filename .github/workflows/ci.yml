@@ -74,11 +74,17 @@ jobs:
           uv run python -m feeltriva_api.conversation_schema --wait 300
           uv run python -m feeltriva_api.conversation_schema | tee second-run.txt
           grep -q "nothing to do" second-run.txt
-      - name: Tests on Cassandra (roles, keyspace, migrations)
+      - name: Tests on Cassandra (roles, keyspace, migrations, the conversation store)
         env:
           TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
           TEST_CASSANDRA_PORT: "9043"
-        run: uv run pytest tests/cassandra
+        run: uv run pytest tests/cassandra tests/api/test_conversation_store.py
+      - name: The service's tests again, with conversations kept on Cassandra
+        env:
+          TEST_CONVERSATION_STORE: cassandra
+          TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
+          TEST_CASSANDRA_PORT: "9043"
+        run: uv run pytest tests/api tests/mcp
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then

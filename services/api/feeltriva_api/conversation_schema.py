@@ -139,13 +139,26 @@ def migrations(directory: Path = MIGRATIONS) -> list[Migration]:
 @contextmanager
 def connect(settings: Settings, credentials: tuple[str, str], keyspace: str | None = None) -> Iterator[Session]:
     """A connection as one role. It is closed when the block ends."""
+    made = cluster(settings, credentials)
+    try:
+        session = made.connect(keyspace)
+        # The node stamps every write. A write stamped by this machine beside a conditional one can undo it
+        # (BUG-042).
+        session.use_client_timestamp = False
+        yield session
+    finally:
+        made.shutdown()
+
+
+def cluster(settings: Settings, credentials: tuple[str, str]) -> Cluster:
+    """The node of the settings, as one role. Whoever asks for it shuts it down."""
     profile = ExecutionProfile(
         load_balancing_policy=TokenAwarePolicy(DCAwareRoundRobinPolicy(local_dc=settings.cassandra_local_dc)),
         consistency_level=ConsistencyLevel.LOCAL_QUORUM,
         serial_consistency_level=ConsistencyLevel.LOCAL_SERIAL,
         request_timeout=30.0,
     )
-    cluster = Cluster(
+    return Cluster(
         contact_points=[point.strip() for point in settings.cassandra_contact_points.split(",") if point.strip()],
         port=settings.cassandra_port,
         auth_provider=PlainTextAuthProvider(*credentials),
@@ -153,10 +166,6 @@ def connect(settings: Settings, credentials: tuple[str, str], keyspace: str | No
         execution_profiles={EXEC_PROFILE_DEFAULT: profile},
         connect_timeout=10.0,
     )
-    try:
-        yield cluster.connect(keyspace)
-    finally:
-        cluster.shutdown()
 
 
 def refused_login(error: NoHostAvailable) -> bool:

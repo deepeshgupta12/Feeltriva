@@ -38,9 +38,9 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8100
     mcp_allowed_hosts: str = ""
-    # Where conversations are kept (C3). "postgres": the tables of M3.3, until C9. "memory": in the process,
-    # gone when it ends; allowed in tests only.
-    conversation_store: Literal["postgres", "memory"] = "postgres"
+    # Where conversations are kept (C3). "postgres": the tables of M3.3, until C9. "cassandra": the conversation
+    # keyspace of the settings below (C4 to C7). "memory": in the process, gone when it ends; allowed in tests only.
+    conversation_store: Literal["postgres", "cassandra", "memory"] = "postgres"
     # Conversations on Cassandra (step C, owner decision E47). Nothing in the service uses it before C3 to C5;
     # C2 builds the node, the roles, the keyspace and the tables. Two roles: the application's, which may read
     # and write in the conversation keyspace and nothing else, and the schema owner's, used by the migration

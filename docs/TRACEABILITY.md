@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step C3 (2026-12-01).
+Last updated after sub-steps C4 to C7 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -307,7 +307,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Instruction | Status | Sub-step |
 |---|---|---|---|
-| U1 | Conversations in Cassandra; everything conversational moves | Partial: the service works through one storage interface (C3) and the Cassandra node and tables exist (C2); the conversations are still in PostgreSQL until the Cassandra store is built and switched to (C4 – C9) | C1 – C12 |
+| U1 | Conversations in Cassandra; everything conversational moves | Partial: the service works through one storage interface (C3), the Cassandra node and tables exist (C2) and the Cassandra store is built and tested on the node (C4 – C7); the running service still keeps conversations in PostgreSQL until it is switched (C9) | C1 – C12 |
 | U2 | PostgreSQL is the source of truth for data; new entities learned from conversations are written there carefully | Missing | L3a – L3c |
 | U3 | Product and model learn and evolve; a person approves go-live | Missing | L |
 | U4 | Impact analysis before every code change | In force | `CLAUDE.md` |

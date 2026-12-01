@@ -7388,3 +7388,100 @@ which only moved down. Nothing outside the intended scope.
 - Conversations are still in PostgreSQL. Nothing uses Cassandra yet (C4 to C7).
 - The audit record and the change are no longer one transaction (E122, point 5).
 - No file is over 32 KB (the largest, `service_results.py`, is 18.9 KB), so the graph reads all.
+
+**Committed and indexed (the two decisions, C3).** `ceeb9d0` (decisions E120 and E121; documents
+only) and `59b0403` (C3 and BUG-042). GitNexus index at `59b0403`, up to date. The CI run of
+`59b0403` is recorded with the round.
+
+### C4 to C7 — The Cassandra store
+
+**What it is for.** Four plan rows built as one sub-step (decision E121): the transcript (C4),
+the session's state and records with the version check (C5), retry keys (C6) and ownership
+without row-level security (C7), all behind the interface of C3.
+
+**Impact analysis before the change (GitNexus, index at `59b0403`).** Nothing HIGH.
+`conversation_schema.connect`: LOW, three callers, all in the set-up command (`ensure_owner`,
+`apply`, `wait_until_ready`). `container.conversation_store`: LOW, one caller. `Settings`:
+MEDIUM, 13 users; one more allowed value of one field. The fixtures of `tests/conftest.py`: LOW.
+`lifespan` was analysed (LOW) and in the end not changed: the driver closes its connections
+when the process ends.
+
+**Statements tried on the node before the store was written** (invented rows in a keyspace made
+for the probe and dropped; two rounds, the second on an idle node):
+
+| Tried | Result |
+|---|---|
+| Head with `IF NOT EXISTS` in one batch with the answer row | applied; a second time not applied |
+| Head moved `IF observation_version = ?` in one batch with records | applied once; stale: not applied |
+| Records of some kinds with `record_type IN ?` | the rows come with the head; no rows when there are none |
+| Heads of several conversations of one caller (`SELECT DISTINCT … session_id IN ?`) | works |
+| Deletion of a whole partition with a condition | refused by Cassandra |
+| Head emptied `IF version`, records of five kinds removed, receipt added, one batch | applied; only the receipt left |
+| The same batch while the test suite was loading the machine | timed out once (`CAS operation timed out`) |
+| A start, a change and a read together, 30 times, idle node | median 24 ms, slowest 71 ms |
+
+The time-out is why the store treats a conditional write that is not answered as "unknown" and
+looks for the request's answer row after the node has settled it.
+
+**What was built.**
+
+- `conversations_cassandra.py` (26 KB): the store. Its statements are one table, `CQL`, at the
+  top; the decisions are E123.
+- `infra/cassandra/migrations/0002_conversation_store.cql`: three columns added.
+- `conversation_schema.py`: `cluster()` split out of `connect()`; every connection lets the node
+  stamp its writes.
+- `settings.py`: `CONVERSATION_STORE=cassandra` allowed. `container.py`: one connection per
+  keyspace for the process, and the refusal to start beside a PostgreSQL that still has the
+  audit table's foreign key to `sessions`.
+- Tests can run on a keyspace and role made for the run (`TEST_CONVERSATION_STORE=cassandra`);
+  CI runs the store tests and the API and MCP tests on Cassandra.
+
+**Found by running the tests on PostgreSQL as well as SQLite.** With conversations on Cassandra
+the API tests passed on SQLite (187) and failed on PostgreSQL (58 failures, each a 500 with
+`IntegrityError`): the audit table has a foreign key to `sessions`, PostgreSQL enforces it and
+SQLite does not. The conversation had been changed in Cassandra before the request failed on
+its audit record. The design of C1 names the fix (audit events "without the foreign key to
+`sessions`") and the plan puts it in C9, with the removal of the tables that the retention run
+of M3.16b still relies on. Not brought forward: until C9 the service refuses to start in that
+combination, with a test of the refusal. Not a bug of committed code, so no number in the index.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 90 files |
+| Whole suite on SQLite | 380 passed, 108 skipped |
+| Whole suite on PostgreSQL with the archives, the object store and Cassandra | 484 passed, 3 skipped in 4 min 21 s |
+| `TEST_CONVERSATION_STORE=memory uv run pytest tests/api tests/mcp` | 176 passed, 44 skipped |
+| `TEST_CONVERSATION_STORE=cassandra … uv run pytest tests/api tests/mcp` | 189 passed, 31 skipped, four runs |
+| `tests/cassandra`, the store tests and the statement tests, against the node | 47 passed, 2 skipped, ten runs of ten |
+| `tests/postgres` on PostgreSQL (with the test of the refusal) | 8 passed |
+| Test keyspaces left on the node after all runs | 0 |
+
+New tests: the twelve checks of `tests/api/test_conversation_store.py` now also run on Cassandra
+(six changes for one version, one stored; five requests with one key, one holds it);
+`tests/cassandra/test_conversation_store_cassandra.py` (5: a change, a start and a deletion whose
+answer from the node was lost, in both directions; a key whose taking was not answered; only
+the receipt left after a deletion; the node refuses a read, change or deletion without the
+caller); `tests/unit/test_conversation_cql.py` (3, no node: every statement names the caller);
+`tests/api/test_conversations_elsewhere.py` (2: a whole conversation adds no row to a PostgreSQL
+conversation table; on the node nothing a person wrote or was told is readable);
+`tests/postgres/test_conversation_store_guard.py` (1).
+
+One check of my own was wrong and was corrected before the commit: the ciphertext test looked
+for the age "37", which two digits of a number or a time can match by chance, and did. It looks
+for the name of the field instead.
+
+**`detect_changes` before the commit.** 42 symbols in 13 files, risk high. By syntax tree the
+functions that changed are `build_container`, `conversation_store`, `connect`, `Settings`, the
+fixtures `settings`, `container` and `store`; added: `cluster`, `_audit_needs_a_session_row`,
+`conversation_keyspace`, `on_cassandra`. The other names listed only moved. `apps/web/README.md`
+is listed and is not changed (the known mis-mapping of README sections).
+
+**Limits.**
+
+- The running service still keeps conversations in PostgreSQL. The switch is C9.
+- No time-to-live on the conversation rows yet (C8). A retry key has one.
+- One node, no encryption on the connection, development passwords (C11, M0.10, M6.4).
+- The application's role can empty a table (`TRUNCATE` comes with `MODIFY`); no statement does.
+- A caller's list looks through their 2,000 newest conversations for the kept ones.

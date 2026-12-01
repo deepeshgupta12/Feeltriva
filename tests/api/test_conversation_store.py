@@ -1,14 +1,17 @@
 """What every conversation store has to keep (C3), checked on each store through the interface alone.
 
 The service's own tests prove the service on a store. These prove the stores: the same checks run on the
-store in memory and on the store over the PostgreSQL tables, and the Cassandra store joins them in C4 to C7.
+store in memory, on the store over the PostgreSQL tables, and on the Cassandra store (C4 to C7) when the
+node's address is given (`TEST_CASSANDRA_CONTACT_POINT`, `TEST_CASSANDRA_PORT`).
 All content here is invented (`fx.*` items of the test rule set).
 """
 
 from __future__ import annotations
 
+import os
 import threading
 import uuid
+from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -29,8 +32,40 @@ NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 LATER = NOW + timedelta(hours=24)
 
 
-@pytest.fixture(params=["memory", "sql"])
+@pytest.fixture(scope="module")
+def on_cassandra() -> Iterator[ConversationStore]:
+    """A store on the Cassandra node, in a keyspace and with an application role made for this run and removed
+    after it. Only made when a test asks for it, which is only when the node's address is given."""
+    from feeltriva_api import conversation_schema as cs
+    from feeltriva_api.conversations_cassandra import CassandraConversationStore
+    from feeltriva_api.crypto import FieldCipher
+    from feeltriva_api.settings import Settings
+
+    tag = uuid.uuid4().hex[:10]
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        auth_mode="mock",
+        cassandra_contact_points=os.environ.get("TEST_CASSANDRA_CONTACT_POINT", "127.0.0.1"),
+        cassandra_port=int(os.environ.get("TEST_CASSANDRA_PORT", "9043")),
+        cassandra_keyspace=f"feeltriva_test_{tag}",
+        cassandra_username=f"feeltriva_test_app_{tag}",
+        cassandra_password=f"test-app-{tag}",
+    )
+    cs.wait_until_ready(settings, 180)
+    cs.apply(settings)
+    made = CassandraConversationStore.open(settings, FieldCipher(settings))
+    yield made
+    made.close()
+    with cs.connect(settings, cs.owner_credentials(settings)) as session:
+        session.execute(f"DROP KEYSPACE IF EXISTS {settings.cassandra_keyspace}")
+        session.execute(f"DROP ROLE IF EXISTS {settings.cassandra_username}")
+
+
+@pytest.fixture(params=["memory", "sql", pytest.param("cassandra", marks=pytest.mark.cassandra)])
 def store(request, db) -> ConversationStore:
+    if request.param == "cassandra":
+        return request.getfixturevalue("on_cassandra")
     return MemoryConversationStore() if request.param == "memory" else SqlConversationStore(db)
 
 

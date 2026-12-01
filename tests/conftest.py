@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+from collections.abc import Iterator
 from pathlib import Path
 from typing import Any
 
@@ -72,6 +73,17 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
 
 @pytest.fixture(scope="session")
 def settings() -> Settings:
+    on_cassandra: dict[str, Any] = {}
+    if STORE == "cassandra":
+        # A keyspace and an application role for this run. The conversation keyspace of development is not touched.
+        tag = uuid.uuid4().hex[:10]
+        on_cassandra = {
+            "cassandra_contact_points": CASSANDRA or "127.0.0.1",
+            "cassandra_port": int(os.environ.get("TEST_CASSANDRA_PORT", "9043")),
+            "cassandra_keyspace": f"feeltriva_test_{tag}",
+            "cassandra_username": f"feeltriva_test_app_{tag}",
+            "cassandra_password": f"test-app-{tag}",
+        }
     return Settings(
         _env_file=None,
         app_env="test",
@@ -80,7 +92,25 @@ def settings() -> Settings:
         conversation_store=STORE,  # type: ignore[arg-type]  # a wrong value is refused by the settings
         clinical_mode_enabled=False,
         session_encryption_key="",
+        **on_cassandra,
     )
+
+
+@pytest.fixture(scope="session")
+def conversation_keyspace(settings: Settings) -> Iterator[None]:
+    """With `TEST_CONVERSATION_STORE=cassandra`: the run's keyspace and role, made by the set-up command's own
+    function and removed after the run."""
+    if STORE != "cassandra":
+        yield
+        return
+    from feeltriva_api import conversation_schema as cs
+
+    cs.wait_until_ready(settings, 180)
+    cs.apply(settings)
+    yield
+    with cs.connect(settings, cs.owner_credentials(settings)) as session:
+        session.execute(f"DROP KEYSPACE IF EXISTS {settings.cassandra_keyspace}")
+        session.execute(f"DROP ROLE IF EXISTS {settings.cassandra_username}")
 
 
 @pytest.fixture(scope="session")
@@ -107,7 +137,7 @@ def db(owner_db: Database) -> Database:
 
 
 @pytest.fixture(scope="session")
-def container(settings: Settings, db: Database) -> Container:
+def container(settings: Settings, db: Database, conversation_keyspace: None) -> Container:
     return build_container(settings, db)
 
 

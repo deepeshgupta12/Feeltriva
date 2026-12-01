@@ -2,8 +2,8 @@
 
 Status: **boundary confirmed by the owner on 2026-11-16** (decisions E25, E27, E28 in
 `DECISIONS.md`). Built so far: the node, roles, keyspace and tables (C2) and the interface the
-service works through (C3, section 7a). The conversation data is still in PostgreSQL (M3.3)
-until the Cassandra store exists (C4 to C7) and the service is switched to it (C9).
+service works through (C3, section 7a), and the store itself (C4 to C7, section 4a). The
+service's default is still the PostgreSQL tables (M3.3) until it is switched in C9.
 
 ## 1. What moves and what stays
 
@@ -164,6 +164,37 @@ through: measured, 23 of 300 tries on the development machine, and none when the
 was conditional or stamped by the node. So the store creates the head with `IF NOT EXISTS`,
 changes it only in conditional batches, and its connection does not send its own time
 (`use_client_timestamp = False`).
+
+## 4a. The store as built in C4 to C7, where it differs from sections 3 and 4
+
+`services/api/feeltriva_api/conversations_cassandra.py`; its statements are the `CQL` table at
+the top of that file. Migration `0002_conversation_store.cql` adds three columns:
+`session.assessed_version` (static), `session.kept_until` and `idempotency.held_until`.
+
+- **Delete is a conditional batch, not a partition delete.** Cassandra refuses a conditional
+  deletion of a whole partition. The batch empties the head `IF observation_version = v`,
+  removes the records of every kind, and adds the receipt as a record of the kind `receipt`,
+  which the removal does not cover. Afterwards the partition holds the receipt and nothing else.
+- **The list holds numbers only.** `session_by_owner` gets `(owner, created_at, session_id)`.
+  Whether a conversation is kept, its title and whether a result stands (`assessed_version`
+  equal to the version) are read from the heads, at most 2,000 newest per caller.
+- **A conversation is read with its head in one query** (`record_type IN (…)`); a conversation
+  without records has its head read alone. Messages and kept answers are not read with it.
+- **Encrypted beyond the design:** the whole record, with the names of items and questions, and
+  the head's personal part with the exact times. Section 3 said "free text and structured bodies".
+- **Retry keys:** `held_until` says until when a key is held for an unfinished request (two
+  minutes). A key whose request never finished, or whose answer is no longer kept, is taken
+  over with `UPDATE … IF held_until = ?`, by one request only.
+- **A conditional write that times out** is settled by a reading at `LOCAL_SERIAL` and then
+  judged by whether the request's answer row is there.
+- **Not used, left in place:** `session.supersedes`, and in `session_by_owner` the columns
+  `state`, `saved`, `title_enc`, `expires_at`, `deleted_at`.
+- **Until C9** the store cannot be used beside PostgreSQL: the audit table's foreign key to
+  `sessions` refuses the audit record of a conversation that has no row there. The service
+  refuses to start that way. With SQLite (tests) it runs.
+
+Measured on the development node, idle: a start, a change and a read together take about
+24 ms (median of 30; slowest 71 ms).
 
 ## 5. Deletion, expiry and honesty of the receipt
 
