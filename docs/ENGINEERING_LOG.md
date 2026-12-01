@@ -7824,3 +7824,29 @@ the changed `lifespan`), the two write operations of the service, and the stores
 - It checks that what is named exists and is in use. It does not check that a condition's
   evidence is still what it was when the result was given.
 - The invented conditions of the synthetic rule set are taken on trust (E127, point 5).
+
+**Committed and indexed (the two decisions, C3 to C12: step C).** `ceeb9d0` (decisions E120 and
+E121; documents only; CI passed, run 46574125607), `59b0403` (C3 and BUG-042; passed, run
+46593482291), `3af9dd8` (C4 to C7; passed, run 46603704360), `68cce22` (C8; passed, run
+46608140007), `e56acd9` (C9 with C10; passed, run 46612931472: the first run of the whole suite
+on PostgreSQL with Cassandra in CI), `e6c2793` (C11; passed, run 46615489178, with the restore
+drill as a step of its own: 20 written, 0 there after the loss, 20 there and the same after
+bringing back), `0a50d2d` (C12; passed, run 46633029555). Every run passed on both jobs;
+verified with `gh run list` and `gh run view`. GitNexus index at `0a50d2d`, up to date.
+
+The local databases: PostgreSQL at migration 0024, with no conversation table; the Cassandra
+development keyspace at migration 3. Running for the owner: the API on port 8000, keeping
+conversations on Cassandra (`/readyz`: both stores up), and the web app in live mode (`pnpm
+dev:api`) on port 5173; `pnpm e2e:live` passed 66 of 66 against them after the last commit.
+PostgreSQL on 5440, the object store on 9010, Cassandra on 9043. Nothing runs on ports 5174,
+8001 or 8100.
+
+Beside the repository, on the owner's machine, from this round: the export of the six removed
+tables in `data/derived/backups/2026-12-01-before-C9/` (outside Git; deleted by the 30-day rule
+on or after 2026-12-31); the three Zitadel trial images of the identity-provider cross-check
+(760 MB), kept for M6.4a1.
+
+Not part of the commits and not caused by them: a run of the dependency robot's own updater,
+"npm_and_yarn in /apps/web for cross-spawn", fails after every push (four times in this round).
+It is the robot's job, not this repository's CI. Its nine open pull requests (20 to 28) are
+untouched.
