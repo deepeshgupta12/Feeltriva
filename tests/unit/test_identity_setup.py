@@ -262,3 +262,52 @@ def test_a_provider_that_is_not_there_is_said_to_be_unreachable():
         call("GET", "/admin/v1/policies/login", None)
     with pytest.raises(setup.IdentityError, match="was not ready after"):
         setup.wait_until_ready(_settings(identity_url="http://127.0.0.1:9"), 0)
+
+
+def test_waiting_goes_on_until_the_set_up_account_is_answered_not_only_until_the_provider_says_ready():
+    # BUG-043: on a first start Zitadel says it is ready before it has made the set-up account. A call in
+    # between was answered 503 and the set-up stopped (seen in CI, where every run is a first start).
+    reasons = iter(
+        [
+            "it cannot be reached (Connection refused)",
+            "no set-up token at data/derived/identity/setup.pat: start Zitadel first",
+            "it answers 503 to the set-up account (connection error)",
+            None,
+        ]
+    )
+    asked: list[int] = []
+
+    def answer(_: Settings) -> str | None:
+        asked.append(1)
+        return next(reasons)
+
+    setup.wait_until_ready(_settings(), 30, pause=0, asked=answer)
+    assert len(asked) == 4  # it went on through all three reasons
+
+    # When the time is up, it says the last reason and does not go on.
+    with pytest.raises(
+        setup.IdentityError, match="was not ready after 0 seconds: it answers 503 to the set-up account"
+    ):
+        setup.wait_until_ready(_settings(), 0, pause=0, asked=lambda _: "it answers 503 to the set-up account (x)")
+
+
+def test_a_provider_is_not_ready_while_its_token_is_missing_or_it_refuses_the_account(tmp_path, monkeypatch):
+    settings = _settings(identity_setup_token_file=str(tmp_path / "setup.pat"))
+
+    class Up:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
+
+    monkeypatch.setattr(setup.urllib.request, "urlopen", lambda *a, **k: Up())  # its readiness address answers
+    assert "start Zitadel first" in (setup.not_ready(settings) or "")  # but the token is not written yet
+    (tmp_path / "setup.pat").write_text("a-token")
+    answers = iter([(503, {"message": "connection error"}), (401, {"message": "invalid token"}), (200, {"policy": {}})])
+    monkeypatch.setattr(setup, "http_call", lambda base, token: lambda method, path, body: next(answers))
+    assert setup.not_ready(settings) == "it answers 503 to the set-up account (connection error)"
+    assert setup.not_ready(settings) == "it answers 401 to the set-up account (invalid token)"
+    assert setup.not_ready(settings) is None

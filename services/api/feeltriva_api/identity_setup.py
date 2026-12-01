@@ -274,21 +274,47 @@ def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[
     return done, known
 
 
-def wait_until_ready(settings: Settings, seconds: float) -> None:
-    """Wait for a Zitadel that is still starting."""
-    url, deadline = settings.identity_url.rstrip("/") + "/debug/ready", time.monotonic() + seconds
+def not_ready(settings: Settings) -> str | None:
+    """Why this Zitadel cannot be set up yet, or None when it can. It can when three things hold: its own
+    readiness address answers, the set-up account's token is there, and a call as that account is answered.
+
+    The first alone is not enough (BUG-043): on a first start Zitadel says it is ready some seconds before it
+    has made its first organisation and the set-up account, and a call in between is answered 503."""
+    base = settings.identity_url.rstrip("/")
+    try:
+        with urllib.request.urlopen(base + "/debug/ready", timeout=5) as response:  # noqa: S310  # the stack's own
+            if response.status != 200:
+                return f"its readiness address answers {response.status}"
+    except (urllib.error.URLError, OSError) as error:
+        return f"it cannot be reached ({getattr(error, 'reason', error)})"
+    try:
+        status, body = http_call(base, setup_token(settings))("GET", "/admin/v1/policies/login", None)
+    except IdentityError as error:  # the token is not written yet, or the connection was refused
+        return str(error)
+    if status != 200:
+        return f"it answers {status} to the set-up account ({str(body.get('message', ''))[:80]})"
+    return None
+
+
+def wait_until_ready(
+    settings: Settings,
+    seconds: float,
+    *,
+    pause: float = 2.0,
+    asked: Callable[[Settings], str | None] = not_ready,
+) -> None:
+    """Wait for a Zitadel that is still starting, until it can be set up. After `seconds` the last reason it
+    could not be is said."""
+    deadline = time.monotonic() + seconds
     while True:
-        try:
-            with urllib.request.urlopen(url, timeout=5) as response:  # noqa: S310  # the stack's own address
-                if response.status == 200:
-                    return
-        except (urllib.error.URLError, OSError):
-            pass
+        reason = asked(settings)
+        if reason is None:
+            return
         if time.monotonic() >= deadline:
             raise IdentityError(
-                f"the identity provider at {settings.identity_url} was not ready after {seconds:.0f} seconds"
+                f"the identity provider at {settings.identity_url} was not ready after {seconds:.0f} seconds: {reason}"
             )
-        time.sleep(2)
+        time.sleep(pause)
 
 
 def main() -> int:
