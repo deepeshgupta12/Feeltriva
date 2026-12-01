@@ -7976,3 +7976,20 @@ Checks after the fix: `ruff` and `mypy` clean (93 files); the unit tests and the
 the running Zitadel together 152 passed; the whole suite on SQLite 399 passed, 115 skipped; the set-up with
 `--wait` on the running instance says nothing to do. The lesson is the one of step C in another
 place: the first start of a service is a case of its own, and only CI runs it every time.
+
+**Committed and indexed (M6.4a1).** `055b602` (M6.4a1; CI failed in the new identity step, run
+46642493706: BUG-043) and `558b09b` (the fix; CI passed on both jobs, run 46643815599, with the
+two identity steps: Zitadel started from nothing, set up, set up again with nothing to do, and
+the four tests). Verified with `gh run list` and `gh run view`. GitNexus index at `558b09b`, up
+to date.
+
+Running for the owner: the API on port 8000 (conversations on Cassandra) and the web app in
+live mode (`pnpm dev:api`) on port 5173, neither of which uses the identity provider yet;
+Zitadel on port 8085, set up; PostgreSQL on 5440 (now also holding the database `zitadel`), the
+object store on 9010, Cassandra on 9043. Nothing runs on ports 5174, 8001, 8086 or 8100.
+
+M4.1 (the supplied baseline re-run) was read into before the owner asked for sign-in first and
+is not started. Found while reading: the supplied script writes its results over the stored
+ones in `experiments/results/` and `data_audit/`, and this repository's environment has no
+`numpy`. Both are for M4.1 to deal with (run it into a folder of its own; add the pinned
+package), and neither was touched.
