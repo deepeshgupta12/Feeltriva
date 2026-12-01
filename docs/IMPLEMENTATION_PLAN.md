@@ -33,7 +33,7 @@ are confirmed sub-step by sub-step:
    it (M2.9), then the review screens over the complete backend (M2.4). The earlier order M2.5 → M2.9 → M2.10 → M2.6 →
    M2.4 built the care-statement view of M2.9 before the statements of M2.6 existed and had no place for M2.13 and M2.14)
 3. **Product gaps**: M3.14 → M3.8 → M3.9 → M3.10 → M3.12 → M3.13 → M3.11 → M3.15
-4. **Conversations on Cassandra**: C2 → C12
+4. **Conversations on Cassandra**: C2 → C12, in the shorter order of decision E121 (2026-12-01): C3, then C4 to C7 as one sub-step, C8, C9 with C10, C11, C12
 5. **Model training and testing**: M4.1 → M4.6
 6. **Language model and retrieval**: M5.1 → M5.6
 7. **Continuous learning**: L1 → L12
@@ -281,7 +281,12 @@ release (E36); the owner intends to enable clinical mode (E37). What remains ope
 | M6.2 | External case set supplied by the owner, split into training and held-out parts (E35); urgency rules and labels authored by someone medically qualified (D-U1), without which every result reports urgency as not assessed | Not started |
 | M6.3 | Evaluation of the release candidate on the held-out cases shown to the owner before the go-live decision (no thresholds are enforced, E36) | Not started |
 | M6.4 | Privacy, 30-day retention and deletion including backups, provider terms, access control, restore and rollback drills | Not started |
-| M6.4a | Sign-in in the web app. Found on 2026-11-25: the service has verified real tokens since M0.5, but the web app knows only the development names (`dev:local-user`, `dev-reviewer:owner`). A real sign-in for users and for reviewers, with the reviewer's role checked by the service on every request | Not started. The owner decided on 2026-11-26 that the doctor needs no separate sign-in, because the doctor works on the owner's system (decision E104); the sub-step stays for users and for a reviewer outside that system |
+| M6.4a | Sign-in in the web app. Found on 2026-11-25: the service has verified real tokens since M0.5, but the web app knows only the development names (`dev:local-user`, `dev-reviewer:owner`). A real sign-in for users and for reviewers, with the reviewer's role checked by the service on every request | Not started. The owner decided on 2026-11-26 that the doctor needs no separate sign-in, because the doctor works on the owner's system (decision E104); the sub-step stays for users and for a reviewer outside that system. The identity provider was chosen on 2026-12-01: Zitadel, self-hosted, sign-in by email and password only (decision E120). Built in the five parts that follow |
+| M6.4a1 | The identity provider in this repository's stack: Zitadel started from `infra/docker-compose.yml` by name, pinned by version and digest, with its data in a database of its own on the stack's PostgreSQL; first, measured: whether its built-in sign-in page is enough (one container) or its separate sign-in pages are needed (three); a set-up command that makes the project, the roles, the web app's client and the MCP server's project, and changes nothing on a second run; email and password only | Not started |
+| M6.4a2 | The service accepts the provider's tokens: the name and shape of the roles claim are settings, the assessment scopes follow from a role, the audience is the project's identifier; proven with tokens signed by a test key and once against the running provider; the development names stay for development and tests only | Not started |
+| M6.4a3 | Sign-in in the web app: a person signs in with email and password on the provider's page and comes back signed in (authorization code with PKCE), stays signed in while they use the app, and can sign out; the saved list then belongs to the account, not to the browser | Not started |
+| M6.4a4 | The reviewer's sign-in: the review workspace opens only for an account that has the reviewer's role at the provider, and the service checks the role on every request | Not started |
+| M6.4a5 | The MCP server over HTTP with the provider: its published metadata name the provider, a client is registered for it, and a token issued for the API is refused there | Not started |
 | M6.5 | Load test, latency and cost budgets, outage and incident rehearsal | Not started |
 | M6.6 | Threat model (ownership, prompt injection, data exfiltration, supply chain) and an incident and near-miss response plan with named owners | Not started |
 | M6.7 | Go-live: clinical mode enabled by the owner's recorded decision, with an approved non-synthetic release and a non-mock extractor (E37) | Not started |

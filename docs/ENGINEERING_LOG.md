@@ -7257,3 +7257,37 @@ part of the pinned wording; `tests/api/test_consent.py` passes unchanged (6 pass
 the proof that the wording of the version did not move. The plan row M3.5 said "partial, stdio
 only" and had not been brought up to date when M3.11 was done; it says done now.
 
+**The identity provider chosen, and step C put in a shorter order (decisions E120 and E121), recorded
+without a sub-step; no code changed.** The owner chose a self-hosted provider, Zitadel or
+Authentik, asked for a cross-check with the code and the documentation, and for no further heavy
+container; sign-in stays email and password. Each provider's official compose file was downloaded
+into a scratch folder of its own, read, started under a project name of its own, measured with
+`docker stats` once idle, and removed with its volumes (`down -v`).
+
+| | Zitadel v4.16.0 | Authentik 2026.8.7 |
+|---|---|---|
+| Containers beside the database | 3 (service, sign-in pages, proxy) | 2 (server, worker) |
+| Memory, idle | 120 + 142 + 26 = about 290 MiB | 424 + 282 = about 705 MiB |
+| Images | 220 + 312 + 228 MB | 1.93 GB (one image, used twice) |
+| Ready after first start | under a minute | about 250 seconds |
+| Its database | PostgreSQL (104 MiB); can be the stack's own PostgreSQL 18 | PostgreSQL (90 MiB) |
+| Other | no client registration by clients themselves; only standard scopes | the worker is given the Docker socket |
+
+Read against `services/api/feeltriva_api/auth.py` and `services/mcp/feeltriva_mcp/remote.py`:
+the service wants `iss`, one `aud`, `exp`, `sub`, the claim `scope` as one string and the claim
+`roles` as a list. Zitadel's discovery document on the trial listed RS256 keys and PKCE and no
+registration endpoint; its documentation says the access token is a JWT only when the
+application is set so, that `aud` holds the project's and the client's identifiers, and that
+roles come under a claim name of its own as an object. Chosen: Zitadel (E120). The changes this
+asks of the service are the sub-steps M6.4a1 to M6.4a5, added to the plan; none is started.
+
+Requests to outside services, made at the owner's instruction: the two projects' documentation
+pages and compose files, and their images from `ghcr.io` and Docker Hub. Nothing of this
+project was sent. Left on this machine: the three Zitadel trial images (760 MB), which M6.4a1
+will use; the Authentik image was removed. No trial container, volume or port is left.
+
+Not verified: memory under load; whether Zitadel's built-in sign-in page is enough to drop two
+of the three containers (M6.4a1 measures that first).
+
+Step C: the owner asked for it to be wound up early so that M4 and M5 can begin. The order is
+C3, C4 to C7 as one sub-step, C8, C9 with C10, C11, C12 (E121). Nothing is left out.
