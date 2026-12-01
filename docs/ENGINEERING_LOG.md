@@ -7993,3 +7993,31 @@ is not started. Found while reading: the supplied script writes its results over
 ones in `experiments/results/` and `data_audit/`, and this repository's environment has no
 `numpy`. Both are for M4.1 to deal with (run it into a folder of its own; add the pinned
 package), and neither was touched.
+
+### Security update — `cross-spawn` in the web app's tool-chain (2026-12-01)
+
+**Why.** The owner asked for the failed runs on GitHub to be checked. Two kinds of red mark were
+there. (1) The CI run of `055b602` (run 46642493706): BUG-043, fixed in `558b09b`; every CI run
+since has passed and the latest commit was green. (2) A job of the dependency robot itself,
+"npm_and_yarn in /apps/web for cross-spawn", which had failed after several pushes and which
+the reports of the last rounds had set aside as "the robot's job, not this repository's CI".
+That was a wrong reading: its log says `security_update_not_possible`. It is a security
+advisory the robot could not resolve by itself (alert 3, critical: command injection on Windows
+when spawning batch files; affected `>= 7.0.0, < 7.1.0`, installed 7.0.6). The robot tried the
+newest major version, which the lint tool does not accept, and gave up.
+
+**Where it comes from.** `pnpm why cross-spawn`: only through `eslint` 10.15.0, a development
+tool. It is not in what a browser is served. The advisory concerns Windows; CI and this machine
+are not Windows. It is fixed all the same: a developer on Windows runs the same lint command.
+
+**Impact analysis.** No symbol of this repository changes; `apps/web/pnpm-lock.yaml` only, four
+lines. GitNexus has nothing to say of a lockfile.
+
+**What was done.** `pnpm update cross-spawn --depth Infinity` in `apps/web`: 7.0.6 to 7.1.2,
+which the lint tool's own range (`^7.0.6`) allows. One package downloaded from the npm registry
+(an outside request made at the owner's instruction; nothing of the project was sent).
+
+**Tests actually run.** `pnpm typecheck`, `pnpm lint`, `pnpm format:check`: clean. `pnpm test`:
+204 passed in 10 files. `pnpm build`: built. `pnpm why cross-spawn`: one version, 7.1.2.
+
+**Not done.** The robot's nine open pull requests (20 to 28) are untouched, as before.
