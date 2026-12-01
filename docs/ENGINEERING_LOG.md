@@ -7233,3 +7233,19 @@ files is refused, a statement Cassandra refuses leaves no record).
   recorded with the round.
 - The container takes about 1.1 GB of memory beside PostgreSQL's 2 GB on this machine.
 
+**Committed and indexed (M3.16a, M3.16b, M3.10a, M3.15a, the dependency updates, C2).** `0fe96d9`
+(M3.16a; CI passed on both jobs, run 46371166011), `24c9b08` (M3.16b; passed, run 46377169577),
+`548d89a` (M3.10a; passed, run 46379907321), `8209c44` (M3.15a, the measurable part; passed,
+run 46385444436), the thirteen merge commits `3f83e81` to `280e34d` (passed after the first
+eleven, run 46387335285, and after the last two, run 46392690497), `e0b7402` (the record of the
+dependency updates; passed, run 46392895790), `782fa63` (C2; passed, run 46564878723, with its
+three Cassandra steps: the node started from the compose file, the set-up run twice on a node
+that had never been set up, and the five tests). All verified with `gh run list` and
+`gh run view`. GitNexus index at `782fa63`, up to date. The local database is at migration 0023.
+Running for the owner: the API on port 8000 and the web app in live mode (`pnpm dev:api`) on
+port 5173, both on the updated packages; the Cassandra node on port 9043, set up and not yet
+used by the service. Nothing runs on ports 5174, 8001 or 8100.
+
+Nine pull requests of the dependency robot have been opened since the fourteen were resolved
+(numbers 20 to 28). They were not asked for and are untouched.
+
