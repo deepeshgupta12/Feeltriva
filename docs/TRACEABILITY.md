@@ -178,7 +178,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |
 | S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No provider is called. Terms not documented | M5.1 |
 | S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. The separate consent is recorded with each session, off unless given, and stays optional by the owner's decision (M3.16, E115). Nothing reads it yet | M3.16; L1 |
-| S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Missing | Decided by the owner: 30 days (E33). Not built; receipt wording is already honest | C8, M6.4 |
+| S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Partial | 30 days, decided by the owner (E33) and stated in the terms. Built for the store in use (PostgreSQL): the running service deletes what is older, once a day, and a test holds 31 days against 29.9; backup files of conversation tables in the backup folder go with them (M3.16, M3.16b). The receipt wording is honest. Not done: backups held outside that folder; the same on Cassandra | M3.16, M3.16b; C8, M6.4 |
 | S8 | Prompt injection cannot override rules or expose another session | Missing | No LLM in the loop yet; no fixtures | M5.4 |
 | S9 | Incident response and access audit trails | Partial | Audit events exist. No incident plan | **M6.6 new** |
 
@@ -224,7 +224,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Missing | All except citation existence | M5 |
 | API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Done | Rate limit tests since M3.13; transport auth tests since M3.11 (11 tests over a real local socket) | M3.11, M3.13 |
 | Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices are not done | M3.14, M3.15, M3.15a |
-| Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test, retention | M5.4, C8 |
+| Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test. Retention and deletion have tests since M3.16 and M3.16b | M5.4, C8 |
 | Operations | Provider outage, queue failure, restore, model rollback, kill switch, stale index, migration rollback | Partial | All except provider outage and migration rollback | M6.4, M6.5, L9 |
 | Harness | pytest, contract tests, Playwright, redacted evaluation harness | Partial | `evaluations/` is empty | **M5.6 new** |
 
@@ -315,7 +315,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | U6 | Backend and frontend kept running for the owner | In force | — |
 | U7 | Repository public on the owner's GitHub with description, topics, CI | Done | M0.8 |
 | U8 | Consent taken from users (E32) | Done; the owner accepted the wording of the terms on 2026-11-30 | M3.16, M3.16a |
-| U9 | Conversations kept 30 days (E33) | Missing | C8 |
+| U9 | Conversations kept 30 days (E33) | Partial: kept 30 days and then deleted by the running service, for the store in use (M3.16, M3.16b). The time-to-live on Cassandra is C8 | M3.16, M3.16b; C8 |
 | U10 | Feature meanings derived from the supplied data (E34) | Done as proposals; 51 headings listed for the owner | M2.7 |
 | U11 | Urgency rules drafted by the assistant, approved by the owner (E39) | Approved by the owner, not published | 20 rules from published warning signs, each with its basis, stored `pending` and not served (M2.10). The finished text for approval and its approval record are in `docs/review/urgency_rules_final.md` (M2.10a). The owner approved all 20 rules and the rule set on 2026-11-23 (E78), recorded through the review path (M2.5a, M2.5a1); published as release 1 on the owner's instruction (E80, M2.5b1); the serving bundle holding them is assembled (M2.5f) and not served | M2.10, M2.10a, M2.5a, M2.5a1, M2.5b, M2.5f |
 | U12 | Claude API as the language model (E46) | Missing | M5.1 |
