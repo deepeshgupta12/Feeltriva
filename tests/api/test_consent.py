@@ -5,14 +5,17 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
-from feeltriva_api import consent, retention
-from feeltriva_api.models import Session, SessionObservation
-from sqlalchemy import select
+import pytest
+from feeltriva_api import consent
+from feeltriva_api.container import build_container
+from feeltriva_api.main import create_app
+from starlette.testclient import TestClient
 
-from tests.conftest import CONSENT, Api
+from tests.conftest import CONSENT, STORE, Api
 
 # The wording each version stands for. A change of the wording without a new version fails here: a person who
 # agreed to a version agreed to exactly these words. A version that was once served stays on file.
@@ -76,36 +79,36 @@ def test_no_session_is_started_without_an_agreement_to_the_current_terms(client,
     assert client.get(f"/v1/sessions/{chosen['session_id']}", headers=api.headers(None)).json()["training_consent"]
 
 
-def test_taking_the_agreement_back_removes_the_conversation(api: Api, owner_db):
+def test_taking_the_agreement_back_removes_the_conversation(api: Api, container):
     session = api.start({"age_years": 30}).json()
     sid = session["session_id"]
     api.text(sid, 0, "I have alpha")
     receipt = api.delete(sid)
     assert receipt.status_code == 200 and receipt.json()["receipt_id"].startswith("del_")
     assert api.get(sid).status_code == 404
-    with owner_db.transaction(None, role="migration") as tx:
-        kept = tx.scalars(select(SessionObservation).where(SessionObservation.session_id == uuid.UUID(sid))).all()
-        assert kept == []
+    assert container.conversations.load(f"dev:{api.subject}", uuid.UUID(sid)) is None
 
 
-def test_a_conversation_is_deleted_when_it_is_older_than_thirty_days(api: Api, owner_db):
-    old, recent = (api.start({"age_years": 30}).json()["session_id"] for _ in range(2))
-    api.text(old, 0, "I have alpha")
-    # The old one is given a start in the year 2000, and the purge is run as on a day of that year, so that no
-    # row of another test is old enough to be touched.
-    long_ago = datetime(2000, 1, 1, tzinfo=UTC)
-    with owner_db.transaction(None, role="migration") as tx:
-        tx.get(Session, uuid.UUID(old)).created_at = long_ago
-    day_30 = long_ago + timedelta(days=30)
-    assert retention.due(owner_db, now=day_30 - timedelta(hours=1)) == 0  # 30 days are not over yet
-    assert retention.purge(owner_db, now=day_30 - timedelta(hours=1)) == 0
-    assert retention.due(owner_db, now=day_30 + timedelta(hours=1)) == 1
-    assert retention.purge(owner_db, now=day_30 + timedelta(hours=1)) == 1
-    with owner_db.transaction(None, role="migration") as tx:
-        assert tx.get(Session, uuid.UUID(old)) is None
-        assert tx.scalars(select(SessionObservation).where(SessionObservation.session_id == uuid.UUID(old))).all() == []
-        assert tx.get(Session, uuid.UUID(recent)) is not None
+@pytest.mark.skipif(STORE != "cassandra", reason="it is the Cassandra node that removes a conversation after 30 days")
+def test_a_conversation_is_gone_when_it_is_older_than_thirty_days(settings, db, api: Api, container):
+    # A service whose clock is four seconds short of 30 days behind starts the old conversation: that is how old
+    # it is. Nothing below deletes it. The terms say 30 days, and the node keeps them (C8).
+    behind = build_container(settings, db)
+    behind.assessments._now = lambda: datetime.now(UTC) - timedelta(days=30) + timedelta(seconds=4)
+    then = Api(TestClient(create_app(settings, behind), raise_server_exceptions=False), subject=api.subject)
+    old = then.start({"age_years": 30}).json()["session_id"]
+    assert then.text(old, 0, "I have alpha").status_code == 200
+    recent = api.start({"age_years": 30}).json()["session_id"]
+    assert container.conversations.load(f"dev:{api.subject}", uuid.UUID(old)) is not None  # still there, for seconds
+
+    deadline = time.monotonic() + 30
+    while api.get(old).status_code != 404 and time.monotonic() < deadline:
+        time.sleep(0.5)
+    time.sleep(1.5)  # the rows of one conversation end within the same second or the next
     assert api.get(old).status_code == 404 and api.get(recent).status_code == 200
+    owner = f"dev:{api.subject}"
+    assert container.conversations.load(owner, uuid.UUID(old)) is None
+    assert container.conversations.transcript(owner, uuid.UUID(old)) == []
 
 
 def test_the_same_holds_over_mcp(container):

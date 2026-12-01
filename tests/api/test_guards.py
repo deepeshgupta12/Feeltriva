@@ -7,19 +7,11 @@ from datetime import UTC, datetime, timedelta
 
 from feeltriva_api.container import build_container
 from feeltriva_api.main import create_app
-from feeltriva_api.models import (
-    Assessment,
-    AuditEvent,
-    IdempotencyKey,
-    Session,
-    SessionAnswer,
-    SessionMessage,
-    SessionObservation,
-)
+from feeltriva_api.models import AuditEvent
 from sqlalchemy import func, select
 from starlette.testclient import TestClient
 
-from tests.conftest import DEFAULT_ANSWERS, Api
+from tests.conftest import DEFAULT_ANSWERS, Api, stored
 
 
 def _session_with_alpha(api: Api):
@@ -106,9 +98,12 @@ def test_idempotent_replay_returns_the_original_response_once(api: Api, owner_db
     key = uuid.uuid4().hex
     first, second = api.start({"age_years": 30}, key=key), api.start({"age_years": 30}, key=key)
     assert first.status_code == second.status_code == 201 and first.json() == second.json()
+    # It was started once: the record of what was done has one start for this caller.
     with owner_db.transaction(None) as tx:
         count = tx.execute(
-            select(func.count()).select_from(Session).where(Session.owner_subject == f"dev:{api.subject}")
+            select(func.count())
+            .select_from(AuditEvent)
+            .where(AuditEvent.actor_subject == f"dev:{api.subject}", AuditEvent.event_type == "session_started")
         ).scalar_one()
     assert count == 1
 
@@ -227,7 +222,7 @@ def test_expired_session_is_refused_but_can_still_be_deleted(settings, db, api: 
 
 
 # ---- deletion ----------------------------------------------------------------------
-def test_delete_removes_content_and_returns_an_honest_receipt(api: Api, owner_db):
+def test_delete_removes_content_and_returns_an_honest_receipt(api: Api, container):
     session = api.answer_all(_session_with_alpha(api), DEFAULT_ANSWERS)
     sid = session["session_id"]
     api.assess(sid, session["observation_version"])
@@ -243,15 +238,12 @@ def test_delete_removes_content_and_returns_an_honest_receipt(api: Api, owner_db
     assert api.delete(sid).status_code == 404  # a new delete request finds nothing
     assert api.text(sid, session["observation_version"], "beta").status_code == 404
 
-    sid_uuid = uuid.UUID(sid)
-    with owner_db.transaction(None) as tx:
-        for model in (SessionMessage, SessionObservation, SessionAnswer, Assessment):
-            left = tx.execute(select(func.count()).select_from(model).where(model.session_id == sid_uuid)).scalar_one()
-            assert left == 0, model.__tablename__
-        tombstone = tx.get(Session, sid_uuid)
-        assert tombstone.deleted_at is not None and tombstone.demographics == {} and tombstone.state == "closed"
-        replays = list(tx.execute(select(IdempotencyKey).where(IdempotencyKey.session_id == sid_uuid)).scalars())
-        assert [k.operation for k in replays] == ["delete_session"]  # earlier replay bodies are gone
+    # Where conversations are kept there is nothing of it left: no head, no record, no transcript. (What the
+    # Cassandra node holds after a deletion is read in tests/cassandra: the receipt and nothing else.)
+    owner, sid_uuid = f"dev:{api.subject}", uuid.UUID(sid)
+    assert container.conversations.load(owner, sid_uuid) is None
+    assert container.conversations.transcript(owner, sid_uuid) == []
+    assert container.conversations.kept(owner, 10) == []
 
 
 def test_audit_events_record_actions_without_symptom_text(api: Api, owner_db):
@@ -266,14 +258,13 @@ def test_audit_events_record_actions_without_symptom_text(api: Api, owner_db):
     assert "alpha" not in blob and "beta" not in blob and phrase not in blob
 
 
-def test_free_text_is_encrypted_at_rest(api: Api, owner_db):
+def test_free_text_is_encrypted_at_rest(api: Api, container):
     phrase = "alpha-marker-plaintext-check alpha"
     sid = uuid.UUID(api.start({"age_years": 30}).json()["session_id"])
     api.text(str(sid), 0, phrase)
-    with owner_db.transaction(None) as tx:
-        message = tx.execute(select(SessionMessage).where(SessionMessage.session_id == sid)).scalar_one()
-        observation = (
-            tx.execute(select(SessionObservation).where(SessionObservation.session_id == sid)).scalars().first()
-        )
+    # What the service hands to the store is encrypted already, whatever the store does with it afterwards.
+    (message,) = container.conversations.transcript(f"dev:{api.subject}", sid)
+    observation = stored(container, api, str(sid)).observations[0]
     assert phrase.encode() not in bytes(message.encrypted_content)
     assert b"alpha" not in bytes(observation.raw_phrase_encrypted)
+    assert container.assessments._cipher.decrypt(message.encrypted_content) == phrase

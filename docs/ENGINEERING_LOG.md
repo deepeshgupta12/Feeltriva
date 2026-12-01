@@ -7562,3 +7562,106 @@ and only moved. `apps/web/README.md` is listed and is not changed.
   (C9 removes that link when the record is 30 days old).
 - The running service still keeps conversations in PostgreSQL, where the daily run of M3.16b
   deletes them. The switch is C9.
+
+**Committed and indexed (C8).** `68cce22`. GitNexus index at `68cce22`, up to date. CI of `3af9dd8`
+(C4 to C7) passed on both jobs, run 46603704360.
+
+### C9 with C10 — Conversations leave PostgreSQL; the whole suite runs on Cassandra
+
+**What it is for.** Two plan rows as one sub-step (decision E121): the six conversation tables
+removed from PostgreSQL once C4 to C8 pass (C9), and the API, MCP parity and contract suites
+running against Cassandra, also in CI (C10). After it the service keeps every conversation on
+Cassandra and no table in PostgreSQL can hold one.
+
+**Impact analysis before the change (GitNexus, index at `68cce22`).** HIGH, reported to the owner
+before any edit. `models.Session` and the other five classes of the conversation tables: HIGH,
+21 files listed, which are all the files that import `models.py`. Searched by name: the real
+users were two modules (`conversations_sql.py`, `retention.py`) and six test files.
+`models.AuditEvent`: HIGH, 21 direct; only its foreign key changes. `SqlConversationStore`,
+`purge_as_service`, `DailyPurge`, `readyz`: LOW. (`readyz` was analysed after its edit, not
+before, and the result was LOW; the order is noted here because the process asks for it first.)
+
+**What was built.**
+
+- `migrations/versions/0024_conversations_leave_postgresql.py`: drops the two foreign keys that
+  pointed at the tables (`audit_events.session_id`, `assessment_feedback.assessment_id`) and the
+  six tables with their rules and indexes; replaces the audit table's one rule "for every
+  command" by one for reading and one for adding, and adds the two rules and the column
+  permission that let a retention run take the conversation's number off an audit record older
+  than 30 days, and nothing else. The downgrade puts the six tables back, empty.
+- `models.py`: the six classes removed; `AuditEvent.session_id` is a plain column.
+- `conversations_sql.py` removed. `settings.py`: `CONVERSATION_STORE` is `cassandra` (default) or
+  `memory` (tests). `container.py`: the container carries the store; the connection to
+  Cassandra is made on first use.
+- The interface has an eighth operation, `ready`. `/readyz` answers 503 and says which store is
+  away.
+- `retention.py`: nothing deletes a conversation here any more. `links_due`, `unlink` (the
+  command) and `unlink_as_service` (the daily run) take the link off old audit records; the
+  backup-folder part is unchanged and also knows the names of the Cassandra tables.
+- Tests: conversations on the Cassandra node when its address is given, otherwise in memory.
+  The twelve tests that read the six tables look through the store (`stored`, `restamp` in
+  `tests/conftest.py`). `tests/postgres` checks what PostgreSQL still guards: the role, the
+  audit records, that no conversation table exists.
+- CI: the Cassandra set-up runs before the PostgreSQL tests, which now run with the node's
+  address, so the whole suite runs as the service does.
+
+**The migration checked on a scratch database** (`feeltriva_c9_scratch`, dropped afterwards):
+up to 0023, schema of the six tables dumped; up to 0024: none of the six left, no foreign key
+on the two tables that pointed at them; down to 0023: the schema dump of the six tables is the
+same, line for line (178 lines, compared sorted); down to nothing and up to 0024 again.
+
+**Done on the owner's machine, beside the code.**
+
+- The six tables of the development database exported to
+  `data/derived/backups/2026-12-01-before-C9/` (CSV, outside Git): 118 sessions, 82 messages,
+  358 observations, 166 answers, 68 assessments, 519 replay records. They are test
+  conversations made since 2026-11-16, none kept by its owner. They were not moved to
+  Cassandra (decision E125).
+- `uv run alembic upgrade head` on the development database: now at 0024, none of the six
+  tables left, 53,746 audit records kept, none of them old enough to lose its link yet.
+- The API restarted. `/readyz`: `"database":"up","conversations":"up"`.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 89 files |
+| Whole suite on SQLite, conversations in memory | 376 passed, 109 skipped |
+| Whole suite on PostgreSQL with the archives, the object store and conversations on Cassandra | 481 passed, 1 skipped in 4 min 28 s (before the three readiness tests were added) |
+| API, MCP, PostgreSQL-only, Cassandra and unit tests on PostgreSQL with Cassandra, final tree | 366 passed, 1 skipped |
+| API, MCP, Cassandra and unit tests on SQLite with Cassandra | 340 passed, 17 skipped |
+| `pnpm e2e:live` (real Chrome, live mode, the restarted API on Cassandra) | 66 passed, 0 failed |
+| The development keyspace after that run | conversations, records and receipts are there |
+
+Of the tests that ran against the tables: twelve were rewritten to look through the store; the
+two of row-level security on the conversation tables are replaced by two on the audit records;
+"the database rejects a forked correction chain" is removed, because what it guarded is the
+version check of the store (`test_a_change_made_for_an_earlier_version_stores_nothing`, six
+changes for one version); "the database lets a retention run reach nothing younger" is now
+about audit records: a retention run sees only those older than 30 days, cannot point one at
+another conversation, cannot change anything else about it and cannot remove it, and outside a
+retention run nobody can take a link away. New: three tests of the readiness check.
+
+**Bugs.** One fault of the change itself, found by its own test and never committed: the
+readiness question read the list of a caller with an empty name, which Cassandra refuses, so a
+node that was there was reported as away. It reads the list of a caller that does not exist.
+
+**`detect_changes` before the commit** (from the command line, `--scope all`): 25 files, 155
+symbols, 17 flows, risk critical. The flows are the service's start (`build_container`,
+`create_app`, `conversation_store`) and the Cassandra store's own. By syntax tree, changed in
+the service: `Container`, `build_container`, `conversation_store`, `ConversationStore` (one
+operation added), the Cassandra store's `__init__`, `open`, `close`, `readyz`, `AuditEvent`,
+`DailyPurge.run_once`, `retention.main`, `Settings`; removed: the six classes, the four
+functions of the PostgreSQL deletion, the start-up refusal of C4 to C7. `_seal`, `_rows`, `_left`
+and others of the Cassandra store are listed and only moved. `docs/HANDOFF_README.md` and
+`apps/web/README.md` are listed and are not changed.
+
+**Limits.**
+
+- The service does not start answering conversation requests without the Cassandra node. It
+  says so on `/readyz`.
+- An audit record of a conversation's last days keeps the conversation's number until the
+  record is 30 days old (E125, point 3).
+- `conversations_cassandra.py` is 29.7 KB. The graph stops reading a file at 32 KB; it is split
+  before it grows further (C11).
+- One node, no encryption on the connection, development passwords: C11, M0.10, M6.4.

@@ -14,8 +14,8 @@ Three things follow from that shape, and they are what a store has to keep:
 3. The answer of a request is kept with the change it made (`Replay`). A request sent twice finds its first
    answer; a change and its answer are never stored one without the other.
 
-Stores: `conversations_memory` (tests), `conversations_sql` (the PostgreSQL tables of M3.3, until C9), and the
-Cassandra store of C4 to C7.
+Stores: `conversations_cassandra` (the service) and `conversations_memory` (tests). Until C9 there was a third,
+over the PostgreSQL tables of M3.3; those tables are gone.
 """
 
 from __future__ import annotations
@@ -209,4 +209,8 @@ class ConversationStore(Protocol):
 
     def kept(self, owner: str, limit: int) -> list[Kept]:
         """The conversations this caller chose to keep, newest first."""
+        ...
+
+    def ready(self) -> bool:
+        """Whether the store can be reached now. Asked by the service's readiness check; it never raises."""
         ...

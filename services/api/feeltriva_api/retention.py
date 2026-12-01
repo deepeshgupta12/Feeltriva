@@ -1,24 +1,23 @@
-"""Conversations are kept for 30 days and then deleted (owner decision E33; M3.16, M3.16b).
+"""Conversations are kept for 30 days and then gone (owner decision E33; M3.16, M3.16b, C8, C9).
 
-The terms tell a person so, and this is what does it. Every session started more than 30 days ago is deleted
-with everything that belongs to it (messages, observations, answers, assessments, replay records). The audit
-record of a session stays without a link to it; it holds no health content.
+The terms tell a person so. Since C9 three things keep it:
 
-Three ways in, one rule:
+- **The conversation itself** is in Cassandra, and Cassandra removes it by itself 30 days after its start
+  (C8). Nothing in this module deletes a conversation, and no run of the service is needed for it.
+- **The record of what was done** (audit) is in PostgreSQL. It never held what was said, but it holds the
+  number of the conversation it is about. That link is taken away when the record is 30 days old. The
+  service does this by itself, once when it starts and then every 24 hours (`DailyPurge`), under the
+  application's role; the database lets that run do this and nothing else (migration 0024). The command does
+  the same for the owner of the schema:
 
-- The service does it by itself: once when it starts and then every 24 hours (`DailyPurge`, started with the
-  API). It works under the application's role. In PostgreSQL that role can reach a conversation of another
-  caller only in a retention run and only when it is older than 30 days: the database enforces both
-  (migration 0023).
-- The command, for the owner of the schema, which can also say what a given day would delete:
+      uv run python -m feeltriva_api.retention            # counts what would be done; changes nothing
+      uv run python -m feeltriva_api.retention --delete   # does it
 
-      uv run python -m feeltriva_api.retention            # counts what would be deleted; changes nothing
-      uv run python -m feeltriva_api.retention --delete   # deletes
-
-- Backups. A backup of a conversation table must not outlive the conversation. A file in the backup folder
-  that is named after a conversation table and is older than 30 days is deleted with the conversations. A file
-  that may hold a whole database is reported and left alone: it also holds what is not a conversation, and
-  it is the owner's to delete. The backups this project has made hold reference and review tables only.
+- **Backups.** A backup of a conversation table must not outlive the conversation. A file in the backup
+  folder that is named after a conversation table and is older than 30 days is deleted by the same run. A
+  file that may hold a whole database is reported and left alone: it also holds what is not a conversation,
+  and it is the owner's to delete. (The copies the Cassandra node takes by itself end after 30 days by the
+  node's own setting, `infra/cassandra/start.sh`.)
 """
 
 from __future__ import annotations
@@ -29,26 +28,17 @@ import threading
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from sqlalchemy import delete, func, select, update
-from sqlalchemy.orm import Session as Tx
+from sqlalchemy import func, select, update
 
 from .db import Database
-from .models import (
-    Assessment,
-    AuditEvent,
-    IdempotencyKey,
-    Session,
-    SessionAnswer,
-    SessionMessage,
-    SessionObservation,
-)
+from .models import AuditEvent
 from .settings import Settings, get_settings
 
 log = logging.getLogger(__name__)
 
 DAYS = 30
-# The tables that hold a conversation or point at one. A backup file named after one of them is a backup of
-# conversations.
+# The tables that held a conversation or pointed at one, in PostgreSQL until C9 and in Cassandra since. A
+# backup file named after one of them is a backup of conversations.
 CONVERSATION_TABLES = frozenset(
     {
         "sessions",
@@ -59,47 +49,44 @@ CONVERSATION_TABLES = frozenset(
         "assessment_feedback",
         "idempotency_keys",
         "audit_events",
+        "session",
+        "session_by_owner",
+        "idempotency",
     }
 )
 # A file of one of these kinds may hold a whole database, conversations included.
 WHOLE_DATABASE = frozenset({".dump", ".sql", ".backup", ".tar", ".gz", ".zip"})
 
 
-def _delete(tx: Tx, cutoff: datetime, *, unlink_audit: bool) -> int:
-    old = select(Session.session_id).where(Session.created_at < cutoff)
-    # What belongs to a session is deleted here by name, not left to the database's own cascade: the
-    # deletion must not depend on how a database is set up.
-    for model in (SessionAnswer, Assessment, SessionObservation, SessionMessage, IdempotencyKey):
-        tx.execute(delete(model).where(model.session_id.in_(old)))
-    if unlink_audit:
-        tx.execute(update(AuditEvent).where(AuditEvent.session_id.in_(old)).values(session_id=None))
-    deleted = tx.execute(delete(Session).where(Session.created_at < cutoff))
-    return int(deleted.rowcount)  # type: ignore[attr-defined]  # a DELETE gives a cursor result
+def _linked_and_old(cutoff: datetime):  # type: ignore[no-untyped-def]  # a pair of SQL conditions
+    return AuditEvent.session_id.is_not(None), AuditEvent.created_at < cutoff
 
 
-def due(db: Database, *, now: datetime | None = None, days: int = DAYS) -> int:
-    """How many sessions are older than the retention period. Reads only. For the owner of the schema."""
+def links_due(db: Database, *, now: datetime | None = None, days: int = DAYS) -> int:
+    """How many audit records older than the retention period still name a conversation. Reads only. For
+    the owner of the schema."""
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     with db.transaction(None, role="migration") as tx:
-        return tx.scalar(select(func.count()).select_from(Session).where(Session.created_at < cutoff)) or 0
+        return tx.scalar(select(func.count()).select_from(AuditEvent).where(*_linked_and_old(cutoff))) or 0
 
 
-def purge(db: Database, *, now: datetime | None = None, days: int = DAYS) -> int:
-    """Delete every session older than the retention period, with all that belongs to it. For the owner of
-    the schema (the command); `now` lets a test or the owner ask about another day."""
+def unlink(db: Database, *, now: datetime | None = None, days: int = DAYS) -> int:
+    """Take the conversation's number away from every audit record older than the retention period. For the
+    owner of the schema (the command); `now` lets a test or the owner ask about another day."""
     cutoff = (now or datetime.now(UTC)) - timedelta(days=days)
     with db.transaction(None, role="migration") as tx:
-        return _delete(tx, cutoff, unlink_audit=True)
+        done = tx.execute(update(AuditEvent).where(*_linked_and_old(cutoff)).values(session_id=None))
+        return int(done.rowcount)  # type: ignore[attr-defined]  # an UPDATE gives a cursor result
 
 
-def purge_as_service(db: Database) -> int:
-    """The same deletion under the application's role, for the service's own daily run. It is always about
-    today and always 30 days: in PostgreSQL the database allows nothing else in a retention run."""
+def unlink_as_service(db: Database) -> int:
+    """The same under the application's role, for the service's own daily run. It is always about today and
+    always 30 days: in PostgreSQL the database lets a retention run see only audit records older than that,
+    and change nothing about them but this link."""
     cutoff = datetime.now(UTC) - timedelta(days=DAYS)
     with db.transaction(None, role="retention") as tx:
-        # In PostgreSQL the application's role may not change an audit record; the link of an audit record
-        # to a deleted session is cleared by the table's own foreign key. Elsewhere it is cleared here.
-        return _delete(tx, cutoff, unlink_audit=not db.is_postgres)
+        done = tx.execute(update(AuditEvent).where(*_linked_and_old(cutoff)).values(session_id=None))
+        return int(done.rowcount)  # type: ignore[attr-defined]
 
 
 def backups_due(directory: Path, *, now: datetime | None = None, days: int = DAYS) -> tuple[list[Path], list[Path]]:
@@ -132,7 +119,7 @@ class DailyPurge:
     """The service's own retention run: once when it starts, then at every interval, until it is stopped.
 
     A run that fails is logged and tried again at the next turn; it never takes the service down. Nothing a
-    person wrote is logged: only how many conversations and files were deleted."""
+    person wrote is logged: only how many links and files were removed."""
 
     def __init__(self, db: Database, *, backups: Path | None, interval_seconds: float) -> None:
         self._db = db
@@ -145,12 +132,13 @@ class DailyPurge:
 
     def run_once(self) -> dict[str, int]:
         result = {
-            "conversations": purge_as_service(self._db),
+            "audit_links": unlink_as_service(self._db),
             "backup_files": purge_backups(self._backups) if self._backups else 0,
         }
         log.info(
-            "retention: %s conversations and %s backup files older than %s days deleted",
-            result["conversations"],
+            "retention: %s audit records lost their link to a conversation and %s backup files were deleted, "
+            "all older than %s days",
+            result["audit_links"],
             result["backup_files"],
             DAYS,
         )
@@ -196,11 +184,15 @@ def main() -> int:
     conversations, whole = backups_due(folder) if folder else ([], [])
     for path in whole:
         print(f"may hold a whole database, older than {DAYS} days, left alone: {path}")
+    print(f"conversations: Cassandra removes each one by itself {DAYS} days after its start; nothing to do here")
     if not args.delete:
-        print(f"{due(owner)} conversations are older than {DAYS} days; nothing was changed (run with --delete)")
+        print(
+            f"{links_due(owner)} audit records older than {DAYS} days still name a conversation; "
+            "nothing was changed (run with --delete)"
+        )
         print(f"{len(conversations)} backup files of conversation tables are older than {DAYS} days")
         return 0
-    print(f"{purge(owner)} conversations older than {DAYS} days were deleted")
+    print(f"{unlink(owner)} audit records older than {DAYS} days lost their link to a conversation")
     print(f"{purge_backups(folder) if folder else 0} backup files of conversation tables were deleted")
     return 0
 

@@ -3,6 +3,11 @@
 Default backend is in-memory SQLite (fast, no services). Set TEST_DATABASE_URL (application
 role) and TEST_MIGRATION_DATABASE_URL (schema owner) to run the same suite on PostgreSQL with
 migrations and row-level security applied; tests marked `postgres` only run there.
+
+Conversations are not in PostgreSQL (step C). Without anything set they are kept in memory. Set
+TEST_CASSANDRA_CONTACT_POINT and TEST_CASSANDRA_PORT and the service under test keeps them on that
+Cassandra node, in a keyspace and with a role made for the run and removed after it; tests marked
+`cassandra` only run then.
 """
 
 from __future__ import annotations
@@ -11,12 +16,14 @@ import json
 import os
 import uuid
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
 import pytest
 from feeltriva_api.consent import current as current_consent
 from feeltriva_api.container import Container, build_container
+from feeltriva_api.conversations import Change, Conversation
 from feeltriva_api.db import Database
 from feeltriva_api.main import create_app
 from feeltriva_api.models import Base
@@ -29,29 +36,9 @@ ROOT = Path(__file__).resolve().parents[1]
 PG_APP = os.environ.get("TEST_DATABASE_URL", "")
 PG_OWNER = os.environ.get("TEST_MIGRATION_DATABASE_URL", "")
 CASSANDRA = os.environ.get("TEST_CASSANDRA_CONTACT_POINT", "")
-# Where the service under test keeps conversations (C3): the PostgreSQL tables unless this says "memory".
-STORE = os.environ.get("TEST_CONVERSATION_STORE", "postgres")
-
-# Tests that read or change the PostgreSQL conversation tables themselves, beside the service. They mean
-# nothing when the service keeps conversations elsewhere, and are skipped then. C9 rewrites them to look
-# through the store. Each was confirmed to fail on the store in memory at its own read of a table, not at an
-# answer of the service (C3, engineering log).
-READS_THE_TABLES = frozenset(
-    {
-        "test_a_conversation_is_deleted_when_it_is_older_than_thirty_days",
-        "test_details_confirmed_in_one_request_come_back_in_the_order_they_were_given",
-        "test_idempotent_replay_returns_the_original_response_once",
-        "test_delete_removes_content_and_returns_an_honest_receipt",
-        "test_free_text_is_encrypted_at_rest",
-        "test_the_list_is_newest_first_and_holds_no_health_content",
-        "test_a_title_is_the_persons_own_text_and_is_kept_encrypted",
-        "test_a_deleted_conversation_is_gone_from_the_list_with_its_title",
-        "test_a_kept_conversation_can_be_read_after_it_has_ended_and_not_changed",
-        "test_a_conversation_that_was_not_kept_cannot_be_read_after_it_has_ended",
-        "test_the_service_deletes_what_is_older_than_thirty_days_under_its_own_role",
-        "test_the_daily_run_starts_with_the_service_and_stops_with_it",
-    }
-)
+# Where the service under test keeps conversations (step C): on the Cassandra node when its address is given, in
+# a keyspace made for the run; otherwise in memory. `TEST_CONVERSATION_STORE` names one of the two outright.
+STORE = os.environ.get("TEST_CONVERSATION_STORE") or ("cassandra" if CASSANDRA else "memory")
 
 
 def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item]) -> None:
@@ -59,10 +46,7 @@ def pytest_collection_modifyitems(config: pytest.Config, items: list[pytest.Item
     skip_archives = pytest.mark.skip(reason="source archives not present in data/raw")
     skip_cassandra = pytest.mark.skip(reason="set TEST_CASSANDRA_CONTACT_POINT (and TEST_CASSANDRA_PORT) to run")
     have_archives = all((ROOT / "data" / "raw" / f"archive({i}).zip").exists() for i in range(11, 17))
-    skip_tables = pytest.mark.skip(reason="reads the PostgreSQL conversation tables; the service is not using them")
     for item in items:
-        if STORE != "postgres" and getattr(item, "originalname", item.name) in READS_THE_TABLES:
-            item.add_marker(skip_tables)
         if "postgres" in item.keywords and not (PG_APP and PG_OWNER):
             item.add_marker(skip_pg)
         if "archives" in item.keywords and not have_archives:
@@ -257,6 +241,23 @@ DEFAULT_ANSWERS = {
     "fx.q.delta": {"value": 5, "unit": "sample units"},
     "fx.q.duration": {"value": 3, "unit": "days"},
 }
+
+
+def stored(container: Container, api: Api, sid: str) -> Conversation:
+    """A conversation as the store holds it, read beside the service."""
+    found = container.conversations.load(f"dev:{api.subject}", uuid.UUID(sid))
+    assert found is not None, "the store holds no such conversation of this caller"
+    return found
+
+
+def restamp(
+    container: Container, api: Api, sid: str, *, started: datetime | None = None, ends: datetime | None = None
+) -> None:
+    """Give a conversation another start or another end: a test's way of letting time pass."""
+    found = stored(container, api, sid)
+    found.session.created_at = started or found.session.created_at
+    found.session.expires_at = ends or found.session.expires_at
+    assert container.conversations.commit(found.session, found.session.observation_version, Change())
 
 
 @pytest.fixture

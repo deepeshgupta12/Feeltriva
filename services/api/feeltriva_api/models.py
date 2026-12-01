@@ -18,9 +18,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     Integer,
-    LargeBinary,
     Numeric,
-    String,
     Text,
     UniqueConstraint,
     Uuid,
@@ -209,98 +207,19 @@ class ReviewNote(Base):
     created_at: Mapped[datetime] = mapped_column(TZ, default=lambda: datetime.now(UTC), server_default=func.now())
 
 
-# ---- private live-session zone (owner-scoped; RLS in PostgreSQL) -------------
-class Session(Base):
-    __tablename__ = "sessions"
-    session_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    owner_subject: Mapped[str] = mapped_column(Text)
-    state: Mapped[str] = mapped_column(Text)
-    observation_version: Mapped[int] = mapped_column(BigInt, default=0)
-    consent_version: Mapped[str] = mapped_column(Text)
-    training_consent: Mapped[bool] = mapped_column(Boolean, default=False)  # a separate choice (M3.16)
-    saved: Mapped[bool] = mapped_column(Boolean, default=False)  # kept in the person's list (M3.10)
-    title_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)  # the person's own title
-    demographics: Mapped[Any] = mapped_column(Json, default=dict)
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-    expires_at: Mapped[datetime] = mapped_column(TZ)
-    deleted_at: Mapped[datetime | None] = mapped_column(TZ)
-
-
-class SessionMessage(Base):
-    __tablename__ = "session_messages"
-    message_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.session_id", ondelete="CASCADE"))
-    role: Mapped[str] = mapped_column(String(16))
-    encrypted_content: Mapped[bytes] = mapped_column(LargeBinary)
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-
-
-class SessionObservation(Base):
-    __tablename__ = "session_observations"
-    observation_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.session_id", ondelete="CASCADE"))
-    message_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("session_messages.message_id", ondelete="SET NULL"))
-    feature_id: Mapped[str | None] = mapped_column(ForeignKey("features.feature_id"))
-    raw_phrase_encrypted: Mapped[bytes | None] = mapped_column(LargeBinary)
-    presence: Mapped[str] = mapped_column(Presence)
-    value: Mapped[Any | None] = mapped_column(Json)
-    modifiers: Mapped[Any] = mapped_column(Json, default=dict)
-    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
-    observation_version: Mapped[int] = mapped_column(BigInt)
-    supersedes: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("session_observations.observation_id"))
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-
-
-class SessionAnswer(Base):
-    __tablename__ = "session_answers"
-    answer_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.session_id", ondelete="CASCADE"))
-    question_id: Mapped[str] = mapped_column(ForeignKey("followup_questions.question_id"))
-    value: Mapped[Any] = mapped_column(Json)
-    observation_version: Mapped[int] = mapped_column(BigInt)
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-
-
-class Assessment(Base):
-    __tablename__ = "assessments"
-    assessment_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("sessions.session_id", ondelete="CASCADE"))
-    observation_version: Mapped[int] = mapped_column(BigInt)
-    status: Mapped[str] = mapped_column(Text)
-    urgency: Mapped[str] = mapped_column(Text)
-    candidates: Mapped[Any] = mapped_column(Json, default=list)
-    unknowns: Mapped[Any] = mapped_column(Json, default=list)
-    evidence_ids: Mapped[Any] = mapped_column(Json, default=list)
-    model_release_id: Mapped[str | None] = mapped_column(Text)
-    knowledge_release_id: Mapped[str | None] = mapped_column(ForeignKey("knowledge_releases.release_id"))
-    rule_bundle_id: Mapped[str | None] = mapped_column(ForeignKey("rule_bundles.bundle_id"))
-    prompt_version: Mapped[str] = mapped_column(Text)
-    provider_model_id: Mapped[str | None] = mapped_column(Text)
-    next_action: Mapped[Any] = mapped_column(Json)
-    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-
-
+# ---- what is recorded of a conversation here ------------------------------------
+# Conversations themselves are kept in Cassandra (step C). PostgreSQL holds only the record of what was done:
+# who, what kind of action, counts and versions. Never what was said.
 class AuditEvent(Base):
     __tablename__ = "audit_events"
     event_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True)
-    session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sessions.session_id", ondelete="SET NULL"))
+    # The number of the conversation in Cassandra. No table here holds it, so nothing here checks it; a
+    # retention run takes it away when the record is 30 days old (migration 0024).
+    session_id: Mapped[uuid.UUID | None] = mapped_column(Uuid)
     actor_subject: Mapped[str] = mapped_column(Text)
     event_type: Mapped[str] = mapped_column(Text)
     redacted_metadata: Mapped[Any] = mapped_column(Json, default=dict)
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
-
-
-class IdempotencyKey(Base):
-    __tablename__ = "idempotency_keys"
-    owner_subject: Mapped[str] = mapped_column(Text, primary_key=True)
-    key: Mapped[str] = mapped_column(Text, primary_key=True)
-    request_hash: Mapped[str] = mapped_column(Text)
-    operation: Mapped[str] = mapped_column(Text)
-    session_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("sessions.session_id", ondelete="CASCADE"))
-    response_status: Mapped[int | None] = mapped_column(Integer)
-    encrypted_response: Mapped[bytes | None] = mapped_column(LargeBinary)
-    state: Mapped[str] = mapped_column(String(16))
-    expires_at: Mapped[datetime] = mapped_column(TZ)
 
 
 class RelationSuggestion(Base):

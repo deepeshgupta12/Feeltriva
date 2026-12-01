@@ -48,13 +48,9 @@ jobs:
         run: uv run ruff check .
       - name: Type check
         run: uv run mypy packages services pipelines
-      - name: Tests on SQLite
+      - name: Tests on SQLite, with conversations kept in memory
         # Tests marked `archives` need the source ZIPs, which are never committed.
         run: uv run pytest -m "not archives"
-      - name: The service's tests again, with conversations kept in memory instead of the tables
-        env:
-          TEST_CONVERSATION_STORE: memory
-        run: uv run pytest tests/api tests/mcp
       - name: Create the least-privilege application role
         run: psql -h localhost -U feeltriva -d feeltriva_test -c "CREATE ROLE feeltriva_app LOGIN PASSWORD 'feeltriva_app_ci'"
       - name: Migrations up, down and up again on a disposable database
@@ -64,27 +60,21 @@ jobs:
           uv run alembic upgrade head
           uv run alembic downgrade base
           uv run alembic upgrade head
-      - name: Tests on PostgreSQL (row-level security, concurrency)
-        env:
-          TEST_DATABASE_URL: ${{ env.APP_URL }}
-          TEST_MIGRATION_DATABASE_URL: ${{ env.OWNER_URL }}
-        run: uv run pytest -m "not archives"
       - name: "Conversation store on Cassandra: set up, then a second run that changes nothing"
         run: |
           uv run python -m feeltriva_api.conversation_schema --wait 300
           uv run python -m feeltriva_api.conversation_schema | tee second-run.txt
           grep -q "nothing to do" second-run.txt
-      - name: Tests on Cassandra (roles, keyspace, migrations, the conversation store)
+      - name: Tests on PostgreSQL and Cassandra (the data and the conversations where the service keeps them)
+        # The whole suite as the service runs: the API, the MCP tools and the contract on Cassandra, row-level
+        # security and requests that arrive together on PostgreSQL, the roles, keyspace and migrations of
+        # the Cassandra node. Each run uses a keyspace and a role of its own.
         env:
+          TEST_DATABASE_URL: ${{ env.APP_URL }}
+          TEST_MIGRATION_DATABASE_URL: ${{ env.OWNER_URL }}
           TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
           TEST_CASSANDRA_PORT: "9043"
-        run: uv run pytest tests/cassandra tests/api/test_conversation_store.py
-      - name: The service's tests again, with conversations kept on Cassandra
-        env:
-          TEST_CONVERSATION_STORE: cassandra
-          TEST_CASSANDRA_CONTACT_POINT: 127.0.0.1
-          TEST_CASSANDRA_PORT: "9043"
-        run: uv run pytest tests/api tests/mcp
+        run: uv run pytest -m "not archives"
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then

@@ -9,7 +9,7 @@ from feeltriva_api.main import create_app
 from feeltriva_llm import UnavailableExtractor
 from starlette.testclient import TestClient
 
-from tests.conftest import DEFAULT_ANSWERS, Api
+from tests.conftest import DEFAULT_ANSWERS, Api, stored
 
 
 def _by_feature(session):
@@ -261,15 +261,10 @@ def test_extraction_outage_saves_nothing(settings, db, api: Api):
     assert (session["observation_version"], session["observations"], session["state"]) == (0, [], "intake")
 
 
-def test_details_confirmed_in_one_request_come_back_in_the_order_they_were_given(api: Api, owner_db):
+def test_details_confirmed_in_one_request_come_back_in_the_order_they_were_given(api: Api, container):
     # BUG-035: two observations written in one request had the same time and no order, so the same flow gave
     # them in either order (seen as REST and MCP disagreeing once in many runs). The wrong order is rare, so the
     # cause is checked itself: every row of one request has its own time, later for each one given later.
-    import uuid
-
-    from feeltriva_api.models import SessionObservation
-    from sqlalchemy import select
-
     for _attempt in range(3):
         session = api.start({"age_years": 30}).json()
         session = api.text(session["session_id"], 0, "I have alpha and beta but no gamma").json()
@@ -293,12 +288,8 @@ def test_details_confirmed_in_one_request_come_back_in_the_order_they_were_given
         assert [o["observation_id"] for o in again["observations"]] == [
             o["observation_id"] for o in confirmed["observations"]
         ]
-        with owner_db.transaction(None, role="migration") as tx:
-            rows = tx.execute(
-                select(SessionObservation.feature_id, SessionObservation.created_at, SessionObservation.confirmed)
-                .where(SessionObservation.session_id == uuid.UUID(session["session_id"]))
-                .order_by(SessionObservation.created_at)
-            ).all()
+        kept = stored(container, api, session["session_id"]).observations
+        rows = [(o.feature_id, o.created_at, o.confirmed) for o in sorted(kept, key=lambda o: o.created_at)]
         for confirmed_rows in (False, True):  # the three found in the text, then the three confirmed together
             times = [at for _feature, at, flag in rows if flag is confirmed_rows]
             assert len(times) == 3 and len(set(times)) == 3

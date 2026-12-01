@@ -182,10 +182,14 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             container.db.ping()
         except Exception:
             return JSONResponse({"status": "unavailable", "database": "down"}, status_code=503)
+        # Conversations are kept elsewhere than the data (step C): the service is ready when both can be reached.
+        if not container.conversations.ready():
+            return JSONResponse({"status": "unavailable", "database": "up", "conversations": "down"}, status_code=503)
         return JSONResponse(
             {
                 "status": "ready",
                 "database": "up",
+                "conversations": "up",
                 "clinical_mode": settings.clinical_mode_enabled,
                 "release": container.bundle.rules_version,
                 "synthetic_release": container.bundle.synthetic,

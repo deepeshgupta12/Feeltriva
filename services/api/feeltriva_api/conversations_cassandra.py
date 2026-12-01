@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import json
+import threading
 import uuid
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
@@ -143,34 +144,89 @@ def _id(value: str | None) -> uuid.UUID | None:
 
 
 class CassandraConversationStore:
-    def __init__(self, session: Session, cipher: FieldCipher, *, key_seconds: int, cluster: Cluster | None = None):
-        self._session, self._cipher, self._cluster = session, cipher, cluster
+    def __init__(
+        self,
+        cipher: FieldCipher,
+        *,
+        key_seconds: int,
+        connect: Callable[[], tuple[Cluster, Session]],
+    ) -> None:
+        self._cipher, self._connect = cipher, connect
         # A retry key is removed by the node itself some time after the service stops answering from it.
         self._key_seconds = key_seconds
-        self._q: dict[str, PreparedStatement] = {name: session.prepare(text) for name, text in CQL.items()}
-        self._settled: dict[str, PreparedStatement] = {}
-        for name in ("head", "held"):
-            # The same reading, asked so that a conditional write still under way is finished first.
-            settled = session.prepare(CQL[name])
-            settled.consistency_level = ConsistencyLevel.LOCAL_SERIAL
-            self._settled[name] = settled
+        self._opening = threading.Lock()
+        self._cluster: Cluster | None = None
+        self._live: Session | None = None
+        self._prepared: dict[str, PreparedStatement] = {}
+        self._prepared_settled: dict[str, PreparedStatement] = {}
+
+    @classmethod
+    def later(cls, settings: Settings, cipher: FieldCipher) -> CassandraConversationStore:
+        """A store on the node of the settings, as the application's role, which may read and write in the
+        conversation keyspace and nothing else. The connection is made when the store is first used."""
+
+        def connect() -> tuple[Cluster, Session]:
+            cluster = cs.cluster(settings, cs.app_credentials(settings))
+            try:
+                session = cluster.connect(settings.cassandra_keyspace)
+            except Exception:
+                cluster.shutdown()
+                raise
+            session.use_client_timestamp = False  # the node stamps every write (BUG-042)
+            return cluster, session
+
+        return cls(cipher, key_seconds=settings.idempotency_ttl_minutes * 60 + 3600, connect=connect)
 
     @classmethod
     def open(cls, settings: Settings, cipher: FieldCipher) -> CassandraConversationStore:
-        """A store on the node of the settings, as the application's role, which may read and write in the
-        conversation keyspace and nothing else."""
-        cluster = cs.cluster(settings, cs.app_credentials(settings))
-        try:
-            session = cluster.connect(settings.cassandra_keyspace)
-        except Exception:
-            cluster.shutdown()
-            raise
-        session.use_client_timestamp = False  # the node stamps every write (BUG-042)
-        return cls(session, cipher, key_seconds=settings.idempotency_ttl_minutes * 60 + 3600, cluster=cluster)
+        """The same store, connected now. A node that cannot be reached is an error here."""
+        store = cls.later(settings, cipher)
+        store._opened()
+        return store
+
+    def _opened(self) -> Session:
+        if self._live is None:
+            with self._opening:
+                if self._live is None:
+                    cluster, session = self._connect()
+                    prepared = {name: session.prepare(text) for name, text in CQL.items()}
+                    settled: dict[str, PreparedStatement] = {}
+                    for name in ("head", "held"):
+                        # The same reading, asked so that a conditional write still under way is finished first.
+                        settled[name] = session.prepare(CQL[name])
+                        settled[name].consistency_level = ConsistencyLevel.LOCAL_SERIAL
+                    self._cluster, self._prepared, self._prepared_settled = cluster, prepared, settled
+                    self._live = session
+        return self._live
+
+    @property
+    def _session(self) -> Session:
+        return self._opened()
+
+    @property
+    def _q(self) -> dict[str, PreparedStatement]:
+        self._opened()
+        return self._prepared
+
+    @property
+    def _settled(self) -> dict[str, PreparedStatement]:
+        self._opened()
+        return self._prepared_settled
 
     def close(self) -> None:
-        if self._cluster is not None:
-            self._cluster.shutdown()
+        with self._opening:
+            if self._cluster is not None:
+                self._cluster.shutdown()
+            self._cluster, self._live = None, None
+
+    def ready(self) -> bool:
+        try:
+            # A reading of the list of a caller that does not exist: it finds nothing, and it is answered
+            # only when the node is there and the application's role may read the keyspace.
+            self._session.execute(self._q["list"], ("(readiness check)", 1)).one()
+            return True
+        except Exception:  # the readiness check reports; it does not fail
+            return False
 
     # ------------------------------------------------------------------ what is stored, and how it is read back
     def _seal(self, value: dict[str, Any]) -> bytes:

@@ -1,5 +1,11 @@
-"""Guarantees that only exist in PostgreSQL: forced row-level security for the application
-role and transactional observation versions under real concurrency."""
+"""Guarantees that are PostgreSQL's own: a least-privilege application role, and forced row-level security
+on what PostgreSQL still holds about a caller, the record of what was done. And two that need a real database
+beside the conversation store: requests that arrive together.
+
+Conversations themselves are not in PostgreSQL since C9. What stood behind them here (row-level security on
+six tables, a unique index against a forked correction chain) is replaced by what the conversation store
+keeps, and that is checked on the store: `tests/api/test_conversation_store.py`, `tests/unit/test_conversation_cql.py`,
+`tests/cassandra`."""
 
 from __future__ import annotations
 
@@ -13,7 +19,14 @@ from sqlalchemy.exc import DBAPIError
 from tests.conftest import Api
 
 pytestmark = pytest.mark.postgres
-CHILD_TABLES = ["session_messages", "session_observations", "assessments", "idempotency_keys", "audit_events"]
+WERE_CONVERSATION_TABLES = [
+    "sessions",
+    "session_messages",
+    "session_observations",
+    "session_answers",
+    "assessments",
+    "idempotency_keys",
+]
 
 
 def test_application_role_is_not_privileged(db):
@@ -27,48 +40,46 @@ def test_application_role_is_not_privileged(db):
     assert tuple(row) == (False, False, False, False) and owns == 0
 
 
-def test_rls_hides_other_owners_rows_even_without_a_where_clause(db, api: Api, other: Api):
+def test_no_table_in_postgresql_holds_a_conversation(owner_db, api: Api):
+    # A whole exchange is made first, so that anything the service still wrote here would be found.
+    session = api.confirm_all(api.text(api.start({"age_years": 30}).json()["session_id"], 0, "alpha").json())
+    api.assess(session["session_id"], session["observation_version"])
+    with owner_db.engine.connect() as conn:
+        tables = {row[0] for row in conn.execute(text("SELECT tablename FROM pg_tables WHERE schemaname = 'public'"))}
+        pointing = conn.execute(
+            text(
+                "SELECT count(*) FROM pg_constraint WHERE contype = 'f' "
+                "AND conrelid IN ('audit_events'::regclass, 'assessment_feedback'::regclass)"
+            )
+        ).scalar_one()
+    assert not tables & set(WERE_CONVERSATION_TABLES)
+    assert pointing == 0  # the records that name a conversation or an assessment are not tied to a table here
+    assert api.get(session["session_id"]).status_code == 200  # and the conversation is kept, elsewhere
+
+
+def test_rls_hides_other_callers_audit_records_even_without_a_where_clause(db, api: Api, other: Api):
     mine = api.text(api.start({"age_years": 30}).json()["session_id"], 0, "alpha").json()
     theirs = other.text(other.start({"age_years": 30}).json()["session_id"], 0, "alpha").json()
-    api.assess(mine["session_id"], 1)
-    other.assess(theirs["session_id"], 1)
 
     with db.transaction(f"dev:{api.subject}") as tx:
-        visible = {str(r[0]) for r in tx.execute(text("SELECT session_id FROM sessions"))}
-        assert visible == {mine["session_id"]}  # unfiltered query, still only the caller's session
-        for table in CHILD_TABLES:
-            column = "session_id"
-            ids = {str(r[0]) for r in tx.execute(text(f"SELECT {column} FROM {table} WHERE {column} IS NOT NULL"))}
-            assert ids == {mine["session_id"]}, table
-        # Cross-owner writes affect nothing.
+        visible = {str(r[0]) for r in tx.execute(text("SELECT session_id FROM audit_events"))}
+        assert visible == {mine["session_id"]}  # unfiltered query, still only the caller's records
+        # A change to someone else's record affects nothing.
         hijack = tx.execute(
-            text("UPDATE sessions SET state = 'closed' WHERE session_id = :s"), {"s": theirs["session_id"]}
+            text("UPDATE audit_events SET session_id = NULL WHERE session_id = :s"), {"s": theirs["session_id"]}
         )
-        wipe = tx.execute(text("DELETE FROM session_observations WHERE session_id = :s"), {"s": theirs["session_id"]})
-        assert hijack.rowcount == 0 and wipe.rowcount == 0
-
+        assert hijack.rowcount == 0
     with db.transaction(None) as tx:  # no caller bound to the transaction: nothing is visible
-        assert tx.execute(text("SELECT count(*) FROM sessions")).scalar_one() == 0
-    assert other.get(theirs["session_id"]).json()["state"] == "clarifying"
+        assert tx.execute(text("SELECT count(*) FROM audit_events")).scalar_one() == 0
+    with db.transaction(f"dev:{other.subject}") as tx:
+        assert {str(r[0]) for r in tx.execute(text("SELECT session_id FROM audit_events"))} == {theirs["session_id"]}
 
 
-def test_rls_blocks_inserting_rows_for_another_owner_or_session(db, api: Api, other: Api):
-    theirs = other.start({"age_years": 30}).json()["session_id"]
+def test_rls_blocks_adding_an_audit_record_in_someone_elses_name(db, api: Api, other: Api):
     with pytest.raises(DBAPIError, match="row-level security"), db.transaction(f"dev:{api.subject}") as tx:
         tx.execute(
-            text(
-                "INSERT INTO sessions(session_id, owner_subject, state, consent_version, expires_at) "
-                "VALUES (:i, :o, 'intake', 'c', now() + interval '1 hour')"
-            ),
+            text("INSERT INTO audit_events(event_id, actor_subject, event_type) VALUES (:i, :o, 'session_started')"),
             {"i": str(uuid.uuid4()), "o": f"dev:{other.subject}"},
-        )
-    with pytest.raises(DBAPIError, match="row-level security"), db.transaction(f"dev:{api.subject}") as tx:
-        tx.execute(
-            text(
-                "INSERT INTO session_observations(observation_id, session_id, presence, observation_version) "
-                "VALUES (:i, :s, 'present', 1)"
-            ),
-            {"i": str(uuid.uuid4()), "s": theirs},
         )
 
 
@@ -78,9 +89,10 @@ def test_application_role_cannot_alter_reference_or_schema(db):
         "DELETE FROM features",
         "DELETE FROM rule_bundles",
         "INSERT INTO diseases(disease_id, preferred_name, status) VALUES ('x', 'x', 'approved')",
-        "DROP TABLE sessions",
-        "ALTER TABLE sessions DISABLE ROW LEVEL SECURITY",
+        "DROP TABLE audit_events",
+        "ALTER TABLE audit_events DISABLE ROW LEVEL SECURITY",
         "DELETE FROM audit_events",
+        "UPDATE audit_events SET event_type = 'x'",
     ):
         with pytest.raises(DBAPIError, match="permission denied|must be owner"), db.transaction("dev:x") as tx:
             tx.execute(text(statement))
@@ -132,16 +144,3 @@ def test_concurrent_identical_retries_apply_once(client, api: Api):
     assert any(status == 200 for status, _ in results)
     assert api.get(sid).json()["observation_version"] == 1
     assert api.text(sid, 0, "alpha", key=key).status_code == 200  # a later retry replays
-
-
-def test_database_rejects_a_forked_correction_chain(owner_db, api: Api):
-    session = api.text(api.start({"age_years": 30}).json()["session_id"], 0, "alpha").json()
-    target = session["observations"][0]["observation_id"]
-    insert = text(
-        "INSERT INTO session_observations(observation_id, session_id, presence, observation_version, supersedes) "
-        "VALUES (:i, :s, 'absent', 2, :t)"
-    )
-    with owner_db.transaction(None) as tx:
-        tx.execute(insert, {"i": str(uuid.uuid4()), "s": session["session_id"], "t": target})
-    with pytest.raises(DBAPIError, match="session_observations_supersedes_uidx"), owner_db.transaction(None) as tx:
-        tx.execute(insert, {"i": str(uuid.uuid4()), "s": session["session_id"], "t": target})

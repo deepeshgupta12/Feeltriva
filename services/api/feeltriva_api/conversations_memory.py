@@ -115,6 +115,9 @@ class MemoryConversationStore:
                 for c in mine[:limit]
             ]
 
+    def ready(self) -> bool:
+        return True
+
     # -- for tests: what is held, without going through the service ------------------------------------
     def transcript(self, owner: str, session_id: uuid.UUID) -> list[StoredMessage]:
         with self._lock:

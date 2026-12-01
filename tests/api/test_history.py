@@ -8,9 +8,7 @@ import uuid
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
-from feeltriva_api.models import Session
-
-from tests.conftest import CONSENT, DEFAULT_ANSWERS, Api
+from tests.conftest import CONSENT, DEFAULT_ANSWERS, Api, restamp, stored
 
 SECRET_TITLE = "Tuesday evening PRIVATE-TITLE"
 
@@ -31,10 +29,9 @@ def change(api: Api, sid: str, **body: Any) -> Any:
     return api.client.patch(f"/v1/sessions/{sid}", headers=api.headers(None), json=body)
 
 
-def end(owner_db, sid: str) -> None:
+def end(container, api: Api, sid: str) -> None:
     """The time in which the conversation could be changed is put in the past, as it is a day after its start."""
-    with owner_db.transaction(None, role="migration") as tx:
-        tx.get(Session, uuid.UUID(sid)).expires_at = datetime.now(UTC) - timedelta(minutes=1)
+    restamp(container, api, sid, ends=datetime.now(UTC) - timedelta(minutes=1))
 
 
 def test_a_conversation_is_listed_only_when_the_person_chose_to_keep_it(api: Api, client, validate_contract):
@@ -67,12 +64,11 @@ def test_a_conversation_is_listed_only_when_the_person_chose_to_keep_it(api: Api
     assert [entry["session_id"] for entry in listed(api)] == [plain["session_id"]]
 
 
-def test_the_list_is_newest_first_and_holds_no_health_content(api: Api, owner_db):
+def test_the_list_is_newest_first_and_holds_no_health_content(api: Api, container):
     first, second, third = (start(api, saved=True)["session_id"] for _ in range(3))
     # Starts a minute apart, so that the order is by the start and not by chance.
-    with owner_db.transaction(None, role="migration") as tx:
-        for minutes, sid in enumerate((first, second, third)):
-            tx.get(Session, uuid.UUID(sid)).created_at = datetime.now(UTC) - timedelta(minutes=10 - minutes)
+    for minutes, sid in enumerate((first, second, third)):
+        restamp(container, api, sid, started=datetime.now(UTC) - timedelta(minutes=10 - minutes))
     assert [entry["session_id"] for entry in listed(api)] == [third, second, first]
 
     api.confirm_all(api.text(first, 0, "I have alpha, private words").json())
@@ -92,7 +88,7 @@ def test_another_caller_sees_nothing_and_can_change_nothing(api: Api, other: Api
     assert [(entry["session_id"], entry["title"]) for entry in listed(api)] == [(sid, "Mine")]
 
 
-def test_a_title_is_the_persons_own_text_and_is_kept_encrypted(api: Api, owner_db, validate_contract):
+def test_a_title_is_the_persons_own_text_and_is_kept_encrypted(api: Api, container, validate_contract):
     sid = start(api, saved=True)["session_id"]
     titled = change(api, sid, title=f"  {SECRET_TITLE}  ")
     assert titled.status_code == 200
@@ -100,9 +96,8 @@ def test_a_title_is_the_persons_own_text_and_is_kept_encrypted(api: Api, owner_d
     assert titled.json()["title"] == SECRET_TITLE  # as given, without the spaces around it
     assert api.get(sid).json()["title"] == SECRET_TITLE
     assert listed(api)[0]["title"] == SECRET_TITLE
-    with owner_db.transaction(None, role="migration") as tx:
-        stored = tx.get(Session, uuid.UUID(sid)).title_encrypted
-    assert stored and SECRET_TITLE.encode() not in stored and b"PRIVATE-TITLE" not in stored
+    kept = stored(container, api, sid).session.title_encrypted
+    assert kept and SECRET_TITLE.encode() not in kept and b"PRIVATE-TITLE" not in kept
 
     for body in ({"title": "x" * 81}, {}, {"saved": None}, {"title": "ok", "state": "closed"}):
         refused = change(api, sid, **body)
@@ -118,16 +113,16 @@ def test_a_title_is_the_persons_own_text_and_is_kept_encrypted(api: Api, owner_d
     assert "title" not in listed(api)[0]
 
 
-def test_a_deleted_conversation_is_gone_from_the_list_with_its_title(api: Api, owner_db):
+def test_a_deleted_conversation_is_gone_from_the_list_with_its_title(api: Api, container):
     keep, gone = (start(api, saved=True)["session_id"] for _ in range(2))
     change(api, gone, title=SECRET_TITLE)
     assert {entry["session_id"] for entry in listed(api)} == {keep, gone}
     assert api.delete(gone).status_code == 200
     assert [entry["session_id"] for entry in listed(api)] == [keep]
     assert change(api, gone, saved=True).status_code == 404  # it cannot be brought back
-    with owner_db.transaction(None, role="migration") as tx:
-        row = tx.get(Session, uuid.UUID(gone))
-        assert row.title_encrypted is None and row.saved is False and row.deleted_at is not None
+    # Nothing of it is left where conversations are kept: not the conversation, so not its title either.
+    assert container.conversations.load(f"dev:{api.subject}", uuid.UUID(gone)) is None
+    assert [k.session.session_id for k in container.conversations.kept(f"dev:{api.subject}", 10)] == [uuid.UUID(keep)]
 
 
 def test_a_summary_is_available_while_the_result_is_of_the_details_as_they_stand(api: Api):
@@ -157,13 +152,13 @@ def test_a_summary_is_available_while_the_result_is_of_the_details_as_they_stand
     assert listed(api)[0]["summary_available"] is False
 
 
-def test_a_kept_conversation_can_be_read_after_it_has_ended_and_not_changed(api: Api, owner_db):
+def test_a_kept_conversation_can_be_read_after_it_has_ended_and_not_changed(api: Api, container):
     session = start(api, saved=True, demographics={"age_years": 30})
     sid = session["session_id"]
     session = api.answer_all(api.confirm_all(api.text(sid, 0, "I have alpha").json()), DEFAULT_ANSWERS)
     version = session["observation_version"]
     result = api.assess(sid, version).json()
-    end(owner_db, sid)
+    end(container, api, sid)
 
     entry = listed(api)[0]
     assert (entry["session_id"], entry["ended"], entry["summary_available"]) == (sid, True, True)
@@ -186,15 +181,15 @@ def test_a_kept_conversation_can_be_read_after_it_has_ended_and_not_changed(api:
     assert listed(api) == []
 
 
-def test_a_conversation_that_was_not_kept_cannot_be_read_after_it_has_ended(api: Api, owner_db):
+def test_a_conversation_that_was_not_kept_cannot_be_read_after_it_has_ended(api: Api, container):
     sid = start(api, demographics={"age_years": 30})["session_id"]
     api.text(sid, 0, "I have alpha")
-    end(owner_db, sid)
+    end(container, api, sid)
     for refused in (api.get(sid), api.next_question(sid, 1), api.summary(sid, 1)):
         assert (refused.status_code, refused.json()["code"]) == (403, "session_expired")
     # Taking a kept conversation out of the list after its end closes it in the same way.
     kept = start(api, saved=True)["session_id"]
-    end(owner_db, kept)
+    end(container, api, kept)
     assert api.get(kept).status_code == 200
     assert change(api, kept, saved=False).status_code == 200
     assert api.get(kept).json()["code"] == "session_expired"

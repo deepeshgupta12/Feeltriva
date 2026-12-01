@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step C8 (2026-12-01).
+Last updated after sub-steps C9 and C10 (2026-12-01).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -127,7 +127,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | R8 | Disease → narrative statements | Done | M1.4, M1.5 |
 | R9 | Statement ↔ source record | Done | M1.4, M1.5 |
 | R10 | Knowledge release → evidence chunks | Done (pending knowledge set `knowledge-import-0` with 3,651 chunks). Approved statements and evidence can be published as an immutable knowledge release (M2.5c3); none is published. The chunks have no review status and are in no release | M1.10, M2.5c3; M2.5e |
-| R11 | Session → observations, answers, assessments | Done (moving to Cassandra) | M3.3; C |
+| R11 | Session → observations, answers, assessments | Done. Kept in Cassandra since C9, one partition per conversation; the PostgreSQL tables of M3.3 are gone | M3.3; C3 – C10 |
 | R12 | Assessment → model, rules, knowledge releases | Partial (IDs recorded; no real releases) | M3.3; M2.5, L9 |
 
 ### 2.4 Serving and ML exports
@@ -178,7 +178,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |
 | S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No provider is called. Terms not documented | M5.1 |
 | S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. The separate consent is recorded with each session, off unless given, and stays optional by the owner's decision (M3.16, E115). Nothing reads it yet | M3.16; L1 |
-| S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Partial | 30 days, decided by the owner (E33) and stated in the terms. Built for the store in use (PostgreSQL): the running service deletes what is older, once a day, and a test holds 31 days against 29.9; backup files of conversation tables in the backup folder go with them (M3.16, M3.16b). The receipt wording is honest. Not done: backups held outside that folder; the same on Cassandra | M3.16, M3.16b; C8, M6.4 |
+| S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Partial | 30 days, decided by the owner (E33) and stated in the terms. Built for the store in use (PostgreSQL): the running service deletes what is older, once a day, and a test holds 31 days against 29.9; backup files of conversation tables in the backup folder go with them (M3.16, M3.16b). The receipt wording is honest. Since C8 and C9 the conversation is on Cassandra, which removes it 30 days after its start by itself, with its own copies of removed tables; the service's daily run takes the conversation's number off audit records older than 30 days. Not done: backups held outside the backup folder or by a hosting provider; a copy of the node's files taken by hand (the backup command of C11) | M3.16, M3.16b; C8, C9; C11, M6.4 |
 | S8 | Prompt injection cannot override rules or expose another session | Missing | No LLM in the loop yet; no fixtures | M5.4 |
 | S9 | Incident response and access audit trails | Partial | Audit events exist. No incident plan | **M6.6 new** |
 
@@ -307,7 +307,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Instruction | Status | Sub-step |
 |---|---|---|---|
-| U1 | Conversations in Cassandra; everything conversational moves | Partial: the service works through one storage interface (C3), the Cassandra node and tables exist (C2) and the Cassandra store is built and tested on the node (C4 – C7); the running service still keeps conversations in PostgreSQL until it is switched (C9) | C1 – C12 |
+| U1 | Conversations in Cassandra; everything conversational moves | Done for the service: every conversation is kept on Cassandra and no table in PostgreSQL holds one (C3 – C10). Open: operations for more than one node (C11) and the check of references between the two stores (C12) | C1 – C12 |
 | U2 | PostgreSQL is the source of truth for data; new entities learned from conversations are written there carefully | Missing | L3a – L3c |
 | U3 | Product and model learn and evolve; a person approves go-live | Missing | L |
 | U4 | Impact analysis before every code change | In force | `CLAUDE.md` |
@@ -315,11 +315,11 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | U6 | Backend and frontend kept running for the owner | In force | — |
 | U7 | Repository public on the owner's GitHub with description, topics, CI | Done | M0.8 |
 | U8 | Consent taken from users (E32) | Done; the owner accepted the wording of the terms on 2026-11-30 | M3.16, M3.16a |
-| U9 | Conversations kept 30 days (E33) | Partial: kept 30 days and then deleted by the running service, for the store in use (M3.16, M3.16b). On Cassandra the node removes a conversation 30 days after its start by itself, and its own copies of removed tables after 30 days (C8); the service is switched to it in C9 | M3.16, M3.16b; C8 |
+| U9 | Conversations kept 30 days (E33) | Done: Cassandra removes a conversation 30 days after its start by itself, and its own copies of removed tables after 30 days (C8); the audit record loses its link to the conversation when it is 30 days old (C9). Not done: a copy of the node's files taken by hand has an end only if it is given one (C11) | M3.16, M3.16b; C8, C9; C11 |
 | U10 | Feature meanings derived from the supplied data (E34) | Done as proposals; 51 headings listed for the owner | M2.7 |
 | U11 | Urgency rules drafted by the assistant, approved by the owner (E39) | Approved by the owner, not published | 20 rules from published warning signs, each with its basis, stored `pending` and not served (M2.10). The finished text for approval and its approval record are in `docs/review/urgency_rules_final.md` (M2.10a). The owner approved all 20 rules and the rule set on 2026-11-23 (E78), recorded through the review path (M2.5a, M2.5a1); published as release 1 on the owner's instruction (E80, M2.5b1); the serving bundle holding them is assembled (M2.5f) and not served | M2.10, M2.10a, M2.5a, M2.5a1, M2.5b, M2.5f |
 | U12 | Claude API as the language model (E46) | Missing | M5.1 |
-| U13 | Cassandra self-hosted inside this repository (E47) | Partial: the node, its roles, the keyspace and the tables are built (C2); nothing in the service uses them yet; the interface a Cassandra store plugs into is built (C3) | C2; C3 – C12 |
+| U13 | Cassandra self-hosted inside this repository (E47) | Done for development and CI: one node in the compose file with logins on, set up by a command of this repository, used by the service for every conversation (C2 – C10). Not done: more than one node, encryption on the connection, production passwords (C11, M0.10, M6.4) | C2 – C10; C11 |
 | U14 | Not live for now; the whole handoff is built end to end (E45) | In force | all steps |
 | U15 | External cases are also used for training, split once (E35) | Missing | M4.3 |
 | U16 | Standard vocabularies ICD-11, LOINC and SNOMED CT for diseases, symptoms, history, lifestyle and measurements (E51) | Partial: ICD-11 and LOINC links stored as pending candidates (571 and 10; M2.11). SNOMED CT could not be obtained by the owner; in its place HPO and MONDO links are stored as pending candidates (573 and 594; M2.14, E60, and the owner's confirmed readings of abbreviated labels, M2.15, E61). 680 of 960 disease labels and 300 of 738 named terms have at least one candidate; none is approved, and the 223 question sentences are not looked up as names. On the owner's instruction the SNOMED CT and ICD-11 identifiers that MONDO marks equivalent were imported as pending candidates (527 SNOMED CT, 172 ICD-11 MMS, 46 ICD-11 foundation; M2.16, E62): 475 disease labels have an ICD-11 candidate and 501 a SNOMED CT identifier. No code is shown to a user (E63). Links can be decided through the review API; the owner has decided 11 (5 approved, 6 rejected; M2.17, E64) | M2.11, M2.14, M2.15, M2.16, M2.17 |

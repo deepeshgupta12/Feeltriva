@@ -1,8 +1,8 @@
 """What every conversation store has to keep (C3), checked on each store through the interface alone.
 
 The service's own tests prove the service on a store. These prove the stores: the same checks run on the
-store in memory, on the store over the PostgreSQL tables, and on the Cassandra store (C4 to C7) when the
-node's address is given (`TEST_CASSANDRA_CONTACT_POINT`, `TEST_CASSANDRA_PORT`).
+store in memory and on the Cassandra store when the node's address is given
+(`TEST_CASSANDRA_CONTACT_POINT`, `TEST_CASSANDRA_PORT`).
 All content here is invented (`fx.*` items of the test rule set).
 """
 
@@ -26,7 +26,6 @@ from feeltriva_api.conversations import (
     StoredSession,
 )
 from feeltriva_api.conversations_memory import MemoryConversationStore
-from feeltriva_api.conversations_sql import SqlConversationStore
 
 NOW = datetime(2026, 12, 1, 9, 0, tzinfo=UTC)
 LATER = NOW + timedelta(hours=24)
@@ -62,11 +61,11 @@ def on_cassandra() -> Iterator[ConversationStore]:
         session.execute(f"DROP ROLE IF EXISTS {settings.cassandra_username}")
 
 
-@pytest.fixture(params=["memory", "sql", pytest.param("cassandra", marks=pytest.mark.cassandra)])
-def store(request, db) -> ConversationStore:
+@pytest.fixture(params=["memory", pytest.param("cassandra", marks=pytest.mark.cassandra)])
+def store(request) -> ConversationStore:
     if request.param == "cassandra":
         return request.getfixturevalue("on_cassandra")
-    return MemoryConversationStore() if request.param == "memory" else SqlConversationStore(db)
+    return MemoryConversationStore()
 
 
 def someone() -> str:
@@ -186,6 +185,10 @@ def test_a_correction_replaces_what_it_corrects_and_keeps_it_on_record(store: Co
     assert loaded.current() == [corrected, other]
 
 
+def test_a_store_says_whether_it_can_be_reached(store: ConversationStore):
+    assert store.ready() is True
+
+
 def test_what_is_loaded_is_a_copy(store: ConversationStore):
     owner = someone()
     session = started(store, owner)
@@ -295,9 +298,7 @@ def test_the_list_holds_only_what_was_kept_newest_first_and_says_whether_a_resul
     assert store.load(owner, new.session_id) is not None
 
 
-def test_of_changes_that_arrive_together_for_one_version_one_is_stored(request, store: ConversationStore, db):
-    if isinstance(store, SqlConversationStore) and not db.is_postgres:
-        pytest.skip("the SQLite of the tests is one connection; PostgreSQL proves this for the tables")
+def test_of_changes_that_arrive_together_for_one_version_one_is_stored(store: ConversationStore):
     owner = someone()
     session = started(store, owner)
     barrier, outcomes = threading.Barrier(6), []
@@ -320,9 +321,7 @@ def test_of_changes_that_arrive_together_for_one_version_one_is_stored(request, 
     assert after is not None and after.session.observation_version == 1 and len(after.observations) == 1
 
 
-def test_of_requests_that_arrive_together_with_one_key_one_holds_it(store: ConversationStore, db):
-    if isinstance(store, SqlConversationStore) and not db.is_postgres:
-        pytest.skip("the SQLite of the tests is one connection; PostgreSQL proves this for the tables")
+def test_of_requests_that_arrive_together_with_one_key_one_holds_it(store: ConversationStore):
     owner, key, session_id = someone(), uuid.uuid4().hex, uuid.uuid4()
     barrier, outcomes = threading.Barrier(5), []
 

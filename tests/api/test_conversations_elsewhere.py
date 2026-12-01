@@ -1,11 +1,11 @@
-"""When the service keeps conversations outside PostgreSQL (C4 to C7), nothing of a conversation is left in
-PostgreSQL, and what Cassandra holds cannot be read without the service's key.
+"""Conversations are not kept in PostgreSQL (step C): what PostgreSQL holds of one is the record of what was
+done, without content; a deleted conversation is unreadable on every path; and what Cassandra holds cannot be
+read without the service's key.
 
-These run when `TEST_CONVERSATION_STORE` names another store than the PostgreSQL tables:
+They run on whatever store the tests use: in memory, or on the Cassandra node when its address is given.
 
-    TEST_CONVERSATION_STORE=memory uv run pytest tests/api tests/mcp
-    TEST_CONVERSATION_STORE=cassandra TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 \\
-      uv run pytest tests/api tests/mcp
+    uv run pytest tests/api/test_conversations_elsewhere.py
+    TEST_CASSANDRA_CONTACT_POINT=127.0.0.1 TEST_CASSANDRA_PORT=9043 uv run pytest tests/api/test_conversations_elsewhere.py
 
 All content is invented (`fx.*` items of the test rule set).
 """
@@ -15,23 +15,20 @@ from __future__ import annotations
 import uuid
 
 import pytest
-from feeltriva_api.models import (
-    Assessment,
-    AuditEvent,
-    IdempotencyKey,
-    Session,
-    SessionAnswer,
-    SessionMessage,
-    SessionObservation,
-)
+from feeltriva_api.models import AuditEvent, Base
 from feeltriva_api.settings import Settings
-from sqlalchemy import func, select
+from sqlalchemy import select
 
 from tests.conftest import CONSENT, DEFAULT_ANSWERS, STORE, Api
 
-pytestmark = pytest.mark.skipif(STORE == "postgres", reason="the service is keeping conversations in PostgreSQL")
-
-CONVERSATION_TABLES = (Session, SessionMessage, SessionObservation, SessionAnswer, Assessment, IdempotencyKey)
+WERE_CONVERSATION_TABLES = {
+    "sessions",
+    "session_messages",
+    "session_observations",
+    "session_answers",
+    "assessments",
+    "idempotency_keys",
+}
 PHRASE = "alpha-marker-plaintext-check alpha"
 
 
@@ -54,16 +51,12 @@ def _whole_conversation(api: Api) -> dict:
     return session
 
 
-def test_nothing_of_a_conversation_is_written_to_the_postgresql_tables(api: Api, owner_db):
-    def counts() -> list[int]:
-        with owner_db.transaction(None, role="migration") as tx:
-            return [tx.scalar(select(func.count()).select_from(model)) or 0 for model in CONVERSATION_TABLES]
-
-    before = counts()
+def test_postgresql_holds_of_a_conversation_only_the_record_of_what_was_done(api: Api, owner_db):
+    # The service's own description of its tables has none for a conversation. (That the database has none
+    # either is checked on PostgreSQL itself: tests/postgres.)
+    assert not set(Base.metadata.tables) & WERE_CONVERSATION_TABLES
     session = _whole_conversation(api)
     assert api.get(session["session_id"]).status_code == 200  # it is kept, elsewhere
-    assert counts() == before
-    # The record of what was done is in PostgreSQL as before, and still holds no content.
     with owner_db.transaction(None, role="migration") as tx:
         events = list(
             tx.execute(select(AuditEvent).where(AuditEvent.session_id == uuid.UUID(session["session_id"]))).scalars()
@@ -71,7 +64,9 @@ def test_nothing_of_a_conversation_is_written_to_the_postgresql_tables(api: Api,
     assert {"session_started", "observations_submitted", "answer_submitted", "assessment_created"} <= {
         e.event_type for e in events
     }
-    assert "alpha" not in " ".join(str(e.redacted_metadata) for e in events)
+    # Kinds of action, counts and versions. Nothing that was said.
+    said = " ".join(str(e.redacted_metadata) for e in events)
+    assert "alpha" not in said and "title-marker" not in said and "age_years" not in said
 
 
 def test_a_deleted_conversation_is_unreadable_on_every_path_and_the_receipt_claims_no_more(api: Api):

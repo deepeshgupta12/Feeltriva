@@ -1,9 +1,10 @@
 # Conversation store on Apache Cassandra — design for sub-step C1
 
 Status: **boundary confirmed by the owner on 2026-11-16** (decisions E25, E27, E28 in
-`DECISIONS.md`). Built so far: the node, roles, keyspace and tables (C2) and the interface the
-service works through (C3, section 7a), and the store itself (C4 to C7, section 4a). The
-service's default is still the PostgreSQL tables (M3.3) until it is switched in C9.
+`DECISIONS.md`). Built: the node, roles, keyspace and tables (C2), the interface the service
+works through (C3, section 7a), the store (C4 to C7, section 4a), the 30 days (C8, section
+5), and the switch (C9, C10): **the service keeps conversations here and the six PostgreSQL
+tables of section 1 are gone.** Open: operations (C11) and the check of references (C12).
 
 ## 1. What moves and what stays
 
@@ -189,9 +190,12 @@ the top of that file. Migration `0002_conversation_store.cql` adds three columns
   judged by whether the request's answer row is there.
 - **Not used, left in place:** `session.supersedes`, and in `session_by_owner` the columns
   `state`, `saved`, `title_enc`, `expires_at`, `deleted_at`.
-- **Until C9** the store cannot be used beside PostgreSQL: the audit table's foreign key to
-  `sessions` refuses the audit record of a conversation that has no row there. The service
-  refuses to start that way. With SQLite (tests) it runs.
+- **The audit record** stays in PostgreSQL and names the conversation by its number. Until C9
+  a foreign key tied that number to the `sessions` table; migration 0024 removed it with the
+  table.
+- **The connection is made on first use**, not when the service starts. The readiness check
+  (`/readyz`) asks the store and answers 503 with `"conversations": "down"` when the node
+  cannot be reached.
 
 Measured on the development node, idle: a start, a change and a read together take about
 24 ms (median of 30; slowest 71 ms).
@@ -217,8 +221,10 @@ As built in C8 (decision E124):
   `auto_snapshot_ttl: 30d` and the container does not start without it. A copy taken by hand
   has an end only if it is given one (`nodetool snapshot --ttl`); the backup command of C11
   always gives one.
-- **Not on Cassandra's side:** the audit record in PostgreSQL keeps the conversation's number
-  after the conversation is gone. C9 removes that link when the record is 30 days old.
+- **Not on Cassandra's side:** the audit record in PostgreSQL names the conversation. The
+  service's daily run takes that number away when the record is 30 days old (C9, migration
+  0024, `retention.py`). Cassandra tells nobody when it removes a conversation, so this goes
+  by the record's own age.
 
 ## 6. Access control
 
@@ -259,7 +265,9 @@ The order of the two things that are no longer one transaction (decision E122): 
 taken first and held for two minutes until the request finishes; the audit record is written to
 PostgreSQL after the change is stored.
 
-Stores: `conversations_memory` (tests), `conversations_sql` (the PostgreSQL tables, until C9).
+Stores: `conversations_cassandra` (the service) and `conversations_memory` (tests). The third,
+over the PostgreSQL tables, was removed with the tables in C9. Since C9 the interface has an
+eighth operation, `ready`, for the readiness check.
 `tests/api/test_conversation_store.py` checks every store through the interface alone; the
 Cassandra store has to pass the same file.
 
