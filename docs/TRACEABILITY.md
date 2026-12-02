@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a1a (2026-12-02).
+Last updated after sub-step M4.1 (2026-12-02).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -186,7 +186,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 
 | Ref | Requirement | Status | What exists / what is missing | Sub-step |
 |---|---|---|---|---|
-| E0 | Supplied baseline preserved as a reproducible benchmark and rejected for serving | Partial | Results stored and checked against the figures; not re-run here; not wired into serving | M4.1 |
+| E0 | Supplied baseline preserved as a reproducible benchmark and rejected for serving | Done | Re-run in this repository and the same as supplied in every file and figure (M4.1, `docs/MODEL_RECORDS.md`); rejected: 15.71 % against 20.56 % for the most common label; not wired into serving | M4.1 |
 | E1 | Confirm rights, provenance, label origin, populations, feature meanings | Partial | Archive 15: origin, licence (CC BY 4.0) and nature (simulated patients) established and recorded (E55). The other archives: owner's statement only (E30), no written provenance. A reviewer's decision on the rights of each source can be recorded (M2.5c3); the owner approved all 14 on 2026-11-24 (E87, M2.5c4), with no licence verified. Feature meanings proposed, pending review. Label origin unknown for archives 11 – 14 and 16 (D-O1); for archive 15 the label is the simulator's condition | M2.7, M2.12, M4.2 |
 | E2 | Review mappings; exact and near-duplicate clusters; group by identity where available | Partial | Exact and profile clusters done | M1.7; M2.5, M4.3 |
 | E3 | Archive 15 original test kept untouched; overlap audited; contaminated result reported separately | Partial | Overlap audited and flagged (27,910 shared profiles) | M1.7; M4.3 |

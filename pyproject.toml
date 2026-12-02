@@ -20,6 +20,13 @@ dependencies = [
 
 [dependency-groups]
 dev = ["pytest", "httpx", "httpx2", "ruff", "mypy", "jsonschema", "anyio"]
+training = [
+    "numpy==2.3.5",
+]
+
+[tool.uv]
+# `uv sync` installs both: the tests of the training pipeline run with the rest (M4.1).
+default-groups = ["dev", "training"]
 
 [build-system]
 requires = ["hatchling"]
@@ -34,6 +41,7 @@ packages = [
   "services/api/feeltriva_api",
   "services/mcp/feeltriva_mcp",
   "pipelines/ingestion/feeltriva_ingestion",
+  "pipelines/training/feeltriva_training",
 ]
 
 [tool.pytest.ini_options]
@@ -52,5 +60,5 @@ ignore = ["B008", "E501"]
 [tool.mypy]
 python_version = "3.12"
 ignore_missing_imports = true
-mypy_path = "packages/clinical:packages/llm:packages/inference:packages/retrieval:services/api:services/mcp:pipelines/ingestion"
+mypy_path = "packages/clinical:packages/llm:packages/inference:packages/retrieval:services/api:services/mcp:pipelines/ingestion:pipelines/training"
 explicit_package_bases = true

@@ -8245,3 +8245,77 @@ after this commit saves the images; the run after that is the test.
 **Limits.** PostgreSQL's image is named by tag, not by digest, and is not kept: a tag can move,
 and a kept copy would hide that. Python and web packages are fetched from their registries as
 before (their own caches are those of `setup-uv` and `pnpm`).
+
+**Committed (M6.4a1b).** `41808f3`. Its CI run passed on both jobs (run 46814351143): the first
+run with the image steps, in which nothing was kept yet, so the images were fetched and then
+saved; and the first run of the step of M6.4a1a that retires the set-up account's token on
+CI's instance. The run of `49118ef` (M6.4a1a) was cancelled by this push, as the workflow
+cancels a run that a newer commit supersedes; run 46814351143 covers its code.
+
+### M4.1 — The supplied baseline, reproduced
+
+**What it is for.** The plan row: re-run `experiments/audit_and_baseline.py` on archive 11 in this
+repository's environment and keep its failing result on record; the stored results had been
+checked against the handoff's figures on 2026-11-16, but the experiment itself had not been run
+here. First sub-step of step M4. The owner asked for it on 2026-12-01 ("please do the following
+also").
+
+**Found on reading the supplied script, before anything was run.** It writes its results beside
+itself, into `experiments/results/` and `data_audit/` of whatever folder it lies in. Run as the
+handoff's own instructions say, it would have overwritten the supplied results with its own,
+and a difference would then have been invisible. And this repository's environment had no
+`numpy`, the script's one dependency.
+
+**Impact analysis.** New code only: the package `pipelines/training/feeltriva_training`. It
+calls nothing of this repository's code; it loads the supplied script, which is not edited.
+`pyproject.toml` gains the package, a dependency group and the type checker's path; no symbol
+of existing code changes.
+
+**Outside request, said to the owner before it was made.** `numpy` 2.3.5 from the Python package
+index (one package). Nothing of the project was sent.
+
+**What was built.**
+
+- `pyproject.toml`, `uv.lock`: the group `training` with `numpy==2.3.5`, the version in the
+  handoff's `experiments/requirements.txt`; installed by a plain `uv sync` like the test tools.
+- `feeltriva_training/baseline_reproduction.py`: loads the supplied script as it is, sets the
+  one variable that says where it writes, runs it into `data/derived/m4_1_baseline/`, and
+  compares each of the 13 files it writes with the supplied one: JSON value by value, tables
+  cell by cell, arrays number by number; counts and text exactly, other numbers within 1e-9.
+- `docs/MODEL_RECORDS.md`: the record and the decision.
+
+**Result.** 13 of 13 files the same as supplied; the largest difference between two numbers is
+0; the seven figures the plan row names are the figures of the run; the masking and
+learning-curve values are equal. Python 3.12.2 here against 3.12.14 in the handoff, numpy 2.3.5
+in both. About 66 seconds. The supplied files were not written to (fingerprints before and
+after, in the test).
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `python -m unittest discover -s experiments -p 'test_*.py'` (the plan row's command) | Ran 4 tests, OK |
+| `uv run python -m feeltriva_training.baseline_reproduction` | 13 of 13 the same; "reproduced" |
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 95 files |
+| Whole suite on SQLite (with the archives) | 421 passed, 121 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 541 passed, 1 skipped in 5 min 27 s |
+
+New tests. Without the archives (`tests/unit/test_baseline_reproduction.py`, 10): the supplied
+results are the same as themselves; the stated figures are what the metrics file holds; a
+number that moved is found and a difference in the last digits is not; counts, text and
+structure have to be exactly the same; tables cell by cell; the confusion matrix and the model
+number by number; a file that was not written; the command (`--compare-only`, a difference
+ends it with an error, no archives means nothing is run); the supplied unit tests pass here;
+the environment is the one the handoff measured with. With the archives (1, about a minute):
+the re-run is the same as supplied and the supplied files and script are untouched.
+
+A weak assertion in a new test was removed before the commit, and the new package was not
+found until the project was installed again (`uv sync --reinstall-package feeltriva`); CI
+installs from nothing and is not affected.
+
+**`detect_changes` before the commit.** 9 files, 16 symbols, no flow, risk low: documents and
+configuration. The new package and its tests are new files.
+
+**Limits.** One machine, one operating system. The reproduction says that the supplied numbers
+are what the supplied code produces from the supplied files; it says nothing about whether the
+data, the labels or the split are sound. That is M4.2.

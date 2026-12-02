@@ -20,7 +20,8 @@ value with `metrics.json` and `per_class.csv`. All agree.
 | Largest confusions (Asthma → SLE 330, … Asthma → Type2 Diabetes 227) | same five | Yes |
 | Top-confidence bin: 6,048 examples, 97.48 % confidence, 19.58 % correct | 6048, 0.9748, 0.1958 | Yes |
 
-What this does **not** establish: the experiment has not been re-run in this repository (M4.1).
+The experiment was re-run in this repository on 2026-12-02 (M4.1): every file it writes is the same as
+supplied, with no number differing (`docs/MODEL_RECORDS.md`).
 The figures also show two anomalies that M4 must investigate rather than tune around: accuracy
 *rises* when features are hidden, and *falls* as training data grows. Both suggest the
 archive-11 labels are only weakly related to its features. The figures' own conclusions are

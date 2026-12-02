@@ -7,8 +7,10 @@ updates:
     open-pull-requests-limit: 5
     ignore:
       # experiments/requirements.txt pins the versions the handoff's own experiment was measured with. The file
-      # is kept as supplied (pull request 13 was closed for that reason). Remove an entry here on the day the
-      # product itself depends on that package.
+      # is kept as supplied (pull request 13 was closed for that reason). numpy is in this project's own
+      # environment since M4.1, pinned to that same version, so that the reproduction of the supplied baseline
+      # is not moved by an upgrade nobody decided (decision E132). Remove its entry when a modelling sub-step
+      # decides on a newer one.
       - dependency-name: numpy
       - dependency-name: Pillow
   - package-ecosystem: npm
