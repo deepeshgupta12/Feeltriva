@@ -8217,3 +8217,31 @@ message), `Settings._guard`; added: `address`, `development_password_in_force`, 
 - The trial sign-in is one refused sign-in on the administrator's account once the password is
   changed. With no limit on wrong passwords that has no effect; with a limit it counts as one.
 - No limit on wrong passwords is set. Put to the owner.
+
+**Committed (M6.4a1a).** `49118ef`. GitNexus index at `49118ef`, up to date. CI of `a957e0c`
+(with `e6a704a`) passed on both jobs, run 46812667679.
+
+### M6.4a1b — CI keeps the stack's pinned images between runs
+
+**What it is for.** The M6.4a1 report said that CI now fetches the identity provider's image
+from its registry on every run; the owner asked for the points of that list to be dealt with.
+
+**Impact analysis.** `.github/workflows/ci.yml` only; no symbol of the code changes.
+
+**What was built.** Three steps in the backend job. Before anything is started, the cache of
+the runner is asked for the two images that the compose file pins by digest (Cassandra and
+Zitadel), under a key made of the compose file's content, and they are loaded if they are
+there. At the end, if they were not there, they are saved for the next run. The cache action is
+`actions/cache@v6` (v6.1.0 is its latest release; looked up with `gh`).
+
+**Checked before the commit.** The workflow file parses (19 steps in the backend job). An image
+can be saved under its pinned name: tried here with the Zitadel image (49 MB), and the file
+removed.
+
+**Not known until CI has run twice,** and recorded after it has: whether an image that was
+loaded is taken as the pinned one, or whether Docker still asks the registry. The first run
+after this commit saves the images; the run after that is the test.
+
+**Limits.** PostgreSQL's image is named by tag, not by digest, and is not kept: a tag can move,
+and a kept copy would hide that. Python and web packages are fetched from their registries as
+before (their own caches are those of `setup-uv` and `pnpm`).

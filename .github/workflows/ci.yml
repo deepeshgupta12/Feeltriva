@@ -34,6 +34,20 @@ jobs:
       PGPASSWORD: feeltriva_ci
     steps:
       - uses: actions/checkout@v7
+      - name: Images of the stack kept from an earlier run
+        # The two images that are pinned by digest in the compose file (Cassandra, the identity provider) are kept
+        # between runs, so that they are not fetched from their registries on every run (M6.4a1b). A change of the
+        # compose file is a new set.
+        id: images
+        uses: actions/cache@v6
+        with:
+          path: /tmp/stack-images
+          key: stack-images-${{ runner.os }}-${{ hashFiles('infra/docker-compose.yml') }}
+      - name: Load the kept images
+        if: steps.images.outputs.cache-hit == 'true'
+        run: |
+          for file in /tmp/stack-images/*.tar; do docker load --input "$file"; done
+          docker image ls --digests
       - name: Start Cassandra (the conversation store, with logins on)
         # Started first, from the same compose file as on a developer's machine, so that it is up by the time
         # the steps that need it run. A service container cannot be used: the image leaves logins off, and
@@ -98,6 +112,14 @@ jobs:
           if uv run python -m feeltriva_api.identity_setup --check; then
             echo "the set-up still works although its token was retired" && exit 1
           fi
+      - name: Keep the stack's pinned images for the next run
+        if: steps.images.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p /tmp/stack-images
+          for image in $(docker compose -f infra/docker-compose.yml --profile conversations --profile identity config --images | grep -E 'cassandra|zitadel'); do
+            docker save --output "/tmp/stack-images/$(echo "$image" | tr '/:@' '___').tar" "$image"
+          done
+          ls -la /tmp/stack-images
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then
