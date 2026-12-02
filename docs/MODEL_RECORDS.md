@@ -16,6 +16,10 @@ supplied file of the same name:
 
     uv run python -m feeltriva_training.baseline_reproduction
 
+Two of the supplied files, the confusion matrix and the model's parameters, are model files and are kept out of
+Git. Where they are not there (a copy of the repository made from Git alone), the command compares the other
+eleven, says which two it could not compare, and does not call the result reproduced.
+
 **Result: reproduced exactly.** All 13 files are the same as supplied: the audit and the five tables of
 `data_audit/`, and in `experiments/results/` the metrics, the list of labels, the three tables, the confusion
 matrix and the model's parameters. The largest difference between any two numbers is 0. The supplied files

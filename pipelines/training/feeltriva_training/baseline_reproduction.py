@@ -56,6 +56,9 @@ WRITTEN = (
 )
 # How far two numbers may be apart and still be the same number: a difference in the last digits of a sum.
 TOLERANCE = 1e-9
+# The two numpy files among the supplied results are model files and are kept out of Git, as every model file
+# is: a copy of the repository made from Git alone does not have them, and the comparison says so.
+NOT_HERE = "the supplied file is not here to compare with (the supplied model files are kept outside Git)"
 # What the plan row of M4.1 names, as the handoff states it (docs/02_MEASURED_RESULTS.md).
 EXPECTED = {
     "split sizes (train, validation, test)": (70119, 14918, 14963),
@@ -183,7 +186,7 @@ def compare(produced: Path, supplied: Path = REPOSITORY) -> Comparison:
         if not mine.is_file():
             comparison.note(name, "the run did not write it")
         elif not theirs.is_file():
-            comparison.note(name, "the handoff does not hold it")
+            comparison.note(name, NOT_HERE)
         elif name.endswith(".json"):
             problem = same_values(json.loads(mine.read_text()), json.loads(theirs.read_text()), comparison)
             comparison.note(name, problem)
@@ -240,6 +243,9 @@ def main() -> int:
     )
     parser.add_argument("--output", type=Path, default=OUTPUT, help="where the run writes (outside Git)")
     parser.add_argument("--compare-only", action="store_true", help="compare what an earlier run wrote; run nothing")
+    parser.add_argument(
+        "--supplied", type=Path, default=REPOSITORY, help="the folder that holds the supplied results (the repository)"
+    )
     args = parser.parse_args()
     missing = [f"archive({i}).zip" for i in range(11, 17) if not (args.sources / f"archive({i}).zip").is_file()]
     if missing and not args.compare_only:
@@ -247,7 +253,7 @@ def main() -> int:
         return 2
     if not args.compare_only:
         run_supplied(args.sources, args.output)
-    comparison = compare(args.output)
+    comparison = compare(args.output, args.supplied)
     metrics_file = args.output / "experiments/results/metrics.json"
     figures = stated(json.loads(metrics_file.read_text())) if metrics_file.is_file() else {}
     report = {

@@ -53,6 +53,7 @@ command output, not estimated.
 | BUG-042 | C2, found in C3 | A test of the Cassandra set-up failed in one full run of three. It wrote a row with a plain `INSERT` and then made two conditional updates that both name version 0; the second must be refused. Cassandra stamps a plain write with the clock of the machine that sends it and a conditional write with its own. When this machine's clock is ahead of the container's, the first conditional update is reported as applied and still loses to the earlier plain write, the version reads 0 again, and the stale update is let through. Measured with invented rows: the stale update was applied in 23 of 300 tries after a plain insert stamped by this machine, in 0 of 300 after a plain insert stamped by the node, and in 0 of 300 after a conditional insert. A fault of the test, and a rule for the store that is not built yet: nothing in the service writes to Cassandra | Fixed in C3 for the test: its first write is conditional, as the design has it; 69 of 70 repeats passed. The one that did not was an error while the test was being set up, whose output my loop had not kept; it did not come back in 40 further runs with the output kept. Rule for C4 to C7, written into the design (section 4): every write to a conversation's partition is conditional, and the store's connection lets the node stamp what it writes. Clocks kept in step between nodes are part of C11 |
 | BUG-043 | M6.4a1 | The set-up command of the identity provider, asked to wait for a Zitadel that is starting, stopped waiting as soon as Zitadel's own readiness address answered. On a first start that answer comes before Zitadel has made its first organisation and the set-up account: measured on a fresh instance, the readiness address answered after 6.9 seconds, a call as the set-up account was still answered 503, and the instance could be set up after 7.8 seconds. The set-up made its first call in that gap and stopped with an error. Found by CI, where every run is a first start (run 46642493706 of `055b602` failed at this step); it had not shown on the development machine, where the instance already existed and where starting the command takes longer than the gap | Fixed in the commit after `055b602`: the wait goes on until the readiness address answers, the set-up account's token is there and a call as that account is answered, and says the last reason when its time is up. Two unit tests; the phases were recorded on a fresh throwaway instance, which was then set up and removed |
 | BUG-044 | C4 to C7, C8; found in M6.4a2 | A deletion on Cassandra could be answered "not found" (404) although it was made. When the node does not answer the deletion's conditional write in time, the store has to find out whether it was applied. It asked for the receipt at once, before the node had finished the write, took "not there yet" for "not made", tried again, and after three tries said there was nothing to delete. The node finished the first write moments later. Seen once, in the browser test of M6.4a2 against a service in token mode: `DELETE` answered 404, and the node afterwards held only the receipt of that very request, written about six seconds after the request began, with the earlier request's retry key still in place. Nothing that should be gone stayed: the conversation was deleted. Wrong were the answer, and what the deletion tidies afterwards (the list entry and the earlier retry keys, neither of which holds content; both expire by themselves). A change and a start already asked the node to settle first; the deletion did not. Not reproduced by repetition (75 deletions on freshly connected stores and 72 rounds over six freshly started services all went well): it needs a node that is slow at that moment | Fixed in the commit after `5a1ec76`: after an unanswered deletion the store lets the node settle the write and then looks for the receipt of this very request; a try that finds the conversation gone and its own receipt there reports the deletion as made and tidies; after three tries it asks once more. Four tests on the node with a connection that does not answer deletions: the write finished when the node is asked to settle, finished by itself a moment later, never finished (reported as not made, nothing gone), and a deletion made by another request. The first two fail on the code before the fix |
+| BUG-045 | M4.1 | Six of the ten new tests of M4.1 read two supplied files that are not in Git: the confusion matrix and the model's parameters, numpy files, kept out of Git as every model file is (`.gitignore`: `*.npy`, `*.npz`). They are on the development machine, where the tests passed, and not in a copy of the repository made from Git alone, where the tests stopped with "No such file". Found by CI: run 46816179431 of `9f33200` failed in the SQLite step with 408 passed and 6 errors; the later steps (the suite on PostgreSQL and Cassandra, the restore drill, the identity provider) did not run. No fault in the product's code: the service, the stores and the comparison itself were not touched by it. The entry of M4.1 said "CI installs from nothing and is not affected"; that was said of the installation only and was not checked for the files | Fixed in the commit after `9f33200`: the tests compare a folder of supplied results built for the test, with the eleven files that are in Git copied and the two model files invented in the shape the supplied script writes them; the real two are compared by the re-run test, which needs the archives. A new test fails on the development machine if these tests come to lean on a file that is not in Git. The command says in words when a supplied file is not there, and does not call that "reproduced". Before the push the default suite was run in a copy holding only what is in Git: the old code gives CI's result exactly (408 passed, 6 errors), the new code 415 passed and no error |
 
 ## Entries
 
@@ -8319,3 +8320,73 @@ configuration. The new package and its tests are new files.
 **Limits.** One machine, one operating system. The reproduction says that the supplied numbers
 are what the supplied code produces from the supplied files; it says nothing about whether the
 data, the labels or the split are sound. That is M4.2.
+
+### BUG-045 — six tests of M4.1 read files that are not in Git (found by CI)
+
+**What happened.** The CI run of `9f33200` (M4.1), run 46816179431, failed in the step "Tests on
+SQLite": 408 passed, 118 skipped, 6 errors, each `FileNotFoundError` for
+`experiments/results/confusion_matrix.npy`. The steps after it did not run. The web job passed.
+
+**Cause.** The handoff's results hold thirteen files. Eleven are in Git. Two are numpy files, the
+confusion matrix and the model's parameters, and `.gitignore` keeps every `*.npy` and `*.npz` out
+of Git, as the project's rule on model files requires. The fixture of six new tests copied all
+thirteen from the repository's folder. On the development machine all thirteen are there; in CI
+only the eleven. It is the fifth time in two days that a pass on the development machine did not
+hold where the code runs next: three in step C (SQLite against PostgreSQL and Cassandra), BUG-043
+(an instance that already existed against a first start), and this one (files that are there
+against a copy from Git alone).
+
+**What it was not.** The image cache of M6.4a1b (its steps passed in the failed run), the new
+`training` group (numpy was installed; four other new tests that use it passed) and the supplied
+unit tests (passed in CI).
+
+**Impact analysis.** `compare` in `feeltriva_training/baseline_reproduction.py`: risk LOW, one
+caller (`main`), no flow. `main`: risk LOW, the command's entry, no caller in the code. Both are
+called by the tests of M4.1.
+
+**What was changed.**
+
+- `tests/unit/test_baseline_reproduction.py`: a fixture `supplied` builds a folder laid out as the
+  supplied results are: the eleven files that are in Git, copied, and the two model files
+  invented (a 46 by 46 table of whole numbers, three arrays under the names the supplied script
+  uses). The comparisons are made against that folder. Two tests more (12 in all): without the
+  two model files the comparison says so for each of them, compares the other eleven and the
+  command ends with an error and without the word "reproduced"; and a test that asks Git which
+  of the thirteen files it holds and fails if that is not exactly "all but the two invented
+  ones", so that the same slip shows on the development machine. The model test also checks a
+  difference in the last digits and an array that is missing.
+- `baseline_reproduction.py`: a supplied file that is not there is reported as "the supplied file
+  is not here to compare with (the supplied model files are kept outside Git)" in place of "the
+  handoff does not hold it", which was not true of these two; and the command takes `--supplied`
+  (default: the repository), the folder that holds the supplied results.
+- The real two files are still compared with a real re-run: by the command, and by the test that
+  needs the archives (`tests/ingestion/test_baseline_reproduction_run.py`), on the development
+  machine.
+
+**Checked the way CI sees it, before the push.** The files that Git holds were copied to a scratch
+folder (no `data/`, no numpy result files, no `.git`), the environment was installed there from
+the lock file with the network switched off (`UV_OFFLINE=1`), and CI's own command was run,
+`uv run pytest -m "not archives"`:
+
+| Tree | Result |
+|---|---|
+| `9f33200` (before the fix) | 408 passed, 118 skipped, 10 deselected, 6 errors: CI's result exactly |
+| with the fix | 415 passed, 119 skipped, 10 deselected, no error (the one skip more is the test that asks Git, which that copy does not have; CI has it) |
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 95 files |
+| `uv run pytest tests/unit/test_baseline_reproduction.py` | 12 passed |
+| Whole suite on SQLite (with the archives) | 423 passed, 121 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 543 passed, 1 skipped in 5 min 26 s; full output saved |
+| `uv run python -m feeltriva_training.baseline_reproduction --compare-only` (the real files of the run of M4.1) | 13 of 13 the same; "reproduced" |
+
+**`detect_changes` before the commit.** 2 files, no flow, risk low. By comparison of the syntax
+trees with `HEAD`: in the module, `compare`, `main` and the module level (one constant); in the
+test file, the fixture, the six tests that use it, and three additions. The other symbols the
+tool lists lie below an insertion and are unchanged.
+
+**Limits.** The check "as CI sees it" was made by hand for this fix; it is not a command of the
+repository. CI itself is that check on every push.
