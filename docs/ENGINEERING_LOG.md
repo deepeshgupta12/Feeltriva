@@ -8390,3 +8390,33 @@ tool lists lie below an insertion and are unchanged.
 
 **Limits.** The check "as CI sees it" was made by hand for this fix; it is not a command of the
 repository. CI itself is that check on every push.
+
+**Committed and indexed (BUG-045), and the round as a whole.** `40d3ad3`, pushed. GitNexus index at
+`40d3ad3`, up to date. Its CI run passed on both jobs (run 46823175106): SQLite 416 passed, 118
+skipped (one more than the copy without Git, as foreseen: the test that asks Git); PostgreSQL and
+Cassandra 526 passed, 8 skipped; restore drill; identity provider set up twice and its 6 tests.
+`9f33200` (M4.1) was pushed before it; its run 46816179431 failed (BUG-045, above). Four runs
+on pull requests of the dependency robot, started at the same time on branches that hold
+`9f33200`, failed in the same step for the same reason (runs 46816313593, 46816462428,
+46816467029, 46816512250); those pull requests were not touched and will be tested again when
+the robot renews their branches.
+
+**M6.4a1b, measured** (what the entry above left open). Two runs are compared, read from their
+logs:
+
+| | Run 46814351143 (nothing kept yet) | Run 46823175106 (images kept) |
+|---|---|---|
+| Kept images found | no | yes, about 210 MB, restored in 3 s and loaded in 4 s |
+| Cassandra's image | asked for and downloaded, 3.2 s | asked for, nothing downloaded, 0.7 s |
+| The identity provider's image | asked for and downloaded, 3.1 s | asked for, nothing downloaded, 0.8 s |
+| Lines of layers downloaded for the two | 100 | 0 |
+
+So the two images are no longer downloaded on every run. Two things are left. Docker still
+asks each image's registry one question, whether it knows the image by its pinned fingerprint:
+an image that was loaded from a file carries no record of the registry it came from, and a
+reference by fingerprint is only answered from such a record. And PostgreSQL's image is fetched
+on every run (46 lines of layers) by GitHub's own mechanism for service containers, which runs
+before any step of the job, so no step can load it first. The run did not get faster: restoring
+and loading take about as long as the two downloads did. The plan row is set to "Done, with a
+limit that was measured". Not tried: starting PostgreSQL from the compose file in a step, as
+Cassandra is, which would let its image be kept in the same way.
