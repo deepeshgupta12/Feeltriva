@@ -68,8 +68,9 @@ Interactive API docs are at `http://localhost:8000/docs` in development.
 ### Sign-in (identity provider)
 
 Accounts and passwords are kept by [Zitadel](https://zitadel.com), self-hosted as one container of the stack
-(M6.4a1). The service and the web app do not use it yet (M6.4a2, M6.4a3): they still work with the development
-names. To start it and set it up:
+(M6.4a1). The service can read its tokens (M6.4a2): the set-up command prints the six `AUTH_` settings for it. The
+web app cannot sign a person in yet (M6.4a3), so the running service stays on the development names until then. To
+start it and set it up:
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d zitadel     # Zitadel v4.16.0 on 127.0.0.1:8085; its data in a database of its own on the PostgreSQL above

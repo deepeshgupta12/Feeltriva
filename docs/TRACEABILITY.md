@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a1 (2026-12-01).
+Last updated after sub-step M6.4a2 (2026-12-02).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -172,7 +172,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | P9 | Pipeline 9: check no contradiction with urgency/action; fall back to reviewed template | Missing | No generated explanation yet, so nothing to check | M5.3 |
 | P10 | Pipeline 10: persist assessment version and redacted audit | Done | | M3.3 |
 | RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. No filters by approved release, no vectors, reranking, graph hop or claim validation | M1.10; M5.2, M5.3 |
-| S1 | Ownership checks on every read, write, export | Done | Service + forced row-level security; tested | M3.3, M0.4 |
+| S1 | Ownership checks on every read, write, export | Done | The service takes the caller from the verified token only. Conversations are on Cassandra since C9, where the caller is the first part of every address and every statement names it (tested without a node and on the node); what PostgreSQL still holds about a caller, the audit record, is under forced row-level security; tested | M3.3, M0.4; C7, C9 |
 | S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Partial | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Proven with tokens signed by a test key; no identity provider is connected | M3.11; M6.4a |
 | S3 | Tool arguments untrusted; no SQL, shell or URL fetch | Done | | M3.5 |
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |

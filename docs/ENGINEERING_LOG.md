@@ -8064,3 +8064,78 @@ store tests together: 46 passed. Full runs are recorded with M6.4a2, on the same
 are still on the development node; they hold no content and expire by themselves. Why the node
 was slow at that moment is not known: the machine had run several test suites shortly before.
 `conversations_cassandra.py` is 28.3 KB; the code index stops reading a file at 32 KB.
+
+### M6.4a2 — The service accepts the identity provider's tokens
+
+**What it is for.** The plan row: the name and shape of the roles claim are settings, the
+assessment scopes follow from a role, the audience is the project's identifier; proven with
+tokens signed by a test key and once against the running provider; the development names stay
+for development and tests only.
+
+**Impact analysis before the change (GitNexus, index at `5a1ec76`).** `Authenticator`: HIGH, 23
+files listed, which are the files that import `auth.py`; the class itself is used by
+`container.py`, the MCP transport and the tests. Reported to the owner before the edit.
+`Authenticator.authenticate`: LOW, one direct caller, `principal` in `main.py`, through which
+every route passes. The plan held: `authenticate` keeps its signature and returns a `Principal`
+as before; the five token tests that existed pass unedited; a token in Zitadel's shape is read
+only when the two new settings say so. The MCP transport was not edited (M6.4a5).
+
+**What was built.**
+
+- `auth.py`: `granted(settings, claims)`, which `authenticate` calls after the signature, the
+  issuer, the audience and the expiry have been checked. Roles from the claim named in
+  `AUTH_ROLES_CLAIM`, as a list or as a mapping whose keys are the roles. Scopes: with
+  `AUTH_SCOPE_ROLES` set, a holder of one of those roles has the assessment scopes and a
+  `scope` claim is not read; left empty, the `scope` claim as before.
+- `settings.py`: the two settings, with defaults that leave everything as it was.
+- `identity_setup.py`: prints the six `AUTH_` values for this stack's Zitadel and writes the
+  name of the roles claim beside the others.
+- `apps/web/scripts/e2e-identity.mjs`: with `E2E_JWT_API`, the person's token from the browser
+  sign-in is used against a service in token mode.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 93 files |
+| The five token tests that existed, unedited, after the change | passed |
+| Whole suite on SQLite | 405 passed, 121 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 525 passed, 1 skipped in 4 min 22 s |
+| `TEST_IDENTITY_URL=… uv run pytest tests/identity` | 6 passed, three runs |
+| `pnpm e2e:identity` with `E2E_JWT_API` against a temporary service in token mode on port 8001 | first run 21 passed, 1 failed (BUG-044, above); after its fix was written, 22 passed, 0 failed |
+| `pnpm lint`-rule and format check of the changed script | clean |
+
+New tests. With a test key (`tests/api/test_auth_jwt.py`, 7): a user has every assessment scope
+and is no reviewer; a reviewer has the reviewer's role from the same claim; an account without
+a role, with an empty mapping or with a role this service gives nothing for is signed in and
+may do nothing; a `scope` claim, a `roles` list, a role in another project and a claim of the
+wrong shape give nothing; a token for the MCP server's project, for the client alone, from
+another issuer or expired is refused; tokens are read as before when no role gives scopes.
+Against the running Zitadel (`tests/identity`, 2): the service reads a real token (no role:
+nothing; role `user`: all scopes; a token for the MCP server: refused; the set-up account's
+token: refused); and through the API an account without a role reads the terms and nothing
+else, with the role `user` starts and lists a symptom check under its own number, and with
+the role `reviewer` opens a review route that was closed to it a moment before.
+
+**Faults of the new tests, corrected before the commit.** A helper's argument clashed with a
+claim's name; and a test expected the terms to be refused to an account without a role, but
+reading the terms needs a signed-in caller and no permission, by design.
+
+**Run on the owner's machine beside the code.** A temporary service in token mode on port 8001,
+started ten times in all for the browser test and for the search for BUG-044, and stopped each
+time; nothing listens on 8001 now. The machine accounts and the invented people the tests made
+at Zitadel were removed by the tests; Zitadel holds the administrator and the set-up account.
+
+**`detect_changes` before the commit.** 12 files, 31 symbols, 4 flows, risk medium: the
+set-up command's `main` and `apply`, and `principal` → `authenticate`. By syntax tree:
+`authenticate`, `Settings`, `apply`, `main`; added: `granted`.
+
+**Limits.**
+
+- The running service stays on the development names: the web app cannot sign a person in yet
+  (M6.4a3). Switching it is six lines in `.env`, which the set-up command prints; I do not edit
+  that file.
+- An account needs the role `user` to do anything. Whoever makes an account gives it the role,
+  in Zitadel's console; nothing in this repository does that yet.
+- The MCP server over HTTP reads the `scope` claim and wants its own address as the audience,
+  neither of which Zitadel provides: M6.4a5.

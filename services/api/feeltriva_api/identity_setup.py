@@ -267,6 +267,8 @@ def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[
     known = {
         "issuer": base,
         "jwks_url": f"{base}/oauth/v2/keys",
+        # Where a token says its holder's roles in the API's project (measured on Zitadel v4.16.0).
+        "roles_claim": f"urn:zitadel:iam:org:project:{api_project}:roles" if api_project else "",
         "api_project_id": api_project or "",
         "web_client_id": client_id or "",
         "mcp_project_id": mcp_project or "",
@@ -341,10 +343,14 @@ def main() -> int:
         except OSError as error:  # a folder made by the container may not be this user's to write in
             print(f"not written to {beside} ({error.strerror}); what follows is the same")
     # Numbers of projects and of a public client, and addresses. No secret is printed.
-    print("what the service and the web app are given (M6.4a2, M6.4a3):")
-    print(f"  issuer: {known['issuer']}")
-    print(f"  keys: {known['jwks_url']}")
-    print(f"  audience of the API (its project): {known['api_project_id']}")
+    print("the service accepts this provider's tokens with these settings (M6.4a2):")
+    print("  AUTH_MODE=jwt")
+    print(f"  AUTH_ISSUER={known['issuer']}")
+    print(f"  AUTH_JWKS_URL={known['jwks_url']}")
+    print(f"  AUTH_AUDIENCE={known['api_project_id']}")
+    print(f"  AUTH_ROLES_CLAIM={known['roles_claim']}")
+    print(f"  AUTH_SCOPE_ROLES={','.join(ROLES)}")
+    print("for the web app (M6.4a3) and the MCP server (M6.4a5):")
     print(f"  client of the web app: {known['web_client_id']}")
     print(f"  audience of the MCP server (its project): {known['mcp_project_id']}")
     return 0

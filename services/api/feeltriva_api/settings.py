@@ -16,6 +16,12 @@ class Settings(BaseSettings):
     auth_issuer: str = ""
     auth_audience: str = ""
     auth_jwks_url: str = ""
+    # How a token says what its holder may do (M6.4a2). The roles are read from this claim, as a list of names or
+    # as a mapping whose keys are the names. When the second setting names roles (comma-separated), a holder of one
+    # of them has the assessment scopes and a `scope` claim is not read; left empty, the scopes are the token's
+    # `scope` claim. For the Zitadel of this stack the set-up command prints both values.
+    auth_roles_claim: str = "roles"
+    auth_scope_roles: str = ""
     database_url: str = ""
     migration_database_url: str = ""
     session_encryption_key: str = ""

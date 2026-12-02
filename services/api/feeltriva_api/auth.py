@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from typing import Any
 
 import jwt
 
@@ -70,10 +71,28 @@ class Authenticator:
             )
         except jwt.PyJWTError as exc:
             raise _unauthenticated() from exc
-        scope_claim = claims.get("scope", "")
-        scopes = frozenset(scope_claim.split()) if isinstance(scope_claim, str) else frozenset()
-        roles_claim = claims.get("roles", [])
-        roles = (
-            frozenset(r for r in roles_claim if isinstance(r, str)) if isinstance(roles_claim, list) else frozenset()
-        )
-        return Principal(str(claims["sub"]), scopes & ASSESSMENT_SCOPES, roles)
+        scopes, roles = granted(self._settings, claims)
+        return Principal(str(claims["sub"]), scopes, roles)
+
+
+def granted(settings: Settings, claims: dict[str, Any]) -> tuple[frozenset[str], frozenset[str]]:
+    """What a verified token allows its holder: the scopes and the roles, read as the settings say (M6.4a2).
+
+    Roles are read from the claim named in `AUTH_ROLES_CLAIM`. Two shapes are understood: a list of role names,
+    and a mapping whose keys are the role names, which is how Zitadel says them (each role mapped to the
+    organisation that gave it). Anything else is no role.
+
+    Scopes: when `AUTH_SCOPE_ROLES` names roles, a holder of one of them has the assessment scopes and nobody
+    else has any; a `scope` claim in the token is then not read at all, so a token cannot give itself more than
+    its role does. When it names none, the scopes are the token's `scope` claim, as before M6.4a2. Either way
+    only scopes this service knows are kept."""
+    held = claims.get(settings.auth_roles_claim, [])
+    if isinstance(held, dict):
+        held = list(held)
+    roles = frozenset(r for r in held if isinstance(r, str)) if isinstance(held, list) else frozenset()
+    giving = frozenset(name.strip() for name in settings.auth_scope_roles.split(",") if name.strip())
+    if giving:
+        return (ASSESSMENT_SCOPES if roles & giving else frozenset()), roles
+    said = claims.get("scope", "")
+    scopes = frozenset(said.split()) if isinstance(said, str) else frozenset()
+    return scopes & ASSESSMENT_SCOPES, roles

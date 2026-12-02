@@ -11,6 +11,14 @@
 //
 // It makes one invented person in Zitadel and removes them again. Nothing else is changed.
 //
+// With E2E_JWT_API set to the address of a service that runs in token mode with the settings the set-up
+// command prints (M6.4a2), the person's token is also used there: it opens the API for them and the review
+// routes stay closed. For example, from the repo root, with the values of data/derived/identity/identity.json:
+//
+//   AUTH_MODE=jwt AUTH_ISSUER=... AUTH_JWKS_URL=... AUTH_AUDIENCE=... AUTH_ROLES_CLAIM=... \
+//     AUTH_SCOPE_ROLES=user,reviewer uv run uvicorn feeltriva_api.main:app_factory --factory --port 8001
+//   E2E_JWT_API=http://localhost:8001 pnpm e2e:identity
+//
 // Environment: IDENTITY_DIR (default ../../data/derived/identity: the set-up token and what the set-up found),
 // E2E_CHANNEL (default "chrome"), E2E_OUT_DIR (screenshots).
 import { createHash, randomBytes } from 'node:crypto';
@@ -24,6 +32,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.IDENTITY_DIR ?? join(HERE, '..', '..', '..', 'data', 'derived', 'identity');
 const OUT = process.env.E2E_OUT_DIR ?? null;
 const CHANNEL = process.env.E2E_CHANNEL ?? 'chrome';
+const API = process.env.E2E_JWT_API ? process.env.E2E_JWT_API.replace(/\/+$/, '') : null;
 if (OUT) mkdirSync(OUT, { recursive: true });
 
 const known = JSON.parse(readFileSync(join(DIR, 'identity.json'), 'utf8'));
@@ -232,6 +241,53 @@ try {
     }),
   });
   check('the one-time code works once', again.status >= 400, String(again.status));
+
+  // ---- the service takes the person's token (M6.4a2)
+  if (API) {
+    const signedIn = { Authorization: `Bearer ${tokens.access_token}` };
+    const asked = async (path, init = {}) =>
+      fetch(`${API}${path}`, { ...init, headers: { ...signedIn, ...init.headers } });
+    const none = await fetch(`${API}/v1/sessions`);
+    const development = await fetch(`${API}/v1/sessions`, { headers: { Authorization: 'Bearer dev:local-user' } });
+    check(
+      'the service in token mode refuses a request without a token, and a development name',
+      none.status === 401 && development.status === 401,
+      `${none.status} ${development.status}`,
+    );
+    const consent = await (await asked('/v1/consent')).json();
+    const started = await asked('/v1/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `e2e-${tag}` },
+      body: JSON.stringify({ consent_version: consent.version, saved: true }),
+    });
+    const session = await started.json();
+    check(
+      "the person's token opens the API for them: a symptom check is started",
+      started.status === 201,
+      JSON.stringify(session).slice(0, 200),
+    );
+    const listed = await (await asked('/v1/sessions')).json();
+    check(
+      'it is kept under their account: their list holds it',
+      JSON.stringify((listed.sessions ?? []).map((entry) => entry.session_id)) === JSON.stringify([session.session_id]),
+      JSON.stringify(listed).slice(0, 200),
+    );
+    const review = await asked('/internal/v1/review/overview');
+    check(
+      'a user is not a reviewer: the review routes stay closed to them',
+      review.status === 403,
+      String(review.status),
+    );
+    const removed = await asked(`/v1/sessions/${session.session_id}`, {
+      method: 'DELETE',
+      headers: { 'Idempotency-Key': `e2e-delete-${tag}` },
+    });
+    check(
+      'the symptom check of this run was deleted again',
+      removed.status === 200,
+      `${removed.status} ${(await removed.text()).slice(0, 200)}`,
+    );
+  }
 } catch (error) {
   failures.push('the check ran to its end');
   console.log(`FAIL  the check ran to its end  — ${String(error).slice(0, 400)}`);

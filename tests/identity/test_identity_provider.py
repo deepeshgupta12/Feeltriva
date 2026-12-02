@@ -25,6 +25,7 @@ from feeltriva_api import identity_setup as setup
 from feeltriva_api.settings import Settings
 
 pytestmark = pytest.mark.identity
+REVIEW_ROUTE = "/internal/v1/review/overview"
 
 
 @pytest.fixture(scope="module")
@@ -148,3 +149,102 @@ def test_a_token_is_signed_by_the_published_keys_and_says_whom_it_is_for(provide
     forged = ".".join((head, payload, signature[:-4] + ("AAAA" if not signature.endswith("AAAA") else "BBBB")))
     with pytest.raises(jwt.InvalidSignatureError):
         jwt.decode(forged, key.key, algorithms=["RS256"], audience=api, issuer=known["issuer"])
+
+
+# ---- the service accepts this provider's tokens (M6.4a2) --------------------------------------------------
+def _as_the_service_is_told(known: dict[str, str]) -> Settings:
+    """The settings the set-up command prints for the service."""
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        auth_mode="jwt",
+        auth_issuer=known["issuer"],
+        auth_jwks_url=known["jwks_url"],
+        auth_audience=known["api_project_id"],
+        auth_roles_claim=known["roles_claim"],
+        auth_scope_roles="user,reviewer",
+        conversation_store="memory",
+    )
+
+
+def test_the_service_reads_a_real_token_of_the_provider(provider, machine):
+    from feeltriva_api.auth import ASSESSMENT_SCOPES, Authenticator
+    from feeltriva_api.errors import ApiError
+
+    settings, call, known = provider
+    user_id, client_id, client_secret = machine
+    api, mcp = known["api_project_id"], known["mcp_project_id"]
+    service = Authenticator(_as_the_service_is_told(known))
+    asked = f"openid urn:zitadel:iam:org:project:id:{api}:aud urn:zitadel:iam:org:projects:roles"
+
+    # Signed in and without a role: the service knows who it is and lets them do nothing.
+    nobody_yet = service.authenticate(f"Bearer {_token(settings, client_id, client_secret, asked)['access_token']}")
+    assert nobody_yet.subject == user_id and nobody_yet.scopes == frozenset() and nobody_yet.roles == frozenset()
+
+    # Given the role of a user: every assessment scope, and no reviewer's role.
+    assert call("POST", f"/management/v1/users/{user_id}/grants", {"projectId": api, "roleKeys": ["user"]})[0] == 200
+    person = service.authenticate(f"Bearer {_token(settings, client_id, client_secret, asked)['access_token']}")
+    assert (person.subject, person.scopes, person.roles) == (user_id, ASSESSMENT_SCOPES, {"user"})
+
+    # A token issued for the MCP server is not a token for the API.
+    elsewhere = _token(settings, client_id, client_secret, f"openid urn:zitadel:iam:org:project:id:{mcp}:aud")
+    with pytest.raises(ApiError) as refused:
+        service.authenticate(f"Bearer {elsewhere['access_token']}")
+    assert refused.value.status == 401
+    # The set-up account's own token is not a signed token at all, and opens nothing in the service.
+    with pytest.raises(ApiError):
+        service.authenticate(f"Bearer {setup.setup_token(settings)}")
+
+
+def test_a_person_signed_in_at_the_provider_uses_the_api_and_only_a_reviewer_the_review_routes(provider, machine, db):
+    from feeltriva_api.container import build_container
+    from feeltriva_api.main import create_app
+    from starlette.testclient import TestClient
+
+    from tests.conftest import CONSENT
+
+    settings, call, known = provider
+    user_id, client_id, client_secret = machine
+    api = known["api_project_id"]
+    told = _as_the_service_is_told(known)
+    client = TestClient(create_app(told, build_container(told, db)), raise_server_exceptions=False)
+    asked = f"openid urn:zitadel:iam:org:project:id:{api}:aud urn:zitadel:iam:org:projects:roles"
+
+    def bearer() -> dict[str, str]:
+        return {"Authorization": f"Bearer {_token(settings, client_id, client_secret, asked)['access_token']}"}
+
+    assert client.get("/v1/consent").status_code == 401  # no token
+    assert client.get("/v1/consent", headers={"Authorization": "Bearer dev:local-user"}).status_code == 401
+    # Signed in, no role yet: the terms can be read (they need no permission), nothing else can be done.
+    assert client.get("/v1/consent", headers=bearer()).status_code == 200
+    without_role = client.get("/v1/sessions", headers=bearer())
+    assert (without_role.status_code, without_role.json()["code"]) == (403, "insufficient_scope")
+
+    assert call("POST", f"/management/v1/users/{user_id}/grants", {"projectId": api, "roleKeys": ["user"]})[0] == 200
+    assert client.get("/v1/sessions", headers=bearer()).status_code == 200
+    started = client.post(
+        "/v1/sessions",
+        headers={**bearer(), "Idempotency-Key": uuid.uuid4().hex},
+        json={"consent_version": CONSENT, "saved": True},
+    )
+    assert started.status_code == 201, started.text
+    # The conversation belongs to the person's number at the provider.
+    listed = client.get("/v1/sessions", headers=bearer()).json()["sessions"]
+    assert [entry["session_id"] for entry in listed] == [started.json()["session_id"]]
+    # A user is no reviewer: the review workspace's routes stay closed.
+    assert client.get(REVIEW_ROUTE, headers=bearer()).status_code == 403
+    # Given the reviewer's role at the provider, the same account opens them: the role is read on every request.
+    assert (
+        call(
+            "PUT",
+            f"/management/v1/users/{user_id}/grants/{_grant(call, user_id, api)}",
+            {"roleKeys": ["user", "reviewer"]},
+        )[0]
+        == 200
+    )
+    assert client.get(REVIEW_ROUTE, headers=bearer()).status_code == 200
+
+
+def _grant(call, user_id: str, project_id: str) -> str:
+    found = call("POST", "/management/v1/users/grants/_search", {"queries": [{"userIdQuery": {"userId": user_id}}]})[1]
+    return next(grant["id"] for grant in found.get("result", []) if grant.get("projectId") == project_id)
