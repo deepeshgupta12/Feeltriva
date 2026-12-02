@@ -95,6 +95,10 @@ class Settings(BaseSettings):
         if self.auth_mode == "jwt" and not self.is_local:
             if not (self.auth_issuer and self.auth_audience and self.auth_jwks_url):
                 raise ValueError("AUTH_ISSUER, AUTH_AUDIENCE and AUTH_JWKS_URL are required for jwt auth")
+            # The keys a token is checked with are fetched from this address. Over plain http whoever sits
+            # between could hand the service keys of their own (M6.4a1a).
+            if not (self.auth_issuer.startswith("https://") and self.auth_jwks_url.startswith("https://")):
+                raise ValueError("AUTH_ISSUER and AUTH_JWKS_URL must be https addresses outside development/test")
         if not self.is_local and "NetworkTopologyStrategy" not in self.cassandra_replication:
             # One copy on one node is what a laptop has. Anywhere else a conversation must survive the loss
             # of a node: the keyspace names its datacentres and how many copies each keeps (C11).

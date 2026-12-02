@@ -10,10 +10,11 @@ nothing when it is run again:
 
 What it makes:
 
-1. **Sign-in by email and password only** (the owner, 2026-12-01). Sign-in through another provider and
-   sign-in without a password are switched off, and no second factor is offered. While no mail can be sent
-   (no mail service is chosen yet), a person cannot register themselves and is not offered a password reset:
-   both need a mail that would never arrive. The sign-in page does not say whether an address has an account.
+1. **Sign-in by email and password only** (the owner, 2026-12-01; decisions E128 and E129). Sign-in through
+   another provider and sign-in without a password are switched off, and no second factor is offered. A
+   person cannot register themselves and is not offered a password reset: an account is made, and a forgotten
+   password set anew, by whoever administers Zitadel. The sign-in does not say whether an address has an
+   account.
 2. **The project "Feeltriva API"** with the roles `user` and `reviewer`. Its number is what a token for the
    service is issued for (the audience); a token says which of the roles its holder has.
 3. **The client "Feeltriva web"** in that project: the web app, signing a person in in the browser with a
@@ -24,6 +25,13 @@ What it makes:
 It works as the account `feeltriva-setup`, whose token Zitadel writes on its first start into
 `data/derived/identity/` (outside Git); anywhere else the token is given in `IDENTITY_SETUP_TOKEN`. It speaks
 only to the Zitadel of the settings, which is part of this stack: no outside service is contacted.
+
+What it guards (M6.4a1a). That token can change everything in this Zitadel, so on a developer's machine its
+file is made readable by its owner only, and `--retire-token` removes the token at Zitadel and the file once
+the set-up is done: after that nothing on disk can change the provider, and a later set-up needs a new token
+from the administrator. Outside development and test the command refuses a provider that is reached over
+plain http, and refuses one whose administrator still has the development password of the compose file. On a
+developer's machine it says so and goes on.
 
 What the service and the web app need to know afterwards (the issuer, the audience, the client) is printed
 and written beside the token, in `identity.json`. Nothing in the service uses it yet: that is M6.4a2.
@@ -52,6 +60,9 @@ ROLES = {
     "user": "A person using Feeltriva",
     "reviewer": "A reviewer of the stored knowledge",
 }
+# The first administrator as the compose file makes them: the account's name before the organisation's domain,
+# and the development password. Used for one thing: to find out whether that password is still in force.
+DEV_ADMIN = ("admin", "Feeltriva-Dev-Admin-1!")
 # Sign-in by email and password only. Each line is a field of Zitadel's sign-in policy and the value it is
 # held at; fields that are not named keep whatever they are.
 SIGN_IN = {
@@ -60,7 +71,7 @@ SIGN_IN = {
     "passwordlessType": "PASSWORDLESS_TYPE_NOT_ALLOWED",
     "forceMfa": False,
     "ignoreUnknownUsernames": True,  # the page does not say whether an address has an account
-    # Until a mail service is chosen: both need a mail that would never arrive (decision E128).
+    # Off by the owner's decision (E129): accounts are made, and passwords set anew, by the administrator.
     "allowRegister": False,
     "hidePasswordReset": True,
 }
@@ -139,6 +150,59 @@ def http_call(base_url: str, token: str) -> Call:
     return call
 
 
+def address(settings: Settings) -> str:
+    """Where the provider is reached. Outside development and test it has to be an https address: the set-up
+    account's token travels to it, and so will what a person enters to sign in."""
+    base = settings.identity_url.rstrip("/")
+    if not settings.is_local and not base.startswith("https://"):
+        raise IdentityError("IDENTITY_URL must be an https address outside development and test")
+    return base
+
+
+def development_password_in_force(call: Call) -> str | None:
+    """The sign-in name of the administrator, if they still have the development password of the compose
+    file; otherwise None. Found out by one sign-in as them, which is ended at once. (When the password has
+    been changed, this is one refused sign-in on their account.)"""
+    org = _ok(call("GET", "/management/v1/orgs/me", None), "reading the organisation").get("org") or {}
+    if not org.get("primaryDomain"):
+        return None
+    name = f"{DEV_ADMIN[0]}@{org['primaryDomain']}"
+    checks = {"user": {"loginName": name}, "password": {"password": DEV_ADMIN[1]}}
+    status, made = call("POST", "/v2/sessions", {"checks": checks})
+    if status >= 300:  # no such account, or it has another password
+        return None
+    if made.get("sessionId"):
+        call("DELETE", f"/v2/sessions/{made['sessionId']}", {})
+    return name
+
+
+def retire_token(settings: Settings, call: Call) -> list[str]:
+    """Remove the set-up account's tokens at the provider, and the token's file on a developer's machine.
+    After this the set-up cannot be run again until the administrator makes a new token."""
+    me = _ok(call("GET", "/auth/v1/users/me", None), "reading the set-up account").get("user") or {}
+    if not me.get("id"):
+        raise IdentityError("the provider did not say which account the set-up token belongs to")
+    path = f"/management/v1/users/{me['id']}/pats"
+    tokens = _ok(call("POST", f"{path}/_search", {}), "listing the set-up account's tokens").get("result") or []
+    for token in tokens:
+        _ok(call("DELETE", f"{path}/{token['id']}", None), "removing a token of the set-up account")
+    said = [f"removed {len(tokens)} token(s) of the set-up account at the provider"]
+    file = Path(settings.identity_setup_token_file)
+    if settings.is_local and not settings.identity_setup_token and file.is_file():
+        file.unlink()
+        said.append(f"removed {file}")
+    return said
+
+
+def keep_private(path: Path) -> None:
+    """Make a file readable by its owner only, where this user may. Zitadel writes the token's file readable by
+    everyone on the machine."""
+    try:
+        path.chmod(0o600)
+    except OSError:
+        pass  # written by the container as another user: its folder is this machine's matter
+
+
 def setup_token(settings: Settings) -> str:
     if settings.identity_setup_token:
         return settings.identity_setup_token
@@ -147,7 +211,9 @@ def setup_token(settings: Settings) -> str:
     path = Path(settings.identity_setup_token_file)
     if not path.is_file():
         raise IdentityError(
-            f"no set-up token at {path}: start Zitadel first (docker compose -f infra/docker-compose.yml up -d zitadel)"
+            f"no set-up token at {path}: start Zitadel first (docker compose -f infra/docker-compose.yml up -d "
+            "zitadel); or, if the token was retired, the administrator makes a new one for the account "
+            "feeltriva-setup and it is given in IDENTITY_SETUP_TOKEN"
         )
     return path.read_text().strip()
 
@@ -323,16 +389,41 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="feeltriva_api.identity_setup")
     parser.add_argument("--check", action="store_true", help="say what would be done and change nothing")
     parser.add_argument("--wait", type=float, default=0, metavar="SECONDS", help="wait for a Zitadel that is starting")
+    parser.add_argument(
+        "--retire-token",
+        action="store_true",
+        help="after the set-up, remove the set-up account's token at the provider and its file",
+    )
     args = parser.parse_args()
+    if args.check and args.retire_token:
+        parser.error("--check changes nothing; it cannot be combined with --retire-token")
     settings = get_settings()
+    retired: list[str] = []
     try:
+        base = address(settings)
         if args.wait:
             wait_until_ready(settings, args.wait)
-        done, known = apply(settings, http_call(settings.identity_url, setup_token(settings)), check=args.check)
+        call = http_call(base, setup_token(settings))
+        administrator = development_password_in_force(call)
+        if administrator and not settings.is_local:
+            raise IdentityError(
+                f"the administrator {administrator} still has the development password of the compose file: "
+                "change it before this provider is set up"
+            )
+        done, known = apply(settings, call, check=args.check)
+        if args.retire_token:
+            retired = retire_token(settings, call)
     except IdentityError as error:
         print(f"not done: {error}", file=sys.stderr)
         return 1
     print("\n".join(done))
+    if administrator:
+        print(
+            f"note: the administrator {administrator} still has the development password; Zitadel asks for a new one at their first sign-in"
+        )
+    if settings.is_local and not settings.identity_setup_token and not retired:
+        keep_private(Path(settings.identity_setup_token_file))
+    print("\n".join(retired), end="\n" if retired else "")
     if args.check or not known["api_project_id"]:
         return 0
     if settings.is_local:

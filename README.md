@@ -77,9 +77,17 @@ docker compose -f infra/docker-compose.yml up -d zitadel     # Zitadel v4.16.0 o
 uv run python -m feeltriva_api.identity_setup --wait 120     # email and password only; the API's project and roles, the web app's client, the MCP server's project; a second run changes nothing
 ```
 
-Its own console is at `http://localhost:8085/ui/console` (the first administrator is `admin`, with the development
-password of the compose file, and is asked for a new one). A person cannot register themselves yet: no mail can
-be sent until a mail service is chosen.
+Its own console is at `http://localhost:8085/ui/console`. The first administrator signs in as
+`admin@feeltriva.localhost` (the name with the organisation's domain; `admin` alone is not found), with the
+development password of the compose file, and is asked for a new one. A person cannot register themselves and
+there is no password reset (owner decision E129): the administrator makes an account, gives it the role `user`
+and sets a forgotten password anew.
+
+Development only: plain http on 127.0.0.1, development passwords and master key in the compose file. The set-up
+command says so while the administrator still has the development password, and anywhere else it refuses plain
+http and that password (M6.4a1a). `uv run python -m feeltriva_api.identity_setup --retire-token` removes the
+set-up account's token at Zitadel and on disk; after it, the set-up and the tests of the provider need a new
+token from the administrator, so on a developer's machine it is normally left in place.
 
 ## Quick start (web app)
 

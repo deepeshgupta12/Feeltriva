@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a2 (2026-12-02).
+Last updated after sub-step M6.4a1a (2026-12-02).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|

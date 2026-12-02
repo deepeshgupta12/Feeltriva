@@ -90,6 +90,14 @@ jobs:
         env:
           TEST_IDENTITY_URL: http://localhost:8085
         run: uv run pytest tests/identity
+      - name: "Identity provider: the set-up account's token is retired; after that nothing on disk can change the provider"
+        run: |
+          uv run python -m feeltriva_api.identity_setup --retire-token | tee identity-retired.txt
+          grep -q "removed 1 token(s) of the set-up account at the provider" identity-retired.txt
+          test ! -e data/derived/identity/setup.pat
+          if uv run python -m feeltriva_api.identity_setup --check; then
+            echo "the set-up still works although its token was retired" && exit 1
+          fi
       - name: Tracked files must not contain data, archives or environment files
         run: |
           if git ls-files | grep -E '(^|/)\.env$|\.zip$|\.npz$|\.npy$|\.parquet$|^data/'; then

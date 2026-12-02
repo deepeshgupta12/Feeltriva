@@ -8139,3 +8139,81 @@ set-up command's `main` and `apply`, and `principal` → `authenticate`. By synt
   in Zitadel's console; nothing in this repository does that yet.
 - The MCP server over HTTP reads the `scope` claim and wants its own address as the audience,
   neither of which Zitadel provides: M6.4a5.
+
+**Committed (BUG-044, M6.4a2).** `e6a704a` (the fix of BUG-044) and `a957e0c` (M6.4a2), pushed
+together; their CI run is recorded with the round.
+
+### M6.4a1a — What a program can close of the identity provider's "development only" points
+
+**What it is for.** The M6.4a1 report listed as development only: plain http, development
+passwords, and the set-up account's token in a file, which can change everything in this
+Zitadel. The owner pasted that list with "please do the following also" (2026-12-01).
+
+**Impact analysis before the change (GitNexus, index at `a957e0c`).** `identity_setup.http_call`:
+LOW, two callers (`main` and the test fixture). `identity_setup.main`: LOW, none. `Settings._guard`:
+LOW. Nothing HIGH.
+
+**Looked at on the running Zitadel first** (reads, and one sign-in that was ended at once):
+
+- The set-up account is a machine account, `feeltriva-setup`, with one token that ends on
+  2027-12-01.
+- The administrator signs in as `admin@feeltriva.localhost`. `admin` alone is "not found". The
+  M6.4a1 report told the owner to sign in as `admin` and said the console was unverified; the
+  name was wrong and is corrected in the README and the compose file's comment.
+- With the development password of the compose file a sign-in as the administrator is accepted
+  (201) and with another it is refused (400): so a program can tell.
+- Zitadel's limit on wrong passwords is 0: no limit. Not changed here (decision E131, point 4).
+
+**What was built.**
+
+- `identity_setup.py`: `address` (https outside development and test);
+  `development_password_in_force` (one trial sign-in, ended at once); `retire_token` and the
+  switch `--retire-token`; `keep_private` (the token's file readable by its owner only). The
+  command refuses outside development while the administrator has the development password,
+  and says so on a developer's machine.
+- `settings.py`: outside development and test, `AUTH_ISSUER` and `AUTH_JWKS_URL` must be https.
+- CI: after the provider's tests, the token is retired on CI's instance and the set-up must
+  then fail.
+- The wording of the set-up about registration and password reset follows decision E129 (off
+  by the owner's decision, not "until a mail service is chosen").
+
+**Tried on a fresh throwaway instance before the commit** (the lesson of BUG-043): set up with
+`--wait 240 --retire-token`: the two projects made, one token removed at the provider, the file
+removed; `--check` afterwards: not done, no token. And with the token kept in hand: 200 before
+the retirement, 401 and 401 after it, for a read and for a write. The instance, its database
+and its role were removed.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 93 files |
+| Whole suite on SQLite | 410 passed, 121 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 530 passed, 1 skipped in 5 min 57 s |
+| `tests/unit/test_identity_setup.py` | 16 passed (5 new) |
+| `TEST_IDENTITY_URL=… uv run pytest tests/identity` | 6 passed |
+| The command on this machine | nothing to do; the note about the administrator's password; `setup.pat` is `-rw-------` |
+
+New tests (5, without a service): the development password is noticed and the trial sign-in is
+ended, and is not noticed once it is changed; outside development the command refuses plain
+http, and with the development password in force changes nothing but the trial and says why,
+and sets the provider up once the password is changed; on a developer's machine it says so,
+goes on and makes the token's file readable by its owner only; the token is retired after the
+set-up, both at the provider and on disk, and never together with `--check`; the https rule of
+the two token addresses.
+
+A fault of a new test, corrected before the commit: a helper fixed a setting that the test
+wanted to give.
+
+**`detect_changes` before the commit.** 10 files, 40 symbols, 2 flows, risk medium: the
+set-up command's own. By syntax tree: `main`, `setup_token` (its
+message), `Settings._guard`; added: `address`, `development_password_in_force`, `retire_token`,
+`keep_private`.
+
+**Limits.**
+
+- The certificate and the https endpoint, the master key and the database password of the
+  provider, and who may enter its container are where it runs: M6.4.
+- The trial sign-in is one refused sign-in on the administrator's account once the password is
+  changed. With no limit on wrong passwords that has no effect; with a limit it counts as one.
+- No limit on wrong passwords is set. Put to the owner.

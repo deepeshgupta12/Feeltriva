@@ -39,6 +39,10 @@ class StandIn:
         self.projects: dict[str, dict[str, Any]] = {"1": {"id": "1", "name": "ZITADEL", "roles": {}, "apps": {}}}
         self.calls: list[tuple[str, str]] = []
         self._next = 100
+        # The administrator's password, the sessions that are open, and the set-up account's tokens.
+        self.admin_password = "Feeltriva-Dev-Admin-1!"
+        self.sessions: set[str] = set()
+        self.tokens = ["token-1"]
 
     def _id(self) -> str:
         self._next += 1
@@ -56,6 +60,27 @@ class StandIn:
     def __call__(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
         self.calls.append((method, path))
         parts = path.strip("/").split("/")
+        if path == "/management/v1/orgs/me":
+            return 200, {"org": {"id": "9", "name": "Feeltriva", "primaryDomain": "feeltriva.localhost"}}
+        if path == "/v2/sessions" and body is not None:
+            asked = body["checks"]
+            if asked["user"]["loginName"] != "admin@feeltriva.localhost":
+                return 404, {"message": "User could not be found"}
+            if asked["password"]["password"] != self.admin_password:
+                return 400, {"message": "Password is invalid"}
+            session = self._id()
+            self.sessions.add(session)
+            return 201, {"sessionId": session, "sessionToken": "t"}
+        if path.startswith("/v2/sessions/"):
+            self.sessions.discard(parts[2])
+            return 200, {}
+        if path == "/auth/v1/users/me":
+            return 200, {"user": {"id": "77", "userName": "feeltriva-setup"}}
+        if path == "/management/v1/users/77/pats/_search":
+            return 200, {"result": [{"id": token} for token in self.tokens]} if self.tokens else {}
+        if path.startswith("/management/v1/users/77/pats/"):
+            self.tokens.remove(parts[-1])
+            return 200, {}
         if path == "/admin/v1/policies/login":
             if method == "GET":
                 return 200, {"policy": self._shown(self.policy)}
@@ -311,3 +336,104 @@ def test_a_provider_is_not_ready_while_its_token_is_missing_or_it_refuses_the_ac
     assert setup.not_ready(settings) == "it answers 503 to the set-up account (connection error)"
     assert setup.not_ready(settings) == "it answers 401 to the set-up account (invalid token)"
     assert setup.not_ready(settings) is None
+
+
+# ---- what a program can close of "development only" (M6.4a1a) ---------------------------------------------
+def test_the_development_password_of_the_administrator_is_noticed_and_the_trial_sign_in_is_ended():
+    zitadel = StandIn()
+    assert setup.development_password_in_force(zitadel) == "admin@feeltriva.localhost"
+    assert zitadel.sessions == set()  # the sign-in that found it out was ended at once
+    zitadel.admin_password = "Changed-By-The-Administrator-9!"
+    assert setup.development_password_in_force(zitadel) is None
+
+
+def _production(**overrides) -> Settings:
+    values = {
+        "app_env": "production",
+        "auth_mode": "jwt",
+        "auth_issuer": "https://id.example",
+        "auth_audience": "1",
+        "auth_jwks_url": "https://id.example/oauth/v2/keys",
+        "session_encryption_key": "k" * 44,
+        "cassandra_replication": "{'class': 'NetworkTopologyStrategy', 'dc1': 3}",
+        "identity_url": "https://id.example",
+        "identity_setup_token": "a-token",
+        "identity_web_origin": "https://app.example",
+    }
+    return Settings(_env_file=None, **{**values, **overrides})
+
+
+def test_outside_development_the_set_up_refuses_plain_http_and_the_development_password(monkeypatch, capsys):
+    with pytest.raises(setup.IdentityError, match="IDENTITY_URL must be an https address"):
+        setup.address(_production(identity_url="http://id.example"))
+    assert setup.address(_production()) == "https://id.example"
+    assert setup.address(_settings()) == "http://localhost:8085"  # a developer's machine
+
+    # The command itself: with the development password still in force it changes nothing and says why.
+    zitadel = StandIn()
+    monkeypatch.setattr(setup, "get_settings", _production)
+    monkeypatch.setattr(setup, "http_call", lambda base, token: zitadel)
+    monkeypatch.setattr(setup.sys, "argv", ["identity_setup"])
+    assert setup.main() == 1
+    assert "still has the development password" in capsys.readouterr().err
+    assert zitadel.writes() == [("POST", "/v2/sessions"), ("DELETE", f"/v2/sessions/{101}")]  # the trial only
+    assert {p["name"] for p in zitadel.projects.values()} == {"ZITADEL"}
+    # Once the administrator has changed it, the same command sets the provider up.
+    zitadel.admin_password = "Changed-By-The-Administrator-9!"
+    assert setup.main() == 0
+    assert {"Feeltriva API", "Feeltriva MCP"} <= {p["name"] for p in zitadel.projects.values()}
+
+
+def test_on_a_developers_machine_it_says_so_goes_on_and_keeps_the_token_file_to_its_owner(
+    tmp_path, monkeypatch, capsys
+):
+    token_file = tmp_path / "setup.pat"
+    token_file.write_text("written-by-zitadel")
+    token_file.chmod(0o644)  # as Zitadel writes it: readable by everyone on the machine
+    zitadel = StandIn()
+    monkeypatch.setattr(setup, "get_settings", lambda: _settings(identity_setup_token_file=str(token_file)))
+    monkeypatch.setattr(setup, "http_call", lambda base, token: zitadel)
+    monkeypatch.setattr(setup.sys, "argv", ["identity_setup"])
+    assert setup.main() == 0
+    said = capsys.readouterr().out
+    assert "note: the administrator admin@feeltriva.localhost still has the development password" in said
+    assert "made the project 'Feeltriva API'" in said
+    assert token_file.stat().st_mode & 0o777 == 0o600
+    assert (tmp_path / "identity.json").is_file() and "written-by-zitadel" not in said
+
+
+def test_the_set_up_accounts_token_can_be_retired_and_then_nothing_on_disk_can_change_the_provider(
+    tmp_path, monkeypatch, capsys
+):
+    token_file = tmp_path / "setup.pat"
+    token_file.write_text("written-by-zitadel")
+    zitadel = StandIn()
+    zitadel.tokens = ["token-1", "token-2"]
+    monkeypatch.setattr(setup, "get_settings", lambda: _settings(identity_setup_token_file=str(token_file)))
+    monkeypatch.setattr(setup, "http_call", lambda base, token: zitadel)
+    monkeypatch.setattr(setup.sys, "argv", ["identity_setup", "--retire-token"])
+    assert setup.main() == 0
+    said = capsys.readouterr().out
+    assert "removed 2 token(s) of the set-up account at the provider" in said
+    assert zitadel.tokens == [] and not token_file.exists()
+    assert "made the project 'Feeltriva API'" in said  # the set-up was made first
+    # Asking only what would be done never retires anything.
+    monkeypatch.setattr(setup.sys, "argv", ["identity_setup", "--check", "--retire-token"])
+    with pytest.raises(SystemExit):
+        setup.main()
+
+
+def test_the_keys_a_token_is_checked_with_are_not_fetched_over_plain_http_outside_development():
+    for field in ("auth_issuer", "auth_jwks_url"):
+        with pytest.raises(ValueError, match="must be https addresses"):
+            _production(**{field: "http://id.example/x"})
+    assert _production().auth_jwks_url.startswith("https://")
+    # On a developer's machine the provider of this stack is reached over plain http.
+    local = Settings(
+        _env_file=None,
+        app_env="test",
+        auth_mode="jwt",
+        auth_issuer="http://localhost:8085",
+        auth_jwks_url="http://localhost:8085/oauth/v2/keys",
+    )
+    assert local.auth_issuer == "http://localhost:8085"

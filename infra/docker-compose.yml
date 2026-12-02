@@ -117,8 +117,9 @@ services:
       # The built-in sign-in pages, not the separate sign-in service (which would be two more containers).
       ZITADEL_DEFAULTINSTANCE_FEATURES_LOGINV2_REQUIRED: "false"
       ZITADEL_FIRSTINSTANCE_ORG_NAME: Feeltriva
-      # The person who administers Zitadel itself, through its own console. Asked for a new password at the
-      # first sign-in.
+      # The person who administers Zitadel itself, through its own console. They sign in with the name and the
+      # organisation's domain, `admin@feeltriva.localhost`, and are asked for a new password at the first
+      # sign-in. The set-up command notices while this development password is still in force (M6.4a1a).
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_USERNAME: admin
       ZITADEL_FIRSTINSTANCE_ORG_HUMAN_PASSWORD: ${ZITADEL_ADMIN_PASSWORD:-Feeltriva-Dev-Admin-1!}
       # The account the set-up command works as, and where its token is written on the first start.
