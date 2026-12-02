@@ -190,6 +190,9 @@ the top of that file. Migration `0002_conversation_store.cql` adds three columns
   over with `UPDATE … IF held_until = ?`, by one request only.
 - **A conditional write that times out** is settled by a reading at `LOCAL_SERIAL` and then
   judged by whether the request's answer row is there.
+  A deletion does the same since BUG-044 (it had asked for the receipt without settling first,
+  and answered "not found" for a deletion the node finished a moment later); and a try that
+  finds the conversation gone and its own receipt there reports the deletion as made.
 - **Not used, left in place:** `session.supersedes`, and in `session_by_owner` the columns
   `state`, `saved`, `title_enc`, `expires_at`, `deleted_at`.
 - **The audit record** stays in PostgreSQL and names the conversation by its number. Until C9

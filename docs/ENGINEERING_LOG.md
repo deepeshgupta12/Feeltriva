@@ -52,6 +52,7 @@ command output, not estimated.
 | BUG-041 | M3.15 | The first version of the accessibility audit read the page straight after changing the text size or the spacing. With "reduce motion" on, the app gives every change of style a transition of 0.01 ms, so a change is laid out one frame later; the audit read the old layout. Measured: a page 51 px too wide at twice the text size was reported as fitting in 3 of 6 tries, and the first runs reported no failure at 200 % text. A fault of the new audit script, not of the product | Fixed in M3.15 before the audit was written: the script waits two frames after every change of style. Every number in the audit is from runs after the fix; the earlier readings were discarded |
 | BUG-042 | C2, found in C3 | A test of the Cassandra set-up failed in one full run of three. It wrote a row with a plain `INSERT` and then made two conditional updates that both name version 0; the second must be refused. Cassandra stamps a plain write with the clock of the machine that sends it and a conditional write with its own. When this machine's clock is ahead of the container's, the first conditional update is reported as applied and still loses to the earlier plain write, the version reads 0 again, and the stale update is let through. Measured with invented rows: the stale update was applied in 23 of 300 tries after a plain insert stamped by this machine, in 0 of 300 after a plain insert stamped by the node, and in 0 of 300 after a conditional insert. A fault of the test, and a rule for the store that is not built yet: nothing in the service writes to Cassandra | Fixed in C3 for the test: its first write is conditional, as the design has it; 69 of 70 repeats passed. The one that did not was an error while the test was being set up, whose output my loop had not kept; it did not come back in 40 further runs with the output kept. Rule for C4 to C7, written into the design (section 4): every write to a conversation's partition is conditional, and the store's connection lets the node stamp what it writes. Clocks kept in step between nodes are part of C11 |
 | BUG-043 | M6.4a1 | The set-up command of the identity provider, asked to wait for a Zitadel that is starting, stopped waiting as soon as Zitadel's own readiness address answered. On a first start that answer comes before Zitadel has made its first organisation and the set-up account: measured on a fresh instance, the readiness address answered after 6.9 seconds, a call as the set-up account was still answered 503, and the instance could be set up after 7.8 seconds. The set-up made its first call in that gap and stopped with an error. Found by CI, where every run is a first start (run 46642493706 of `055b602` failed at this step); it had not shown on the development machine, where the instance already existed and where starting the command takes longer than the gap | Fixed in the commit after `055b602`: the wait goes on until the readiness address answers, the set-up account's token is there and a call as that account is answered, and says the last reason when its time is up. Two unit tests; the phases were recorded on a fresh throwaway instance, which was then set up and removed |
+| BUG-044 | C4 to C7, C8; found in M6.4a2 | A deletion on Cassandra could be answered "not found" (404) although it was made. When the node does not answer the deletion's conditional write in time, the store has to find out whether it was applied. It asked for the receipt at once, before the node had finished the write, took "not there yet" for "not made", tried again, and after three tries said there was nothing to delete. The node finished the first write moments later. Seen once, in the browser test of M6.4a2 against a service in token mode: `DELETE` answered 404, and the node afterwards held only the receipt of that very request, written about six seconds after the request began, with the earlier request's retry key still in place. Nothing that should be gone stayed: the conversation was deleted. Wrong were the answer, and what the deletion tidies afterwards (the list entry and the earlier retry keys, neither of which holds content; both expire by themselves). A change and a start already asked the node to settle first; the deletion did not. Not reproduced by repetition (75 deletions on freshly connected stores and 72 rounds over six freshly started services all went well): it needs a node that is slow at that moment | Fixed in the commit after `5a1ec76`: after an unanswered deletion the store lets the node settle the write and then looks for the receipt of this very request; a try that finds the conversation gone and its own receipt there reports the deletion as made and tidies; after three tries it asks once more. Four tests on the node with a connection that does not answer deletions: the write finished when the node is asked to settle, finished by itself a moment later, never finished (reported as not made, nothing gone), and a deletion made by another request. The first two fail on the code before the fix |
 
 ## Entries
 
@@ -8031,3 +8032,35 @@ for the points the owner asked to be closed: M6.4a1a (the development-only point
 (CI and the provider's image). The set-up's comment that registration is off "until a mail
 service is chosen" is brought into line with the decision in M6.4a1a, where that file is
 touched anyway.
+
+### BUG-044 — a deletion answered "not found" although it was made
+
+**How it was found.** M6.4a2 adds a part to the browser test of the identity provider: with a
+service in token mode, the person's token starts a symptom check, lists it and deletes it. In
+its first run the deletion was answered 404; in its second run everything passed. An
+intermittent wrong answer on a deletion was not waved through.
+
+**What was ruled out, with numbers.** A temporary test that starts and at once deletes a check:
+passes on Cassandra and in memory. 75 deletions on stores that had just connected: all made,
+no write unanswered, slowest 51 ms. 72 rounds of the same HTTP steps over six freshly started
+services, two connections at a time: all as expected.
+
+**What the node held** for the conversation of the failed run: one row, the receipt of that very
+request, its write stamped about six seconds after the request began; and in the keys table the
+start request's key, which a deletion removes when it finishes. So the deletion was applied,
+late, and the store had already answered that there was nothing to delete. Cause and fix are in
+the bug index.
+
+**Impact analysis.** `CassandraConversationStore.delete`: LOW in the graph (it is called through
+the store interface, which the graph does not follow); its one caller is the service's
+`delete_session`, whose behaviour it changes only in the case above. What it returns in every
+other case is unchanged, and the store's and the service's deletion tests run unedited.
+
+**Tests actually run.** The four new tests on the node: 4 passed on the fix; on the code before
+it 2 failed (the two in which the write is finished late) and 2 passed. The Cassandra and
+store tests together: 46 passed. Full runs are recorded with M6.4a2, on the same tree.
+
+**Limits.** The list entry and the earlier retry keys of the one conversation of the failed run
+are still on the development node; they hold no content and expire by themselves. Why the node
+was slow at that moment is not known: the machine had run several test suites shortly before.
+`conversations_cassandra.py` is 28.3 KB; the code index stops reading a file at 32 KB.

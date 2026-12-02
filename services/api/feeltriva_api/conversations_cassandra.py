@@ -464,12 +464,38 @@ class CassandraConversationStore:
 
     def delete(self, owner: str, session_id: uuid.UUID, replay: Replay, now: datetime) -> bool:
         address = (owner, session_id)
+        listed_at: datetime | None = None
+        earlier: set[Any] = set()
+
+        def mine() -> bool:
+            """Whether the receipt of this very request is there."""
+            answer = self._answer(owner, session_id, replay.key)
+            return answer is not None and answer[0] == replay.response
+
+        def settled() -> bool:
+            # The node finishes a conditional write that is still under way before it answers this reading;
+            # only then does "the receipt is not there" mean that the deletion was not made (BUG-044).
+            self._session.execute(self._settled["head"], address).one()
+            return mine()
+
+        def tidy() -> bool:
+            if listed_at is not None:
+                self._session.execute(self._q["unlisted"], (owner, listed_at, session_id))
+            for key in earlier - {replay.key, None}:
+                # The keys of the earlier requests point at answers that are gone.
+                self._conditional(self._q["forget"], (owner, key), lambda: False)
+            return True
+
         for _ in range(3):  # a change that lands between the reading and the deletion: read again
             row = self._session.execute(self._q["head"], address).one()
             head = self._head(owner, session_id, row)
             if head is None:
-                return False
-            earlier = {r.idempotency_key for r in self._session.execute(self._q["keys"], address)}
+                # Gone. If this request's own receipt is there, it was this request that removed it: an
+                # earlier try of the loop whose write the node finished after it had been asked about
+                # (BUG-044). Otherwise someone else did, or there never was one.
+                return tidy() if mine() else False
+            listed_at = head.created_at
+            earlier |= {r.idempotency_key for r in self._session.execute(self._q["keys"], address)}
             # One batch: the head is emptied if the conversation is still as it was read, every record and
             # every kept answer is removed, and the receipt is added. The receipt is a kind of its own, so
             # the removal of the kept answers does not take it with them.
@@ -478,13 +504,10 @@ class CassandraConversationStore:
                 self._rows(head, Change(), replay, kind="receipt"),
                 [("wipe", (*address, kind)) for kind in EVERYTHING],
             )
-            if self._conditional(batch, None, lambda: self._answer(owner, session_id, replay.key) is not None):
-                self._session.execute(self._q["unlisted"], (owner, head.created_at, session_id))
-                for key in earlier - {replay.key, None}:
-                    # The keys of the earlier requests point at answers that are gone.
-                    self._conditional(self._q["forget"], (owner, key), lambda: False)
-                return True
-        return False
+            if self._conditional(batch, None, settled):
+                return tidy()
+        # Three tries were not applied. Once more, after the node has settled: was it made after all?
+        return tidy() if settled() else False
 
     def kept(self, owner: str, limit: int) -> list[Kept]:
         numbers = [row.session_id for row in self._session.execute(self._q["list"], (owner, SCAN))]

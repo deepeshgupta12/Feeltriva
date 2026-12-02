@@ -332,3 +332,96 @@ def test_the_tables_and_the_node_keep_nothing_for_longer_than_thirty_days(made):
     }
     # The node copies a table that is dropped or emptied. The copy has an end too (`infra/cassandra/start.sh`).
     assert kept == {"auto_snapshot": "true", "auto_snapshot_ttl": "30d"}
+
+
+# ---- BUG-044: a deletion the node finishes after it has been asked about ---------------------------------
+class _SlowNode:
+    """The store's connection, with the node not answering deletions in time. `lands` says when the node
+    finishes the first deletion it was sent: "when asked to settle", "by itself, a moment later" (seen at the
+    next ordinary reading of the head), or "never"."""
+
+    def __init__(self, store: CassandraConversationStore, lands: str) -> None:
+        self._store, self._real, self._lands = store, store._session.execute, lands
+        self.unanswered, self._waiting = 0, None
+
+    def _finish(self) -> None:
+        if self._waiting is not None:
+            statement, parameters = self._waiting
+            self._waiting = None
+            self._real(statement, parameters)
+
+    def __enter__(self) -> _SlowNode:
+        settle, read = self._store._settled["head"], self._store._q["head"]
+
+        def execute(statement, parameters=None, *args, **kwargs):
+            if isinstance(statement, BatchStatement):
+                self.unanswered += 1
+                if self._waiting is None and self.unanswered == 1:
+                    self._waiting = (statement, parameters)
+                raise OperationTimedOut()
+            if statement is settle and self._lands == "when asked to settle":
+                self._finish()
+            if statement is read and self._lands == "by itself, a moment later" and self.unanswered:
+                self._finish()
+            return self._real(statement, parameters, *args, **kwargs)
+
+        self._store._session.execute = execute
+        return self
+
+    def __exit__(self, *_: object) -> None:
+        self._store._session.execute = self._real
+
+
+def _kept_conversation_with_an_earlier_request(store: CassandraConversationStore) -> tuple[StoredSession, str, str]:
+    session = _begun(store, datetime.now(UTC))
+    owner, earlier_key, delete_key = session.owner_subject, uuid.uuid4().hex, uuid.uuid4().hex
+    assert store.reserve(owner, earlier_key, "hash", "submit_observations", session.session_id, NOW, LATER) is None
+    session.observation_version = 1
+    assert store.commit(session, 0, Change(observations=[_observation(1)]), Replay(earlier_key, b"sealed-1", LATER))
+    assert store.reserve(owner, delete_key, "hash-d", "delete_session", session.session_id, NOW, LATER) is None
+    return session, earlier_key, delete_key
+
+
+@pytest.mark.parametrize("lands", ["when asked to settle", "by itself, a moment later"])
+def test_a_deletion_the_node_finishes_late_is_still_reported_as_made(made, lands):
+    # BUG-044: the node did not answer the deletion in time, the store asked for the receipt before the node
+    # had finished, took "not yet" for "no", and after three tries said there was nothing to delete. The person
+    # was answered 404 for a conversation that had been deleted, and the earlier requests' keys stayed.
+    _, store = made
+    session, earlier_key, delete_key = _kept_conversation_with_an_earlier_request(store)
+    owner = session.owner_subject
+    with _SlowNode(store, lands) as node:
+        assert store.delete(owner, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW) is True
+    assert node.unanswered >= 1
+    # It is deleted, it is out of the list, the receipt answers a retry, and the earlier key is free again.
+    assert store.load(owner, session.session_id) is None and store.kept(owner, 10) == []
+    receipt = store.reserve(owner, delete_key, "hash-d", "delete_session", session.session_id, NOW, LATER)
+    assert receipt is not None and receipt.response == b"sealed-receipt"
+    assert store.reserve(owner, earlier_key, "hash", "submit_observations", session.session_id, NOW, LATER) is None
+
+
+def test_a_deletion_the_node_never_made_is_reported_as_not_made_and_nothing_is_gone(made):
+    _, store = made
+    session, earlier_key, delete_key = _kept_conversation_with_an_earlier_request(store)
+    owner = session.owner_subject
+    with _SlowNode(store, "never") as node:
+        node._waiting = ("dropped", None)  # nothing is kept to be finished later
+        assert store.delete(owner, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW) is False
+    assert node.unanswered == 3  # three tries, each unanswered
+    kept = store.load(owner, session.session_id)
+    assert kept is not None and len(kept.observations) == 1  # the conversation is whole
+    assert [k.session.session_id for k in store.kept(owner, 10)] == [session.session_id]
+    still = store.reserve(owner, earlier_key, "hash", "submit_observations", session.session_id, NOW, LATER)
+    assert still is not None and still.response == b"sealed-1"  # and so is the earlier answer
+    # Asked again when the node answers, it is deleted.
+    assert store.delete(owner, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW) is True
+
+
+def test_a_conversation_someone_else_just_deleted_is_not_this_requests_deletion(made):
+    _, store = made
+    session, _, delete_key = _kept_conversation_with_an_earlier_request(store)
+    owner, other_key = session.owner_subject, uuid.uuid4().hex
+    assert store.reserve(owner, other_key, "hash-o", "delete_session", session.session_id, NOW, LATER) is None
+    assert store.delete(owner, session.session_id, Replay(other_key, b"sealed-other-receipt", LATER), NOW) is True
+    # The receipt that is there is another request's: this one deleted nothing and says so.
+    assert store.delete(owner, session.session_id, Replay(delete_key, b"sealed-receipt", LATER), NOW) is False
