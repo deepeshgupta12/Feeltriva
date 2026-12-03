@@ -29,6 +29,7 @@ from . import (
     review_lists,
     review_proposals,
     serving_bundle,
+    sign_in,
 )
 from . import schemas as sc
 from .auth import Principal
@@ -206,6 +207,8 @@ def create_app(settings: Settings | None = None, container: Container | None = N
                 "synthetic_release": container.bundle.synthetic,
             }
         )
+
+    sign_in.register(app, settings)
 
     @app.get("/v1/consent", operation_id="getConsent")
     def get_consent(who: Who) -> JSONResponse:

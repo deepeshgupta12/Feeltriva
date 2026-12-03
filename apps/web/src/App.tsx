@@ -4,6 +4,7 @@ import { Route, Routes, useLocation } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { DemoBanner } from './components/DemoBanner';
 import { PublicLayout } from './components/PublicLayout';
+import { RequireSignIn } from './components/RequireSignIn';
 import { AssessPage } from './routes/AssessPage';
 import { ConditionPage } from './routes/ConditionPage';
 import { HistoryPage } from './routes/HistoryPage';
@@ -11,6 +12,8 @@ import { LandingPage } from './routes/LandingPage';
 import { NotFoundPage } from './routes/NotFoundPage';
 import { PrivacyPage } from './routes/PrivacyPage';
 import { ResultsPage } from './routes/ResultsPage';
+import { SignInPage } from './routes/SignInPage';
+import { SignInReturnPage } from './routes/SignInReturnPage';
 import { StartPage } from './routes/StartPage';
 import { SummaryPage } from './routes/SummaryPage';
 
@@ -55,17 +58,26 @@ export function App() {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route index element={<LandingPage />} />
-          <Route path="start" element={<StartPage />} />
+          {/* The identity provider sends the browser to /sign-in/login, and back to /auth/callback (M6.4a3). */}
+          <Route path="sign-in" element={<SignInPage />} />
+          <Route path="sign-in/login" element={<SignInPage />} />
+          <Route path="auth/callback" element={<SignInReturnPage />} />
           <Route path="*" element={<NotFoundPage />} />
         </Route>
 
-        <Route element={<AppShell />}>
-          <Route path="assess/:sessionId" element={<AssessPage />} />
-          <Route path="results/:sessionId" element={<ResultsPage />} />
-          <Route path="summary/:sessionId" element={<SummaryPage />} />
-          <Route path="history" element={<HistoryPage />} />
-          <Route path="conditions/:diseaseId" element={<ConditionPage />} />
-          <Route path="settings/privacy" element={<PrivacyPage />} />
+        {/* For a signed-in person, where sign-in is set up; shown as before where it is not. */}
+        <Route element={<RequireSignIn />}>
+          <Route element={<PublicLayout />}>
+            <Route path="start" element={<StartPage />} />
+          </Route>
+          <Route element={<AppShell />}>
+            <Route path="assess/:sessionId" element={<AssessPage />} />
+            <Route path="results/:sessionId" element={<ResultsPage />} />
+            <Route path="summary/:sessionId" element={<SummaryPage />} />
+            <Route path="history" element={<HistoryPage />} />
+            <Route path="conditions/:diseaseId" element={<ConditionPage />} />
+            <Route path="settings/privacy" element={<PrivacyPage />} />
+          </Route>
         </Route>
 
         {/* Internal reviewer workspace. The preview switch is not authorization. */}

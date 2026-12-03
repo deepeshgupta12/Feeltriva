@@ -136,6 +136,7 @@ def test_the_supplied_contract_is_whole_and_unchanged_inside_the_products_contra
         ("/v1/consent", "get"): "getConsent",
         ("/v1/sessions", "get"): "listSessions",
         ("/v1/sessions/{session_id}", "patch"): "updateSession",
+        ("/v1/auth/sign-in", "post"): "signIn",
     }
 
 

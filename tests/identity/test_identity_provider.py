@@ -248,3 +248,116 @@ def test_a_person_signed_in_at_the_provider_uses_the_api_and_only_a_reviewer_the
 def _grant(call, user_id: str, project_id: str) -> str:
     found = call("POST", "/management/v1/users/grants/_search", {"queries": [{"userIdQuery": {"userId": user_id}}]})[1]
     return next(grant["id"] for grant in found.get("result", []) if grant.get("projectId") == project_id)
+
+
+# ---- a person signs in on the web app's own page (M6.4a3) --------------------------------------------------
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
+def _begin_sign_in(settings: Settings, known: dict[str, str]) -> tuple[str, str, str]:
+    """What the web app does first: ask the provider to sign someone in, with a proof key. Returns where the
+    provider sends the browser, the number of the sign-in request, and the proof key's secret half."""
+    import base64
+    import hashlib
+    import secrets
+
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    asked = {
+        "client_id": known["web_client_id"],
+        "redirect_uri": f"{settings.identity_web_origin}/auth/callback",
+        "response_type": "code",
+        "scope": "openid",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "the-browsers-state",
+    }
+    url = f"{settings.identity_url}/oauth/v2/authorize?{urllib.parse.urlencode(asked)}"
+    try:
+        urllib.request.build_opener(_NoRedirect).open(url, timeout=20)  # noqa: S310  # the stack's own address
+    except urllib.error.HTTPError as sent:
+        location = sent.headers["Location"]
+    else:
+        raise AssertionError("the provider did not send the browser anywhere")
+    number = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["authRequest"][0]
+    return location, number, verifier
+
+
+def test_a_person_signs_in_on_the_web_apps_page_and_the_service_accepts_their_token(provider, db):
+    import urllib.error
+
+    from feeltriva_api.auth import ASSESSMENT_SCOPES, Authenticator
+    from feeltriva_api.container import build_container
+    from feeltriva_api.main import create_app
+    from starlette.testclient import TestClient
+
+    settings, call, known = provider
+    told = _as_the_service_is_told(known).model_copy(update={"identity_url": settings.identity_url})
+    client = TestClient(create_app(told, build_container(told, db)), raise_server_exceptions=False)
+    tag = uuid.uuid4().hex[:10]
+    email, password = f"invented.{tag}@example.test", f"Invented-{tag}-Pw1!"
+    made = call(
+        "POST",
+        "/v2/users/human",
+        {
+            "username": email,
+            "profile": {"givenName": "Invented", "familyName": "Person"},
+            "email": {"email": email, "isVerified": True},
+            "password": {"password": password, "changeRequired": False},
+        },
+    )
+    assert made[0] < 300, made
+    person = made[1]["userId"]
+    try:
+        granted = call(
+            "POST",
+            f"/management/v1/users/{person}/grants",
+            {"projectId": known["api_project_id"], "roleKeys": ["user"]},
+        )
+        assert granted[0] == 200
+        # The provider sends the browser to the web app's page, not to a page of its own.
+        location, number, verifier = _begin_sign_in(settings, known)
+        assert location.startswith(f"{settings.identity_web_origin}/sign-in/login?authRequest=V2_")
+
+        def enter(address: str, word: str) -> Any:
+            return client.post("/v1/auth/sign-in", json={"auth_request": number, "email": address, "password": word})
+
+        # An address nobody has and a wrong password: one answer, and the request stays open.
+        unknown, wrong = enter(f"nobody.{tag}@example.test", password), enter(email, "Not-The-Password-1!")
+        assert unknown.status_code == wrong.status_code == 401
+        assert unknown.json()["message"] == wrong.json()["message"]
+
+        done = enter(email, password)
+        assert done.status_code == 200, done.text
+        back = urllib.parse.urlparse(done.json()["callback_url"])
+        returned = urllib.parse.parse_qs(back.query)
+        assert done.json()["callback_url"].startswith(f"{settings.identity_web_origin}/auth/callback?")
+        assert returned["state"] == ["the-browsers-state"] and returned["code"]
+
+        # The web app changes the one-time code for the tokens at the provider itself, with its proof key.
+        form = urllib.parse.urlencode(
+            {
+                "grant_type": "authorization_code",
+                "code": returned["code"][0],
+                "redirect_uri": f"{settings.identity_web_origin}/auth/callback",
+                "client_id": known["web_client_id"],
+                "code_verifier": verifier,
+            }
+        ).encode()
+        with urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20) as answer:  # noqa: S310
+            tokens = json.loads(answer.read())
+        signed_in = Authenticator(told).authenticate(f"Bearer {tokens['access_token']}")
+        assert (signed_in.subject, signed_in.scopes, signed_in.roles) == (person, ASSESSMENT_SCOPES, {"user"})
+        # With the token the person's own list opens; the review workspace does not.
+        bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
+        assert client.get("/v1/sessions", headers=bearer).status_code == 200
+        assert client.get(REVIEW_ROUTE, headers=bearer).status_code == 403
+
+        # The same sign-in request cannot be used a second time, and the code cannot either.
+        assert enter(email, password).json()["code"] == "sign_in_expired"
+        with pytest.raises(urllib.error.HTTPError):
+            urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20)  # noqa: S310
+    finally:
+        call("DELETE", f"/v2/users/{person}", None)

@@ -16,7 +16,10 @@ from feeltriva_api.settings import Settings
 
 
 def _settings(**overrides) -> Settings:
-    return Settings(_env_file=None, app_env="test", auth_mode="mock", **overrides)
+    # The service is given a token of the sign-in account here, so that no test writes one to this machine's
+    # `data/` folder; the tests of that token give a file of their own.
+    values = {"app_env": "test", "auth_mode": "mock", "identity_sign_in_token": "given-to-the-service"}
+    return Settings(_env_file=None, **{**values, **overrides})
 
 
 class StandIn:
@@ -43,6 +46,10 @@ class StandIn:
         self.admin_password = "Feeltriva-Dev-Admin-1!"
         self.sessions: set[str] = set()
         self.tokens = ["token-1"]
+        # Machine accounts by number, who may do what in the instance, and the tokens made for accounts.
+        self.machines: dict[str, str] = {}
+        self.members: dict[str, list[str]] = {}
+        self.made_tokens: list[str] = []
 
     def _id(self) -> str:
         self._next += 1
@@ -81,6 +88,28 @@ class StandIn:
         if path.startswith("/management/v1/users/77/pats/"):
             self.tokens.remove(parts[-1])
             return 200, {}
+        if path == "/management/v1/users/_search" and body is not None:
+            wanted = body["queries"][0]["userNameQuery"]["userName"]
+            found = [{"id": i, "userName": name} for i, name in self.machines.items() if name == wanted]
+            return 200, {"result": found} if found else {}
+        if path == "/management/v1/users/machine" and body is not None:
+            new = self._id()
+            self.machines[new] = body["userName"]
+            return 200, {"userId": new}
+        if path == "/admin/v1/members/_search" and body is not None:
+            user = body["queries"][0]["userIdQuery"]["userId"]
+            return 200, {"result": [{"userId": user, "roles": self.members[user]}]} if user in self.members else {}
+        if path == "/admin/v1/members" and body is not None:
+            if body["userId"] in self.members:
+                return 409, {"message": "Errors.Instance.Member.AlreadyExists (INSTA-pFDwe)"}
+            self.members[body["userId"]] = list(body["roles"])
+            return 200, {}
+        if path.startswith("/admin/v1/members/") and method == "PUT" and body is not None:
+            self.members[parts[-1]] = list(body["roles"])
+            return 200, {}
+        if path.startswith("/management/v1/users/") and path.endswith("/pats") and parts[3] in self.machines:
+            self.made_tokens.append(f"token-of-{parts[3]}-{len(self.made_tokens) + 1}")
+            return 200, {"tokenId": self._id(), "token": self.made_tokens[-1]}
         if path == "/admin/v1/policies/login":
             if method == "GET":
                 return 200, {"policy": self._shown(self.policy)}
@@ -149,6 +178,8 @@ def test_the_first_run_makes_everything_and_a_second_run_changes_nothing():
         "made the client 'Feeltriva web'",
         "made the project 'Feeltriva MCP'",
         "added the role 'user' to 'Feeltriva MCP'",
+        "made the sign-in account 'feeltriva-sign-in'",
+        "gave the sign-in account the role that lets it sign people in",
     ]
     by_name = {p["name"]: p for p in zitadel.projects.values()}
     api, mcp = by_name["Feeltriva API"], by_name["Feeltriva MCP"]
@@ -160,12 +191,12 @@ def test_the_first_run_makes_everything_and_a_second_run_changes_nothing():
     (client,) = api["apps"].values()
     assert known["web_client_id"] == client["config"]["clientId"]
 
-    before = copy.deepcopy((zitadel.policy, zitadel.factors, zitadel.projects))
+    before = copy.deepcopy((zitadel.policy, zitadel.factors, zitadel.projects, zitadel.machines, zitadel.members))
     zitadel.calls.clear()
     again, known_again = setup.apply(settings, zitadel)
     assert again == ["nothing to do: sign-in, the two projects, the roles and the web client are as they should be"]
     assert known_again == known and zitadel.writes() == []  # it only read
-    assert (zitadel.policy, zitadel.factors, zitadel.projects) == before
+    assert (zitadel.policy, zitadel.factors, zitadel.projects, zitadel.machines, zitadel.members) == before
 
 
 def test_sign_in_is_by_email_and_password_only():
@@ -195,6 +226,8 @@ def test_the_web_app_signs_in_with_a_proof_key_and_no_secret_and_gets_a_signed_t
     assert config["redirectUris"] == ["http://localhost:5173/auth/callback"]
     assert config["postLogoutRedirectUris"] == ["http://localhost:5173/"]
     assert config["devMode"] is True  # plain http, on a developer's machine only
+    # Sign-in is on a page of the web app, not on the provider's (M6.4a3).
+    assert config["loginVersion"] == {"loginV2": {"baseUri": "http://localhost:5173/sign-in"}}
 
 
 def test_asking_what_would_be_done_changes_nothing():
@@ -359,6 +392,7 @@ def _production(**overrides) -> Settings:
         "identity_url": "https://id.example",
         "identity_setup_token": "a-token",
         "identity_web_origin": "https://app.example",
+        "identity_sign_in_token": "given-to-the-service",
     }
     return Settings(_env_file=None, **{**values, **overrides})
 
@@ -437,3 +471,48 @@ def test_the_keys_a_token_is_checked_with_are_not_fetched_over_plain_http_outsid
         auth_jwks_url="http://localhost:8085/oauth/v2/keys",
     )
     assert local.auth_issuer == "http://localhost:8085"
+
+
+def test_the_service_gets_an_account_of_its_own_to_sign_people_in_and_its_token_is_written_once(tmp_path):
+    # M6.4a3. The account may sign people in and is not the set-up account, which may change everything.
+    file = tmp_path / "identity" / "sign-in.pat"
+    settings = _settings(identity_sign_in_token="", identity_sign_in_token_file=str(file))
+    zitadel = StandIn()
+    would, _ = setup.apply(settings, zitadel, check=True)
+    assert "would make the sign-in account 'feeltriva-sign-in'" in would
+    assert f"would write a token of the sign-in account to {file}" in would
+    assert zitadel.machines == {} and not file.exists()  # asking changed nothing
+
+    done, _ = setup.apply(settings, zitadel)
+    assert done[-3:] == [
+        "made the sign-in account 'feeltriva-sign-in'",
+        "gave the sign-in account the role that lets it sign people in",
+        f"wrote a token of the sign-in account to {file}",
+    ]
+    ((account, name),) = zitadel.machines.items()
+    assert name == "feeltriva-sign-in" and zitadel.members == {account: ["IAM_LOGIN_CLIENT"]}
+    assert file.read_text().strip() == zitadel.made_tokens[0] and file.stat().st_mode & 0o777 == 0o600
+    assert not any(zitadel.made_tokens[0] in line for line in done)  # the token is not said
+
+    # A second run makes no second account and no second token.
+    zitadel.calls.clear()
+    again, _ = setup.apply(settings, zitadel)
+    assert again == ["nothing to do: sign-in, the two projects, the roles and the web client are as they should be"]
+    assert zitadel.writes() == [] and len(zitadel.made_tokens) == 1
+    # A token given in the settings is used and no file is written; a file that is lost is written again.
+    elsewhere = _settings(identity_sign_in_token_file=str(tmp_path / "never.pat"))
+    setup.apply(elsewhere, zitadel)
+    assert not (tmp_path / "never.pat").exists() and len(zitadel.made_tokens) == 1
+    file.unlink()
+    assert setup.apply(settings, zitadel)[0] == [f"wrote a token of the sign-in account to {file}"]
+    assert file.read_text().strip() == zitadel.made_tokens[1]
+
+
+def test_a_sign_in_account_that_lost_its_role_gets_it_back_beside_what_it_has():
+    zitadel = StandIn()
+    setup.apply(_settings(), zitadel)
+    (account,) = zitadel.machines
+    zitadel.members[account] = ["IAM_ORG_USER_MANAGER"]  # changed by hand
+    done, _ = setup.apply(_settings(), zitadel)
+    assert done == ["gave the sign-in account the role that lets it sign people in"]
+    assert zitadel.members[account] == ["IAM_ORG_USER_MANAGER", "IAM_LOGIN_CLIENT"]

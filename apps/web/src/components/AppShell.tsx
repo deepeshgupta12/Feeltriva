@@ -16,6 +16,7 @@ import { usePreferences } from '@/state/preferencesContext';
 import { useServices } from '@/state/services';
 
 import { Logo } from './Logo';
+import { SignOutButton } from './RequireSignIn';
 import { IconButton } from './ui/Button';
 import { Sheet } from './ui/Sheet';
 
@@ -129,6 +130,7 @@ export function AppShell() {
           <Logo compact={navCollapsed} />
         </Link>
         <NavList items={items} collapsed={navCollapsed} />
+        <SignOutButton collapsed={navCollapsed} />
         <div className={cn('mt-auto flex', navCollapsed ? 'justify-center' : 'justify-end')}>
           <IconButton
             label={navCollapsed ? 'Expand navigation' : 'Collapse navigation'}
@@ -161,6 +163,7 @@ export function AppShell() {
       <Sheet open={drawerOpen} onOpenChange={setDrawerOpen} side="left" title="Navigation">
         <nav aria-label="Main">
           <NavList items={items} onNavigate={() => setDrawerOpen(false)} />
+          <SignOutButton />
         </nav>
       </Sheet>
     </div>

@@ -62,6 +62,13 @@ export default tseslint.config(
     rules: { 'no-restricted-properties': 'off', 'no-restricted-globals': 'off' },
   },
   {
+    // Sign-in (M6.4a3) keeps two things for the browser tab, in session storage: what is needed to finish a
+    // sign-in after the browser has been to the identity provider and back, and the signed-in person's token.
+    // Neither is health data, and both are gone when the tab is closed.
+    files: ['src/auth/signIn.ts'],
+    rules: { 'no-restricted-properties': 'off' },
+  },
+  {
     files: ['src/**/*.test.{ts,tsx}', 'src/test/**'],
     rules: {
       'no-restricted-properties': 'off',

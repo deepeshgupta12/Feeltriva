@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M4.1 (2026-12-02).
+Last updated after sub-step M6.4a3 (2026-12-03).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -280,7 +280,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | 7 | Results hierarchy, possibility cards, sources drawer, stale result | Done | | M3.6, M3.7 |
 | 8 | Ten urgent/incomplete/unsupported states | Done | | M3.6 |
 | 9 | Print-friendly summary, review acknowledgement, no auto-share | Done | | M3.6 |
-| 10 | History and privacy screens; nothing sensitive in browser storage | Partial | History reads the service since M3.10 and lasts between visits in one browser since M3.10a; the browser stores a random name and two choices, and nothing a person entered (tests). Real sign-in is not built | M3.10, M3.10a; M6.4a |
+| 10 | History and privacy screens; nothing sensitive in browser storage | Partial | History reads the service since M3.10 and lasts between visits in one browser since M3.10a; the browser stores a random name and two choices, and nothing a person entered (tests). Since M6.4a3 a person signs in on the app's own page; the tab keeps the token and what is needed to finish a sign-in, in session storage, gone when the tab closes; the password and the address are kept nowhere in the browser (tests, and the browser test) | M3.10, M3.10a, M6.4a3; M6.4a4 for the reviewer |
 | 11 | Condition information page from reviewed content | Partial | The service answers from the reviewed serving views (`GET /v1/conditions/{disease_id}`, M2.2 and M2.9). In live mode the web page reads that route (M2.9a) and shows only what is published; today that is nothing, so it says that no reviewed information is available. The design demo shows labelled placeholders | M2.9a |
 | 12 | Reviewer console with real audit facts | Partial | In live mode the workspace shows the stored data and records notes and decisions through the service (M2.4a to M2.4d). The design demo (`pnpm dev`) still runs on fixtures, by design; its review screens use the same plain wording (M2.4g) | M2.4 |
 | 13 | Twenty components, state model, service interface, OpenAPI types, idempotency | Done | BUG-010 (latent) | M3.6; M3.14 |

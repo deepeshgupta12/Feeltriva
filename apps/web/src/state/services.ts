@@ -7,6 +7,7 @@ import {
   type ConditionInfoService,
 } from '@/api/conditionInfoService';
 import { createAuthTokenProvider } from '@/api/http/auth';
+import { createSignInTokenProvider, sessionStore } from '@/auth/signIn';
 import { HttpAssessmentService } from '@/api/http/HttpAssessmentService';
 import { HttpLiveReviewApi, type LiveReviewApi } from '@/api/liveReview';
 import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
@@ -44,7 +45,11 @@ export function createAppServices(config: AppConfig, overrides: Partial<AppServi
   // One token for everything a person does in a visit: the assessment and the condition pages it links to.
   // With the development sign-in the caller is remembered by the browser, so that it is the same one after a
   // reload (M3.10a).
-  const getAuthToken = createAuthTokenProvider({ devAuth: config.devAuth, storage: browserStorage() });
+  // Where sign-in is set up, the token is the signed-in person's (M6.4a3), and the checks they keep belong to
+  // their account, not to this browser.
+  const getAuthToken = config.identity
+    ? createSignInTokenProvider(sessionStore())
+    : createAuthTokenProvider({ devAuth: config.devAuth, storage: browserStorage() });
   const assessment =
     overrides.assessment ?? mock ?? new HttpAssessmentService({ baseUrl: config.apiBaseUrl, getAuthToken });
 

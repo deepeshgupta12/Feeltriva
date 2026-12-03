@@ -52,6 +52,11 @@ class Settings(BaseSettings):
     identity_setup_token: str = ""
     identity_setup_token_file: str = "data/derived/identity/setup.pat"
     identity_web_origin: str = "http://localhost:5173"
+    # The service's own account at the provider for signing people in on the web app's page (M6.4a3): what a
+    # person enters there is taken to the provider as this account, and nothing of it is stored. The set-up
+    # command makes the account and writes its token into the file; a token given here is used instead.
+    identity_sign_in_token: str = ""
+    identity_sign_in_token_file: str = "data/derived/identity/sign-in.pat"
     # Where conversations are kept (step C). "cassandra": the conversation keyspace of the settings below; nothing
     # of a conversation is in PostgreSQL since C9. "memory": in the process, gone when it ends; allowed in tests only.
     conversation_store: Literal["cassandra", "memory"] = "cassandra"

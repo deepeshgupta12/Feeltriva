@@ -1,0 +1,119 @@
+"""Signing a person in on a page of the web app (M6.4a3; the owner's decision E129).
+
+The web app shows the page: an email address and a password. What was entered comes here, and this module
+takes it to the identity provider as the provider's sign-in client. The provider checks the password. If it is
+right, the sign-in request the browser began is finished at the provider, and the answer is the address the
+browser goes to next, which carries a one-time code. The web app changes that code for the tokens at the
+provider itself, with the proof key only that browser has. So:
+
+- the tokens are the provider's, as before (M6.4a2 is unchanged), and they do not pass through this service;
+- the password passes through and is not kept: it is not stored, not logged and not put into an error;
+- an address nobody has and a wrong password get the same answer (E129);
+- there is no registration, no password reset and no second factor here (E129).
+"""
+
+from __future__ import annotations
+
+import logging
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from pydantic import BaseModel, ConfigDict, Field, SecretStr
+
+from .errors import ApiError
+from .identity_setup import IdentityError, http_call
+from .settings import Settings
+
+log = logging.getLogger("feeltriva.sign_in")
+
+# The provider's number of a sign-in request, as it puts it into the address of the sign-in page.
+AUTH_REQUEST = r"^V2_[0-9]{1,40}$"
+
+
+class SignIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    auth_request: str = Field(pattern=AUTH_REQUEST)
+    email: str = Field(min_length=3, max_length=320)
+    password: SecretStr = Field(min_length=1, max_length=256)
+
+
+def refused() -> ApiError:
+    # One answer for an address nobody has and for a wrong password: it is not said who has an account.
+    return ApiError(401, "sign_in_refused", "The email address or the password is not right.")
+
+
+def expired() -> ApiError:
+    return ApiError(400, "sign_in_expired", "This sign-in has run out or was already used. Start again.")
+
+
+def unavailable() -> ApiError:
+    return ApiError(503, "sign_in_unavailable", "Sign-in is not available at the moment.", retryable=True)
+
+
+class SignInClient:
+    """The provider, as far as signing a person in needs it."""
+
+    def __init__(self, settings: Settings) -> None:
+        self._base = settings.identity_url.rstrip("/")
+        self._given = settings.identity_sign_in_token
+        self._file = Path(settings.identity_sign_in_token_file)
+        # Where a finished sign-in may send the browser: the web app's own return address, nowhere else.
+        self._return = settings.identity_web_origin.rstrip("/") + "/auth/callback"
+
+    def _token(self) -> str:
+        if self._given:
+            return self._given
+        try:
+            return self._file.read_text().strip()
+        except OSError:
+            return ""
+
+    def call(self, method: str, path: str, body: dict[str, Any] | None = None) -> tuple[int, dict[str, Any]]:
+        token = self._token()
+        if not token:
+            log.error("sign-in: the service has no token of the sign-in account (run the set-up command)")
+            raise unavailable()
+        try:
+            return http_call(self._base, token)(method, path, body)
+        except IdentityError:
+            log.error("sign-in: the identity provider cannot be reached")
+            raise unavailable() from None
+
+    def sign_in(self, auth_request: str, email: str, password: str) -> str:
+        """Check the password at the provider and finish the sign-in request. Returns the address the browser
+        goes to next. Measured on Zitadel v4.16.0: an unknown address is answered 404, a wrong password 400."""
+        checks = {"user": {"loginName": email}, "password": {"password": password}}
+        status, made = self.call("POST", "/v2/sessions", {"checks": checks})
+        if status in (401, 403) or status >= 500:  # the service's own account was refused, or the provider failed
+            log.error("sign-in: the provider answered %s to the sign-in account", status)
+            raise unavailable()
+        if status >= 300 or not made.get("sessionId"):
+            log.info("sign-in: refused")
+            raise refused()
+        session = {"sessionId": made["sessionId"], "sessionToken": made.get("sessionToken", "")}
+        status, done = self.call("POST", f"/v2/oidc/auth_requests/{auth_request}", {"session": session})
+        callback = str(done.get("callbackUrl", "")) if status < 300 else ""
+        if not callback.startswith(self._return + "?"):
+            # Nothing stays signed in at the provider for a sign-in that did not finish.
+            self.call("DELETE", f"/v2/sessions/{session['sessionId']}", {})
+            if status in (400, 404):
+                log.info("sign-in: the request had run out or was used")
+                raise expired()
+            log.error("sign-in: the request could not be finished (status %s)", status)
+            raise unavailable()
+        log.info("sign-in: made")
+        return callback
+
+
+def register(app: FastAPI, settings: Settings) -> None:
+    """Add the route. It needs no token: it is how a person gets one."""
+    app.state.sign_in = SignInClient(settings)
+
+    @app.post("/v1/auth/sign-in", operation_id="signIn")
+    def sign_in(body: SignIn, request: Request) -> JSONResponse:
+        client: SignInClient = request.app.state.sign_in
+        callback = client.sign_in(body.auth_request, body.email.strip(), body.password.get_secret_value())
+        return JSONResponse({"callback_url": callback})

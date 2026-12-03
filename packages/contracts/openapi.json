@@ -1575,6 +1575,76 @@
         },
         "summary": "The terms a person agrees to before a session is started, with their version"
       }
+    },
+    "/v1/auth/sign-in": {
+      "post": {
+        "operationId": "signIn",
+        "summary": "Sign a person in with an email address and a password, for a sign-in request their browser began at the identity provider. The answer is the address the browser goes to next. Needs no token. The password is not stored.",
+        "security": [],
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SignIn"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SignInResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid input",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "The email address or the password is not right",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Schema validation failed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Assessment unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2430,6 +2500,46 @@
         "required": [
           "sessions"
         ]
+      },
+      "SignIn": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "auth_request",
+          "email",
+          "password"
+        ],
+        "properties": {
+          "auth_request": {
+            "type": "string",
+            "pattern": "^V2_[0-9]{1,40}$",
+            "description": "The number of the sign-in request, as the identity provider put it into the address of the sign-in page."
+          },
+          "email": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 320
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "writeOnly": true
+          }
+        }
+      },
+      "SignInResult": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "callback_url"
+        ],
+        "properties": {
+          "callback_url": {
+            "type": "string",
+            "description": "Where the browser goes next: the web app's return address with a one-time code."
+          }
+        }
       }
     },
     "securitySchemes": {

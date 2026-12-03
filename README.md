@@ -68,13 +68,23 @@ Interactive API docs are at `http://localhost:8000/docs` in development.
 ### Sign-in (identity provider)
 
 Accounts and passwords are kept by [Zitadel](https://zitadel.com), self-hosted as one container of the stack
-(M6.4a1). The service can read its tokens (M6.4a2): the set-up command prints the six `AUTH_` settings for it. The
-web app cannot sign a person in yet (M6.4a3), so the running service stays on the development names until then. To
-start it and set it up:
+(M6.4a1). The service reads its tokens (M6.4a2), and a person signs in on a page of the web app itself, with an
+email address and a password (M6.4a3, owner decision E129): the service takes what was entered to Zitadel as its own
+sign-in account and keeps none of it. To start it and set it up:
 
 ```bash
 docker compose -f infra/docker-compose.yml up -d zitadel     # Zitadel v4.16.0 on 127.0.0.1:8085; its data in a database of its own on the PostgreSQL above
-uv run python -m feeltriva_api.identity_setup --wait 120     # email and password only; the API's project and roles, the web app's client, the MCP server's project; a second run changes nothing
+uv run python -m feeltriva_api.identity_setup --wait 120     # email and password only; the API's project and roles, the web app's client, the MCP server's project, the service's sign-in account (its token in data/derived/identity/sign-in.pat); a second run changes nothing
+```
+
+To use the app signed in, run the service in token mode with the six `AUTH_` settings the set-up command prints
+(they are also in `data/derived/identity/identity.json`), and the web app with `pnpm dev:signin`, which reads the
+provider's address and the app's client number from that file:
+
+```bash
+AUTH_MODE=jwt AUTH_ISSUER=… AUTH_JWKS_URL=… AUTH_AUDIENCE=… AUTH_ROLES_CLAIM=… AUTH_SCOPE_ROLES=user,reviewer \
+  uv run uvicorn feeltriva_api.main:app_factory --factory --port 8000
+cd apps/web && pnpm dev:signin                               # http://localhost:5173, sign-in on the app's own page
 ```
 
 Its own console is at `http://localhost:8085/ui/console`. The first administrator signs in as
@@ -99,6 +109,7 @@ pnpm install
 pnpm dev        # http://localhost:5173  design demo: in-memory sample scenarios, no backend needed
 pnpm dev:api    # http://localhost:5173  live mode: every action goes through the API on :8000
 pnpm dev:review # http://localhost:5173  live mode with the review workspace at /review: notes and decisions are recorded by the API under the reviewer name "owner"
+pnpm dev:signin # http://localhost:5173  live mode with sign-in by email and password on the app's own page; the API on :8000 in token mode (see "Sign-in" above)
 ```
 
 The web app has one port, 5173, and the three commands above are run one at a time: each refuses to

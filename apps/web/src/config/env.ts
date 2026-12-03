@@ -2,6 +2,8 @@
  * Public build configuration. Everything read here is compiled into the browser bundle,
  * so it must never contain secrets.
  */
+import type { IdentityConfig } from '@/auth/signIn';
+
 export type ServiceMode = 'mock' | 'http';
 
 export interface AppConfig {
@@ -15,6 +17,11 @@ export interface AppConfig {
    */
   devReviewer: string | null;
   demoTools: boolean;
+  /**
+   * Sign-in on a page of this app (M6.4a3): where the identity provider is and this app's client number
+   * there. `null` when not set, or when the development sign-in is on: the two are never mixed.
+   */
+  identity: IdentityConfig | null;
 }
 
 export interface RawEnv {
@@ -23,6 +30,8 @@ export interface RawEnv {
   VITE_DEV_AUTH?: string;
   VITE_DEV_REVIEWER?: string;
   VITE_DEMO_TOOLS?: string;
+  VITE_IDENTITY_URL?: string;
+  VITE_IDENTITY_CLIENT_ID?: string;
   DEV?: boolean;
 }
 
@@ -42,7 +51,17 @@ export function parseConfig(env: RawEnv): AppConfig {
     demoTools = false;
   }
 
-  return { serviceMode, apiBaseUrl, devAuth, devReviewer, demoTools };
+  const identityUrl = (env.VITE_IDENTITY_URL?.trim() ?? '').replace(/\/+$/, '');
+  const clientId = env.VITE_IDENTITY_CLIENT_ID?.trim() ?? '';
+  const identity =
+    serviceMode === 'http' &&
+    !devAuth &&
+    /^https?:\/\/\S+$/.test(identityUrl) &&
+    /^[A-Za-z0-9@._-]{1,80}$/.test(clientId)
+      ? { url: identityUrl, clientId }
+      : null;
+
+  return { serviceMode, apiBaseUrl, devAuth, devReviewer, demoTools, identity };
 }
 
 export const appConfig: AppConfig = parseConfig(import.meta.env);

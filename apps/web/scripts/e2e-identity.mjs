@@ -1,27 +1,24 @@
-// Sign-in by email and password through the identity provider's own page, in a real browser (M6.4a1).
+// Sign-in by email and password on the web app's own page, in a real browser (M6.4a3).
 //
-// What it proves: the Zitadel of this stack, as `python -m feeltriva_api.identity_setup` set it up, takes a
-// person from the web app's sign-in request to a signed token with nothing but an email address and a
-// password, and offers nothing else on the way. The web app itself has no sign-in yet (M6.4a3): this check
-// plays its part, makes the request the app will make and catches the return, so it needs no web server.
+// What it proves: a person who opens a page of the app is taken to the app's sign-in page (never to a page of
+// the identity provider), is refused in the same words for an unknown address and a wrong password, is signed
+// in with the right one, lands on the page they asked for, stays signed in over a reload, can use the service
+// with their token, and is signed out by "Sign out".
+//
+// It needs the stack as the owner runs it for this sub-step:
 //
 //   (repo root)   docker compose -f infra/docker-compose.yml up -d zitadel
 //   (repo root)   uv run python -m feeltriva_api.identity_setup --wait 120
+//   (repo root)   the service in token mode on port 8000, with the six AUTH_ settings that command prints
+//   (apps/web)    pnpm dev:signin          (port 5173)
 //   (apps/web)    pnpm e2e:identity
 //
-// It makes one invented person in Zitadel and removes them again. Nothing else is changed.
-//
-// With E2E_JWT_API set to the address of a service that runs in token mode with the settings the set-up
-// command prints (M6.4a2), the person's token is also used there: it opens the API for them and the review
-// routes stay closed. For example, from the repo root, with the values of data/derived/identity/identity.json:
-//
-//   AUTH_MODE=jwt AUTH_ISSUER=... AUTH_JWKS_URL=... AUTH_AUDIENCE=... AUTH_ROLES_CLAIM=... \
-//     AUTH_SCOPE_ROLES=user,reviewer uv run uvicorn feeltriva_api.main:app_factory --factory --port 8001
-//   E2E_JWT_API=http://localhost:8001 pnpm e2e:identity
+// It makes one invented person in the provider and removes them again, with the symptom check it started.
 //
 // Environment: IDENTITY_DIR (default ../../data/derived/identity: the set-up token and what the set-up found),
-// E2E_CHANNEL (default "chrome"), E2E_OUT_DIR (screenshots).
-import { createHash, randomBytes } from 'node:crypto';
+// E2E_WEB (default http://localhost:5173), E2E_API (default http://localhost:8000), E2E_CHANNEL (default
+// "chrome"), E2E_OUT_DIR (screenshots).
+import { randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -32,14 +29,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const DIR = process.env.IDENTITY_DIR ?? join(HERE, '..', '..', '..', 'data', 'derived', 'identity');
 const OUT = process.env.E2E_OUT_DIR ?? null;
 const CHANNEL = process.env.E2E_CHANNEL ?? 'chrome';
-const API = process.env.E2E_JWT_API ? process.env.E2E_JWT_API.replace(/\/+$/, '') : null;
+const WEB = (process.env.E2E_WEB ?? 'http://localhost:5173').replace(/\/+$/, '');
+const API = (process.env.E2E_API ?? 'http://localhost:8000').replace(/\/+$/, '');
 if (OUT) mkdirSync(OUT, { recursive: true });
 
 const known = JSON.parse(readFileSync(join(DIR, 'identity.json'), 'utf8'));
 const setupToken = readFileSync(join(DIR, 'setup.pat'), 'utf8').trim();
 const ISSUER = known.issuer;
-const REDIRECT = 'http://localhost:5173/auth/callback';
 const ROLES_CLAIM = `urn:zitadel:iam:org:project:${known.api_project_id}:roles`;
+const REFUSAL = 'The email address or the password is not right.';
+const SESSION_KEY = 'feeltriva.signin.session';
 
 let passed = 0;
 const failures = [];
@@ -61,42 +60,52 @@ async function zitadel(method, path, body) {
   });
   return { status: answer.status, body: await answer.json().catch(() => ({})) };
 }
-
-const b64url = (bytes) => bytes.toString('base64url');
 const decoded = (part) => JSON.parse(Buffer.from(part, 'base64url').toString());
 
-// The request the web app will make: a one-time code, with a proof key and no client secret.
-function signInRequest(state) {
-  const verifier = b64url(randomBytes(48));
-  const challenge = b64url(createHash('sha256').update(verifier).digest());
-  const scope = `openid profile email offline_access urn:zitadel:iam:org:project:id:${known.api_project_id}:aud`;
-  const url =
-    `${ISSUER}/oauth/v2/authorize?` +
-    new URLSearchParams({
-      client_id: known.web_client_id,
-      redirect_uri: REDIRECT,
-      response_type: 'code',
-      scope,
-      code_challenge: challenge,
-      code_challenge_method: 'S256',
-      state,
-    });
-  return { url, verifier };
+// ---- the stack this check needs
+const ready = await fetch(`${API}/readyz`).catch(() => null);
+const development = await fetch(`${API}/v1/sessions`, { headers: { Authorization: 'Bearer dev:local-user' } }).catch(
+  () => null,
+);
+const served = await fetch(`${WEB}/`).catch(() => null);
+if (ready?.status !== 200 || development?.status !== 401 || served?.status !== 200) {
+  console.log(
+    `not run: this check needs the service in token mode on ${API} (readyz ${ready?.status ?? 'no answer'}, a ` +
+      `development name answered ${development?.status ?? 'no answer'}, expected 401) and the web app from ` +
+      `"pnpm dev:signin" on ${WEB} (${served?.status ?? 'no answer'}). See the top of this file.`,
+  );
+  process.exit(1);
 }
 
 const tag = randomBytes(5).toString('hex');
 const person = { email: `e2e.person.${tag}@example.test`, password: `Invented-${tag}-Pw1!` };
 let personId = null;
+let startedSession = null;
+let token = null;
 
 const browser = await chromium.launch({ channel: CHANNEL, headless: true });
-const context = await browser.newContext();
+const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
 const page = await context.newPage();
-// The return to the web app is caught here, as the request the browser makes for it: the app's own part is
-// M6.4a3. Whether a web server answers that request does not matter to this check.
-let returned = null;
-page.on('request', (request) => {
-  if (request.url().startsWith(REDIRECT)) returned = new URL(request.url());
+// Every page the browser is shown, and everything it sends to the service.
+const shown = [];
+const sentToService = [];
+page.on('framenavigated', (frame) => {
+  if (frame === page.mainFrame()) shown.push(frame.url());
 });
+page.on('request', (request) => {
+  if (request.url().startsWith(API)) sentToService.push(request);
+});
+
+const session = () => page.evaluate((key) => JSON.parse(globalThis.sessionStorage.getItem(key) ?? 'null'), SESSION_KEY);
+const kept = () =>
+  page.evaluate(
+    () => JSON.stringify({ ...globalThis.sessionStorage }) + JSON.stringify({ ...globalThis.localStorage }),
+  );
+async function enter(address, word) {
+  await page.getByLabel('Email address').fill(address);
+  await page.getByLabel('Password').fill(word);
+  await page.getByRole('button', { name: 'Sign in' }).click();
+}
 
 try {
   const made = await zitadel('POST', '/v2/users/human', {
@@ -117,183 +126,153 @@ try {
   });
   check('they were given the role of a user of Feeltriva', granted.status === 200, JSON.stringify(granted.body));
 
-  // ---- the page asks for an address and offers nothing else
-  const request = signInRequest(`state-${tag}`);
-  await page.goto(request.url);
-  await page.locator('input[name=loginName]').waitFor({ timeout: 30000 });
-  check("the provider's own sign-in page opens", new URL(page.url()).pathname.startsWith('/ui/login/'), page.url());
-  const firstPage = (await page.locator('body').innerText()).toLowerCase();
+  // ---- a page for a signed-in person takes somebody who is not signed in to the app's own sign-in page
+  await page.goto(`${WEB}/history`);
+  await page.getByLabel('Password').waitFor({ timeout: 30000 });
+  const at = new URL(page.url());
   check(
-    'it offers no registration, no other provider and no sign-in without a password',
-    (await page.locator('button[name=register], a[href*="register"]').count()) === 0 &&
-      !/register|sign up|google|github|passkey|passwordless/.test(firstPage),
-    firstPage.replace(/\s+/g, ' ').slice(0, 200),
+    "the app's own sign-in page opens, with the number of the sign-in request",
+    at.origin === WEB && at.pathname === '/sign-in/login' && /^V2_\d+$/.test(at.searchParams.get('authRequest') ?? ''),
+    page.url(),
+  );
+  check(
+    'no page of the identity provider was shown on the way',
+    !shown.some((url) => url.startsWith(ISSUER)) || shown.every((url) => !url.includes('/ui/')),
+    shown.join(' -> '),
+  );
+  const main = page.getByRole('main');
+  const words = (await main.innerText()).toLowerCase();
+  check(
+    'it asks for an email address and a password and offers nothing else',
+    (await main.locator('input').count()) === 2 &&
+      !/register|sign up|create an account|reset|google|github|passkey|code from/.test(words),
+    words.replace(/\s+/g, ' ').slice(0, 200),
   );
 
-  // ---- an address nobody has is asked for a password like any other: the page does not say who has an account
-  await page.fill('input[name=loginName]', `nobody.${tag}@example.test`);
-  await page.click('#submit-button');
-  await page.locator('input[name=password]').waitFor({ timeout: 30000 });
-  await page.fill('input[name=password]', 'Whatever-Pw1!');
-  await page.click('#submit-button');
-  await page.waitForLoadState('domcontentloaded');
-  const SAID = 'Username or Password is invalid';
-  const unknown = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
+  // ---- an address nobody has, and a wrong password: the same words, and nobody is signed in
+  await enter(`nobody.${tag}@example.test`, 'Whatever-Pw1!');
+  await page.getByRole('alert').waitFor({ timeout: 30000 });
+  const unknown = (await page.getByRole('alert').innerText()).trim();
+  check('an address without an account is refused', unknown === REFUSAL, unknown);
+  await enter(person.email, 'Not-The-Password-1!');
+  await page.waitForResponse((response) => response.url().endsWith('/v1/auth/sign-in'), { timeout: 30000 });
+  await page.getByRole('alert').waitFor({ timeout: 30000 });
+  const wrong = (await page.getByRole('alert').innerText()).trim();
+  check('a wrong password is refused in the same words', wrong === unknown, wrong);
   check(
-    'an address without an account is refused, without a word about whether it has one',
-    returned === null && unknown.includes(SAID) && !/not found|exist|unknown user|no account/i.test(unknown),
-    unknown.slice(0, 200),
+    'nobody is signed in after the two refusals',
+    (await session()) === null && new URL(page.url()).pathname === '/sign-in/login',
   );
 
-  // ---- a wrong password is refused
-  const second = signInRequest(`state-${tag}`);
-  await page.goto(second.url);
-  await page.locator('input[name=loginName]').waitFor({ timeout: 30000 });
-  await page.fill('input[name=loginName]', person.email);
-  await page.click('#submit-button');
-  await page.locator('input[name=password]').waitFor({ timeout: 30000 });
-  const passwordPage = (await page.locator('body').innerText()).toLowerCase();
+  // ---- the right password signs the person in and takes them to the page they asked for
+  await enter(person.email, person.password);
+  await page.getByRole('heading', { level: 1, name: 'Saved summaries' }).waitFor({ timeout: 30000 });
   check(
-    'the password page offers no reset by mail (no mail can be sent yet)',
-    !/reset password|forgot/.test(passwordPage),
-    passwordPage.replace(/\s+/g, ' ').slice(0, 200),
+    'email and password are enough, and the person lands on the page they asked for',
+    new URL(page.url()).pathname === '/history',
+    page.url(),
   );
-  await page.fill('input[name=password]', 'Not-The-Password-1!');
-  await page.click('#submit-button');
-  await page.waitForLoadState('domcontentloaded');
-  const refused = (await page.locator('body').innerText()).replace(/\s+/g, ' ');
   check(
-    'a wrong password is refused in the same words, and signs nobody in',
-    returned === null && refused.includes(SAID),
-    `${page.url()} | ${refused.slice(0, 200)}`,
+    "the provider's own sign-in page was never shown",
+    !shown.some((url) => url.includes('/ui/login')),
+    shown.join(' -> '),
   );
-
-  // ---- the right password signs the person in, with nothing asked in between
-  await page.fill('input[name=loginName]', person.email);
-  await page.click('#submit-button');
-  await page.locator('input[name=password]').waitFor({ timeout: 30000 });
-  await page.fill('input[name=password]', person.password);
-  await page.click('#submit-button');
-  for (let waited = 0; waited < 60 && returned === null; waited += 1) await page.waitForTimeout(500);
-  const where = returned ? 'returned to the app' : new URL(page.url()).pathname;
-  check('email and password are enough: no second factor is asked for or offered', returned !== null, where);
-  check(
-    'the app gets a one-time code and its own state back',
-    returned?.searchParams.get('state') === `state-${tag}` && Boolean(returned?.searchParams.get('code')),
-    returned?.search.slice(0, 80) ?? '',
-  );
-
-  // ---- the code is changed for tokens, with the proof key and no secret
-  const exchanged = await fetch(`${ISSUER}/oauth/v2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: returned?.searchParams.get('code') ?? '',
-      redirect_uri: REDIRECT,
-      client_id: known.web_client_id,
-      code_verifier: second.verifier,
-    }),
-  });
-  const tokens = await exchanged.json();
-  check(
-    'the code gives an access token, an identity token and a token to stay signed in',
-    exchanged.status === 200 && Boolean(tokens.access_token && tokens.id_token && tokens.refresh_token),
-    JSON.stringify(Object.keys(tokens)),
-  );
-  const parts = String(tokens.access_token ?? '').split('.');
-  check('the access token is a signed token (JWT)', parts.length === 3);
+  const held = await session();
+  token = held?.accessToken ?? null;
+  const parts = String(token ?? '').split('.');
   const head = parts.length === 3 ? decoded(parts[0]) : {};
   const claims = parts.length === 3 ? decoded(parts[1]) : {};
   check(
-    'it is signed with RS256, as the service checks',
-    head.alg === 'RS256' && Boolean(head.kid),
-    JSON.stringify(head),
-  );
-  check(
-    'it names this provider, this person and the API as whom it is for',
-    claims.iss === ISSUER &&
+    'the tab holds a signed token (RS256) of this provider, for this person and for the API',
+    head.alg === 'RS256' &&
+      claims.iss === ISSUER &&
       claims.sub === personId &&
       [].concat(claims.aud ?? []).includes(known.api_project_id) &&
       ![].concat(claims.aud ?? []).includes(known.mcp_project_id),
-    JSON.stringify({ iss: claims.iss, sub: claims.sub, aud: claims.aud }),
+    JSON.stringify({ alg: head.alg, iss: claims.iss, sub: claims.sub, aud: claims.aud }),
   );
   check(
-    'it says the person is a user and not a reviewer',
-    JSON.stringify(Object.keys(claims[ROLES_CLAIM] ?? {})) === '["user"]',
+    'it says the person is a user and not a reviewer, and carries no name and no address',
+    JSON.stringify(Object.keys(claims[ROLES_CLAIM] ?? {})) === '["user"]' &&
+      !JSON.stringify(claims).includes(person.email) &&
+      !JSON.stringify(claims).includes('Invented'),
     JSON.stringify(claims[ROLES_CLAIM]),
   );
+  const everything = await kept();
   check(
-    'it carries nothing about the person but their number: no name and no address',
-    !JSON.stringify(claims).includes(person.email) && !JSON.stringify(claims).includes('Invented'),
-    Object.keys(claims).join(', '),
+    'the password is nowhere the browser keeps things, and the address is not either',
+    !everything.includes(person.password) && !everything.includes(person.email),
   );
-  // The same code a second time, or the code without the proof key, gives nothing.
-  const again = await fetch(`${ISSUER}/oauth/v2/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: returned?.searchParams.get('code') ?? '',
-      redirect_uri: REDIRECT,
-      client_id: known.web_client_id,
-      code_verifier: second.verifier,
-    }),
-  });
-  check('the one-time code works once', again.status >= 400, String(again.status));
+  const signIns = sentToService.filter((request) => request.url().endsWith('/v1/auth/sign-in'));
+  check(
+    'the password went to the service only in the three sign-in requests, and in no address',
+    signIns.length === 3 &&
+      sentToService.every((request) => !request.url().includes(person.password)) &&
+      shown.every((url) => !url.includes(person.password)),
+    String(signIns.length),
+  );
 
-  // ---- the service takes the person's token (M6.4a2)
-  if (API) {
-    const signedIn = { Authorization: `Bearer ${tokens.access_token}` };
-    const asked = async (path, init = {}) =>
-      fetch(`${API}${path}`, { ...init, headers: { ...signedIn, ...init.headers } });
-    const none = await fetch(`${API}/v1/sessions`);
-    const development = await fetch(`${API}/v1/sessions`, { headers: { Authorization: 'Bearer dev:local-user' } });
-    check(
-      'the service in token mode refuses a request without a token, and a development name',
-      none.status === 401 && development.status === 401,
-      `${none.status} ${development.status}`,
-    );
-    const consent = await (await asked('/v1/consent')).json();
-    const started = await asked('/v1/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `e2e-${tag}` },
-      body: JSON.stringify({ consent_version: consent.version, saved: true }),
-    });
-    const session = await started.json();
-    check(
-      "the person's token opens the API for them: a symptom check is started",
-      started.status === 201,
-      JSON.stringify(session).slice(0, 200),
-    );
-    const listed = await (await asked('/v1/sessions')).json();
-    check(
-      'it is kept under their account: their list holds it',
-      JSON.stringify((listed.sessions ?? []).map((entry) => entry.session_id)) === JSON.stringify([session.session_id]),
-      JSON.stringify(listed).slice(0, 200),
-    );
-    const review = await asked('/internal/v1/review/overview');
-    check(
-      'a user is not a reviewer: the review routes stay closed to them',
-      review.status === 403,
-      String(review.status),
-    );
-    const removed = await asked(`/v1/sessions/${session.session_id}`, {
-      method: 'DELETE',
-      headers: { 'Idempotency-Key': `e2e-delete-${tag}` },
-    });
-    check(
-      'the symptom check of this run was deleted again',
-      removed.status === 200,
-      `${removed.status} ${(await removed.text()).slice(0, 200)}`,
-    );
-  }
+  // ---- the service takes the person's token
+  const signedIn = { Authorization: `Bearer ${token}` };
+  const asked = (path, init = {}) => fetch(`${API}${path}`, { ...init, headers: { ...signedIn, ...init.headers } });
+  const consent = await (await asked('/v1/consent')).json();
+  const started = await asked('/v1/sessions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'Idempotency-Key': `e2e-${tag}` },
+    body: JSON.stringify({ consent_version: consent.version, saved: true }),
+  });
+  startedSession = (await started.json()).session_id ?? null;
+  check("the person's token opens the service for them: a symptom check is started", started.status === 201);
+  const review = await asked('/internal/v1/review/overview');
+  check(
+    'a user is not a reviewer: the review routes stay closed to them',
+    review.status === 403,
+    String(review.status),
+  );
+
+  // ---- a reload keeps the person signed in, and their list is their account's
+  const listRequest = page.waitForResponse(
+    (response) => response.url() === `${API}/v1/sessions` && response.request().method() === 'GET',
+    { timeout: 30000 },
+  );
+  await page.reload();
+  const listed = await (await listRequest).json();
+  await page.getByRole('heading', { level: 1, name: 'Saved summaries' }).waitFor({ timeout: 30000 });
+  check(
+    'after a reload the person is still signed in, without being asked again',
+    new URL(page.url()).pathname === '/history' && (await session()) !== null,
+    page.url(),
+  );
+  check(
+    'the list the app shows is the list of their account: it holds the check that was just kept',
+    JSON.stringify((listed.sessions ?? []).map((entry) => entry.session_id)) === JSON.stringify([startedSession]),
+    JSON.stringify(listed).slice(0, 200),
+  );
+
+  // ---- signing out
+  await page.getByRole('button', { name: 'Sign out' }).first().click();
+  await page.waitForURL(`${WEB}/`, { timeout: 30000 });
+  check('"Sign out" forgets the token and shows the introduction', (await session()) === null, page.url());
+  await page.goto(`${WEB}/history`);
+  await page.getByLabel('Password').waitFor({ timeout: 30000 });
+  check(
+    'after signing out, a page for a signed-in person asks for the address and the password again',
+    new URL(page.url()).pathname === '/sign-in/login' && (await session()) === null,
+    page.url(),
+  );
 } catch (error) {
   failures.push('the check ran to its end');
   console.log(`FAIL  the check ran to its end  — ${String(error).slice(0, 400)}`);
   if (OUT) await page.screenshot({ path: join(OUT, 'failure-identity.png') });
 } finally {
   await browser.close();
+  if (startedSession && token) {
+    const removed = await fetch(`${API}/v1/sessions/${startedSession}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}`, 'Idempotency-Key': `e2e-delete-${tag}` },
+    });
+    check('the symptom check of this run was deleted again', removed.status === 200, String(removed.status));
+  }
   if (personId) {
     const removed = await zitadel('DELETE', `/v2/users/${personId}`);
     check('the invented person was removed again', removed.status === 200, JSON.stringify(removed.body));

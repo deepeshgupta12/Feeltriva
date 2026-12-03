@@ -193,6 +193,7 @@ describe('parseConfig', () => {
       devAuth: false,
       devReviewer: null,
       demoTools: true,
+      identity: null,
     });
   });
 
@@ -205,10 +206,25 @@ describe('parseConfig', () => {
       devAuth: true,
       devReviewer: null,
       demoTools: false,
+      identity: null,
     });
     expect(parseConfig({ VITE_DEV_AUTH: '1' }).devAuth).toBe(false);
     expect(parseConfig({ VITE_SERVICE_MODE: 'http', DEV: true }).demoTools).toBe(true);
     expect(parseConfig({ VITE_DEMO_TOOLS: 'false' }).demoTools).toBe(false);
+  });
+
+  it('sets sign-in up only with both of its values, in http mode, and never beside the development sign-in', () => {
+    const both = { VITE_IDENTITY_URL: 'http://localhost:8085/', VITE_IDENTITY_CLIENT_ID: '402029601221574661' };
+    expect(parseConfig({ VITE_SERVICE_MODE: 'http', ...both }).identity).toEqual({
+      url: 'http://localhost:8085',
+      clientId: '402029601221574661',
+    });
+    expect(parseConfig(both).identity).toBeNull(); // the design demo
+    expect(parseConfig({ VITE_SERVICE_MODE: 'http', VITE_DEV_AUTH: 'true', ...both }).identity).toBeNull();
+    expect(parseConfig({ VITE_SERVICE_MODE: 'http', VITE_IDENTITY_URL: both.VITE_IDENTITY_URL }).identity).toBeNull();
+    expect(
+      parseConfig({ VITE_SERVICE_MODE: 'http', ...both, VITE_IDENTITY_URL: 'javascript:alert(1)' }).identity,
+    ).toBeNull();
   });
 
   it('takes a development reviewer name only with dev auth on, and only a plain name', () => {

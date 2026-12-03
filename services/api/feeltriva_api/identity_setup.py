@@ -122,6 +122,9 @@ def web_client(settings: Settings) -> dict[str, Any]:
         "accessTokenType": "OIDC_TOKEN_TYPE_JWT",  # signed, so that the service can check it by itself
         "accessTokenRoleAssertion": True,
         "idTokenRoleAssertion": True,
+        # Sign-in is on a page of the web app (M6.4a3): Zitadel sends the browser to `<this>/login` with the
+        # number of the sign-in request, and its own sign-in page is not used for this client.
+        "loginVersion": {"loginV2": {"baseUri": f"{origin}/sign-in"}},
     }
 
 
@@ -327,6 +330,7 @@ def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[
     if api_project is None and check:
         done.append(f"would make the client {WEB_CLIENT!r}")
     mcp_project = _project(call, MCP_PROJECT, {"user": ROLES["user"]}, check, done)
+    _sign_in_account(settings, call, check, done)
     if not done:
         done.append("nothing to do: sign-in, the two projects, the roles and the web client are as they should be")
     base = settings.identity_url.rstrip("/")
@@ -441,10 +445,63 @@ def main() -> int:
     print(f"  AUTH_AUDIENCE={known['api_project_id']}")
     print(f"  AUTH_ROLES_CLAIM={known['roles_claim']}")
     print(f"  AUTH_SCOPE_ROLES={','.join(ROLES)}")
+    print("the web app signs people in with these settings (M6.4a3; `pnpm dev:signin` reads them itself):")
+    print(f"  VITE_IDENTITY_URL={known['issuer']}")
+    print(f"  VITE_IDENTITY_CLIENT_ID={known['web_client_id']}")
     print("for the web app (M6.4a3) and the MCP server (M6.4a5):")
     print(f"  client of the web app: {known['web_client_id']}")
     print(f"  audience of the MCP server (its project): {known['mcp_project_id']}")
     return 0
+
+
+# The account the service signs people in as (M6.4a3). Zitadel's role for a sign-in page of one's own: it may
+# check a password, and finish a sign-in request with the result. (It may also make accounts; Zitadel has no
+# narrower role for this.) Far less than the set-up account, which may change everything.
+SIGN_IN_ACCOUNT = "feeltriva-sign-in"
+SIGN_IN_ROLE = "IAM_LOGIN_CLIENT"
+
+
+def _sign_in_account(settings: Settings, call: Call, check: bool, done: list[str]) -> None:
+    """Make the sign-in account, give it its role, and write a token for it where the service reads it. A
+    token is made only when the service has none: none in the settings and no file."""
+    asked = {"queries": [{"userNameQuery": {"userName": SIGN_IN_ACCOUNT, "method": "TEXT_QUERY_METHOD_EQUALS"}}]}
+    found = _ok(call("POST", "/management/v1/users/_search", asked), "looking for the sign-in account")
+    account = next((user for user in found.get("result") or [] if user.get("userName") == SIGN_IN_ACCOUNT), None)
+    file = Path(settings.identity_sign_in_token_file)
+    has_token = bool(settings.identity_sign_in_token) or file.is_file()
+    if check:
+        if account is None:
+            done.append(f"would make the sign-in account {SIGN_IN_ACCOUNT!r}")
+        if not has_token:
+            done.append(f"would write a token of the sign-in account to {file}")
+        return
+    if account is None:
+        new = {"userName": SIGN_IN_ACCOUNT, "name": "Sign-in page", "accessTokenType": "ACCESS_TOKEN_TYPE_BEARER"}
+        user_id = str(_ok(call("POST", "/management/v1/users/machine", new), "making the sign-in account")["userId"])
+        done.append(f"made the sign-in account {SIGN_IN_ACCOUNT!r}")
+    else:
+        user_id = str(account["id"])
+    of_user = {"queries": [{"userIdQuery": {"userId": user_id}}]}
+    members = _ok(call("POST", "/admin/v1/members/_search", of_user), "reading the sign-in account's role")
+    held = [role for member in members.get("result") or [] for role in member.get("roles") or []]
+    if SIGN_IN_ROLE not in held:
+        if members.get("result"):
+            change = call("PUT", f"/admin/v1/members/{user_id}", {"roles": [*held, SIGN_IN_ROLE]})
+        else:
+            change = call("POST", "/admin/v1/members", {"userId": user_id, "roles": [SIGN_IN_ROLE]})
+        _ok(change, "giving the sign-in account its role")
+        done.append("gave the sign-in account the role that lets it sign people in")
+    if not has_token:
+        made = _ok(call("POST", f"/management/v1/users/{user_id}/pats", {}), "making a token of the sign-in account")
+        try:
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(str(made["token"]) + "\n")
+        except OSError as error:
+            raise IdentityError(
+                f"the sign-in account's token could not be written to {file}: {error.strerror}"
+            ) from error
+        keep_private(file)
+        done.append(f"wrote a token of the sign-in account to {file}")
 
 
 if __name__ == "__main__":

@@ -69,8 +69,9 @@ rather than replaces tests. Preserve these instructions if indexing generates fi
 - Keep the backend and one frontend running for the owner while working: API on
   `http://localhost:8000` and the web app on `http://localhost:5173`. **Port 5173 is the only web
   port. Nothing is ever started on port 5174** (owner's instruction, 2026-11-24). `pnpm dev`
-  (design demo with sample data), `pnpm dev:api` and `pnpm dev:review` (live mode through the API,
-  the second with the review workspace) all use 5173, one at a time; run the one the owner's
+  (design demo with sample data), `pnpm dev:api`, `pnpm dev:review` and `pnpm dev:signin` (live mode through
+  the API; the second with the review workspace, the third with sign-in on the app's own page and the API in
+  token mode) all use 5173, one at a time; run the one the owner's
   tests of the current sub-step need and say in every report which one is running. The browser
   test of the review workspace (`pnpm e2e:review`) uses no web port. Restart servers after
   changes that need it and say so.

@@ -8420,3 +8420,94 @@ before any step of the job, so no step can load it first. The run did not get fa
 and loading take about as long as the two downloads did. The plan row is set to "Done, with a
 limit that was measured". Not tried: starting PostgreSQL from the compose file in a step, as
 Cassandra is, which would let its image be kept in the same way.
+
+### M6.4a3 — Sign-in on a page of our own
+
+**What it is for.** The owner on 2026-12-01: "We need our own page for Email and password login";
+on 2026-12-02: no more additions to sign-in beyond that, then M4.2. Decision E133.
+
+**Measured first, on a fresh throwaway Zitadel v4.16.0 (port 8086, removed afterwards).** A client
+can be told to send its sign-in requests to a page of one's own (`loginVersion.loginV2.baseUri`):
+the authorize address then answers 302 to `<baseUri>/login?authRequest=V2_…`. An account with
+Zitadel's role `IAM_LOGIN_CLIENT` can check an address and a password (`POST /v2/sessions`: 201;
+an unknown address 404, a wrong password 400) and finish the request with that session
+(`POST /v2/oidc/auth_requests/{id}`: 200 with the return address and a one-time code; a second
+time 400, an unknown request 404). The code is changed for the token at the token address with
+the proof key, from the web app's origin (CORS answered for it); the token has the same shape as
+in M6.4a2 and lasts 12 hours. That role may also make accounts; Zitadel has no narrower one.
+
+**Impact analysis before the change (GitNexus, index at `cfd0159`).** `create_app`: LOW, one
+caller. `Settings`: **HIGH**, 17 direct users (every module that reads settings). Reported to the
+owner in the turn's message: two settings were added with defaults and no existing one changed,
+so none of the 17 changes behaviour; both suites confirm it. `identity_setup.web_client`: LOW,
+one caller (`apply`). `identity_setup.apply`: LOW, one caller (`main`). Web: `createAuthTokenProvider`
+LOW, `createAppServices` LOW, `parseConfig` LOW (one caller; 22 symbols at depth 3 read the
+config object, which gains one field).
+
+**What was built.**
+
+- `feeltriva_api/sign_in.py` (new): `POST /v1/auth/sign-in`, without a token. Takes the number of
+  the sign-in request (only Zitadel's form, `V2_` and digits), the address and the password (a
+  secret value), asks Zitadel as the sign-in account, finishes the request, and answers the return
+  address. Errors: 401 `sign_in_refused` (one sentence for an unknown address and a wrong
+  password), 400 `sign_in_expired`, 503 `sign_in_unavailable` (no token of the sign-in account,
+  Zitadel unreachable, the account refused, or a return address that is not the web app's). A
+  session opened for a request that cannot be finished is ended again. Log lines say "made",
+  "refused" or why it failed, never the address or the password.
+- `settings.py`: `IDENTITY_SIGN_IN_TOKEN`, `IDENTITY_SIGN_IN_TOKEN_FILE`.
+- `identity_setup.py`: the client is told to send sign-in to `<web origin>/sign-in`; the account
+  `feeltriva-sign-in` is made and given its role (and given it back if it is taken away, beside
+  any other role); a token is written to `data/derived/identity/sign-in.pat` (mode 600) only when
+  the service has none. The command prints the two settings the web app needs.
+- `packages/contracts/openapi.json`: the operation `signIn` and the shapes `SignIn` and
+  `SignInResult`, an addition (E110); the web app's typed client regenerated.
+- Web: `src/auth/signIn.ts` (begin a sign-in with a proof key, give what was entered to the
+  service, finish it with the code, the tab's token); `SignInPage` (`/sign-in`, `/sign-in/login`);
+  `SignInReturnPage` (`/auth/callback`); `RequireSignIn` around the pages for a signed-in person,
+  and "Sign out" in the navigation; the config reads `VITE_IDENTITY_URL` and
+  `VITE_IDENTITY_CLIENT_ID`, only in live mode and never beside the development sign-in; the
+  token of every request is then the signed-in person's. `pnpm dev:signin` starts the app so,
+  reading the two values from `data/derived/identity/identity.json`. The lint rule against browser
+  storage stays; `src/auth/signIn.ts` is the one file allowed session storage, for the token and
+  the half-finished sign-in, both gone when the tab closes.
+- `scripts/e2e-identity.mjs` rewritten for the app's own page.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 96 files |
+| `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`, `pnpm gen:api` unchanged after | all clean |
+| `pnpm test` | 225 passed (21 new) |
+| Whole suite on SQLite (with the archives) | 432 passed, 122 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 553 passed, 1 skipped in 9 min 36 s; full output saved |
+| CI's command `uv run pytest -m "not archives"` in a copy holding only what Git will hold (the lesson of BUG-045) | 424 passed, 120 skipped, no error |
+| On a fresh throwaway Zitadel: the set-up twice, then `tests/identity` | first run made everything, the sign-in account and its token included; second run "nothing to do"; 7 passed |
+| On this machine's Zitadel: the set-up | brought the client back to its settings (the new sign-in address), made the sign-in account and its token |
+| `pnpm e2e:live` (development sign-in, unchanged mode) | 66 passed, 0 failed |
+| `pnpm e2e:identity` against `pnpm dev:signin` and the service in token mode | 22 passed, 0 failed |
+
+New tests. The route against a stand-in of Zitadel (`tests/api/test_sign_in.py`, 7): the right
+password finishes the request and says where to go; an unknown address and a wrong password get
+the same answer and leave nobody signed in; a request that ran out or was used is said so and the
+session opened for it is ended; the browser is sent only to the web app's return address; what is
+sent is validated and never echoed back; the provider cannot be asked (four ways) and a token from
+the file; the password and the address are in no log line and no answer. Against the running
+provider (1): a person signs in through the route, the web app's exchange gives a token the service
+accepts, the same request and the same code do not work twice. The set-up (2). The web app (21): the
+proof key and the return path, what is sent to the service, the token exchange, the tab's token and
+signing out, the page (nothing but two fields, the refusal, running out, opened by hand), the pages
+for a signed-in person and the introduction, the return page, and the token on requests.
+
+**Bugs found while building, before the commit.** A test patched the app's state with
+`monkeypatch.setattr`, which Starlette's state object does not survive (six errors); the fixture
+now saves and restores it. The stand-in numbered its sessions by how many were open, so a number
+came twice; fixed in the stand-in. The return page set its state inside an effect (the linter's
+rule); the state is now derived. None of these was in committed code.
+
+**`detect_changes` before the commit.** See the commit entry below.
+
+**Limits.** A token is not renewed: after 12 hours the person signs in again. The route has no limit
+of its own on tries; Zitadel has none either (the owner: no more additions to sign-in). The sign-in
+account may also make accounts at Zitadel, as its role allows. The review workspace still uses the
+development reviewer name (M6.4a4), and the MCP server over HTTP reads tokens its own way (M6.4a5).
