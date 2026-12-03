@@ -455,3 +455,135 @@ def test_a_signed_in_reviewer_records_a_decision_under_their_account_and_a_user_
     finally:
         call("DELETE", f"/v2/users/{reviewer}", None)
         call("DELETE", f"/v2/users/{user}", None)
+
+
+# ---- the MCP server over HTTP with the provider (M6.4a5) -----------------------------------------------------
+def _mcp_sign_in(
+    settings: Settings, known: dict[str, str], client: Any, email: str, password: str, port: int
+) -> tuple[str, str]:
+    """What an MCP caller on the person's machine does: ask the provider with the MCP client and a proof key, sign
+    in on the web app's page (here: its route), come back to a loopback address, exchange the code. Returns where
+    the provider first sent the browser and the access token."""
+    import base64
+    import hashlib
+    import secrets
+
+    verifier = secrets.token_urlsafe(48)
+    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).rstrip(b"=").decode()
+    back = f"http://127.0.0.1:{port}/callback"
+    mcp = known["mcp_project_id"]
+    asked = {
+        "client_id": known["mcp_client_id"],
+        "redirect_uri": back,
+        "response_type": "code",
+        "scope": f"openid urn:zitadel:iam:org:project:id:{mcp}:aud urn:zitadel:iam:org:projects:roles",
+        "code_challenge": challenge,
+        "code_challenge_method": "S256",
+        "state": "the-mcp-callers-state",
+    }
+    try:
+        urllib.request.build_opener(_NoRedirect).open(  # noqa: S310  # the stack's own address
+            f"{settings.identity_url}/oauth/v2/authorize?{urllib.parse.urlencode(asked)}", timeout=20
+        )
+    except urllib.error.HTTPError as sent:
+        location = sent.headers["Location"]
+    number = urllib.parse.parse_qs(urllib.parse.urlparse(location).query)["authRequest"][0]
+    done = client.post("/v1/auth/sign-in", json={"auth_request": number, "email": email, "password": password})
+    assert done.status_code == 200, done.text
+    assert done.json()["callback_url"].startswith(back + "?")
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(done.json()["callback_url"]).query)["code"][0]
+    form = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": back,
+            "client_id": known["mcp_client_id"],
+            "code_verifier": verifier,
+        }
+    ).encode()
+    with urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20) as answer:  # noqa: S310
+        return location, str(json.loads(answer.read())["access_token"])
+
+
+def test_an_mcp_caller_signs_in_with_the_provider_and_a_token_for_the_api_is_refused_there(provider, db):
+    import asyncio
+    import socket
+    import threading
+    import time
+
+    import httpx2
+    import uvicorn
+    from feeltriva_api.container import build_container
+    from feeltriva_api.main import create_app
+    from feeltriva_mcp.remote import build_remote_app
+    from mcp import Client
+    from mcp.client.streamable_http import streamable_http_client
+    from starlette.testclient import TestClient
+
+    from tests.conftest import CONSENT
+
+    settings, call, known = provider
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    told = _as_the_service_is_told(known).model_copy(
+        update={
+            "identity_url": settings.identity_url,
+            "mcp_resource_url": f"http://127.0.0.1:{port}/mcp",
+            "mcp_port": port,
+            "mcp_auth_audience": known["mcp_project_id"],
+            "mcp_auth_roles_claim": known["mcp_roles_claim"],
+            "mcp_auth_scope_roles": "user",
+        }
+    )
+    container = build_container(told, db)
+    api = TestClient(create_app(told, container), raise_server_exceptions=False)
+    server = uvicorn.Server(uvicorn.Config(build_remote_app(container, told), host="127.0.0.1", port=port))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 10
+    while not server.started and time.time() < deadline:
+        time.sleep(0.02)
+    assert server.started
+    mcp_url = f"http://127.0.0.1:{port}/mcp"
+    person, email, password = _person(call, known, ["user"])
+    granted = call(
+        "POST", f"/management/v1/users/{person}/grants", {"projectId": known["mcp_project_id"], "roleKeys": ["user"]}
+    )
+    assert granted[0] == 200, granted
+
+    async def tools(token: str) -> tuple[set[str], Any]:
+        async with httpx2.AsyncClient(headers={"Authorization": f"Bearer {token}"}, timeout=30) as http:
+            async with Client(streamable_http_client(mcp_url, http_client=http)) as mcp:
+                names = {tool.name for tool in (await mcp.list_tools()).tools}
+                started = await mcp.call_tool(
+                    "start_assessment", {"consent_version": CONSENT, "idempotency_key": uuid.uuid4().hex}
+                )
+                return names, started
+
+    try:
+        # Where an MCP caller learns where tokens come from: the server's metadata names the provider.
+        metadata = httpx2.get(f"http://127.0.0.1:{port}/.well-known/oauth-protected-resource/mcp").json()
+        assert metadata["authorization_servers"] == [settings.identity_url] and metadata["resource"] == mcp_url
+
+        # The MCP client signs in on the web app's page and returns to a loopback address with a token.
+        first, mcp_token = _mcp_sign_in(settings, known, api, email, password, 53111)
+        assert first.startswith(f"{settings.identity_web_origin}/sign-in/login?authRequest=V2_")
+        names, started = asyncio.run(tools(mcp_token))
+        assert "start_assessment" in names and started.is_error is False, started.content
+        assert started.structured_content["session_id"]
+
+        # A token issued for the API (the web app's) is refused by the MCP server, and the MCP token by the API.
+        web_token = _signed_in(settings, known, api, email, password)
+        refused = httpx2.post(
+            mcp_url,
+            json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"},
+            headers={"Authorization": f"Bearer {web_token}", "Accept": "application/json, text/event-stream"},
+        )
+        assert refused.status_code == 401
+        assert api.get("/v1/sessions", headers={"Authorization": f"Bearer {mcp_token}"}).status_code == 401
+        assert api.get("/v1/sessions", headers={"Authorization": f"Bearer {web_token}"}).status_code == 200
+    finally:
+        server.should_exit = True
+        thread.join(timeout=10)
+        call("DELETE", f"/v2/users/{person}", None)

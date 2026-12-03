@@ -44,6 +44,12 @@ class Settings(BaseSettings):
     mcp_host: str = "127.0.0.1"
     mcp_port: int = 8100
     mcp_allowed_hosts: str = ""
+    # How the MCP server over HTTP reads a token of the identity provider (M6.4a5), as the API does (M6.4a2): the
+    # audience it must name (the MCP project's number at Zitadel; left empty, the resource URL above), the claim its
+    # roles are in, and the roles that give the assessment scopes. The set-up command prints the three values.
+    mcp_auth_audience: str = ""
+    mcp_auth_roles_claim: str = "roles"
+    mcp_auth_scope_roles: str = ""
     # The identity provider for sign-in (M6.4a1): the Zitadel of this stack, at the address a browser and the
     # service reach it under. The set-up command works as an account of its own, whose token Zitadel writes into
     # the file below on its first start; outside development and test the token is given here instead. The web

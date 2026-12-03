@@ -1,15 +1,19 @@
-// Sign-in by email and password on the web app's own page, in a real browser (M6.4a3).
+// Sign-in by email and password on the web app's own page, in a real browser (M6.4a3, M6.4a4, M6.4a5).
 //
 // What it proves: a person who opens a page of the app is taken to the app's sign-in page (never to a page of
 // the identity provider), is refused in the same words for an unknown address and a wrong password, is signed
 // in with the right one, lands on the page they asked for, stays signed in over a reload, can use the service
-// with their token, and is signed out by "Sign out".
+// with their token, and is signed out by "Sign out". The review workspace is closed to a user and open to a
+// reviewer (M6.4a4). An MCP caller on this machine signs in through the same page and uses the MCP server over
+// HTTP with its token, where the web app's token is refused (M6.4a5).
 //
 // It needs the stack as the owner runs it for this sub-step:
 //
 //   (repo root)   docker compose -f infra/docker-compose.yml up -d zitadel
 //   (repo root)   uv run python -m feeltriva_api.identity_setup --wait 120
 //   (repo root)   the service in token mode on port 8000, with the six AUTH_ settings that command prints
+//   (repo root)   the MCP server over HTTP on port 8100 (python -m feeltriva_mcp.remote), with the AUTH_ and the
+//                 three MCP_AUTH_ settings that command prints
 //   (apps/web)    pnpm dev:signin          (port 5173)
 //   (apps/web)    pnpm e2e:identity
 //
@@ -18,10 +22,11 @@
 // database, and nothing is recorded there.
 //
 // Environment: IDENTITY_DIR (default ../../data/derived/identity: the set-up token and what the set-up found),
-// E2E_WEB (default http://localhost:5173), E2E_API (default http://localhost:8000), E2E_CHANNEL (default
-// "chrome"), E2E_OUT_DIR (screenshots).
-import { randomBytes } from 'node:crypto';
+// E2E_WEB (default http://localhost:5173), E2E_API (default http://localhost:8000), E2E_MCP (default
+// http://127.0.0.1:8100/mcp), E2E_CHANNEL (default "chrome"), E2E_OUT_DIR (screenshots).
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +38,7 @@ const OUT = process.env.E2E_OUT_DIR ?? null;
 const CHANNEL = process.env.E2E_CHANNEL ?? 'chrome';
 const WEB = (process.env.E2E_WEB ?? 'http://localhost:5173').replace(/\/+$/, '');
 const API = (process.env.E2E_API ?? 'http://localhost:8000').replace(/\/+$/, '');
+const MCP = process.env.E2E_MCP ?? 'http://127.0.0.1:8100/mcp';
 if (OUT) mkdirSync(OUT, { recursive: true });
 
 const known = JSON.parse(readFileSync(join(DIR, 'identity.json'), 'utf8'));
@@ -70,11 +76,13 @@ const development = await fetch(`${API}/v1/sessions`, { headers: { Authorization
   () => null,
 );
 const served = await fetch(`${WEB}/`).catch(() => null);
-if (ready?.status !== 200 || development?.status !== 401 || served?.status !== 200) {
+const mcpServer = await fetch(MCP, { method: 'POST' }).catch(() => null);
+if (ready?.status !== 200 || development?.status !== 401 || served?.status !== 200 || mcpServer?.status !== 401) {
   console.log(
     `not run: this check needs the service in token mode on ${API} (readyz ${ready?.status ?? 'no answer'}, a ` +
-      `development name answered ${development?.status ?? 'no answer'}, expected 401) and the web app from ` +
-      `"pnpm dev:signin" on ${WEB} (${served?.status ?? 'no answer'}). See the top of this file.`,
+      `development name answered ${development?.status ?? 'no answer'}, expected 401), the web app from ` +
+      `"pnpm dev:signin" on ${WEB} (${served?.status ?? 'no answer'}) and the MCP server over HTTP on ${MCP} ` +
+      `(${mcpServer?.status ?? 'no answer'}, expected 401 without a token). See the top of this file.`,
   );
   process.exit(1);
 }
@@ -129,6 +137,11 @@ try {
     roleKeys: ['user'],
   });
   check('they were given the role of a user of Feeltriva', granted.status === 200, JSON.stringify(granted.body));
+  const grantedMcp = await zitadel('POST', `/management/v1/users/${personId}/grants`, {
+    projectId: known.mcp_project_id,
+    roleKeys: ['user'],
+  });
+  check('and the role of a user of the MCP server', grantedMcp.status === 200, JSON.stringify(grantedMcp.body));
 
   // ---- a page for a signed-in person takes somebody who is not signed in to the app's own sign-in page
   await page.goto(`${WEB}/history`);
@@ -322,6 +335,90 @@ try {
   await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
   await page.waitForURL(`${WEB}/`, { timeout: 30000 });
   check('"Sign out" in the workspace forgets the token', (await session()) === null);
+
+  // ---- an MCP caller on this machine signs in through the app's page (M6.4a5)
+  const metadataUrl = `${new URL(MCP).origin}/.well-known/oauth-protected-resource${new URL(MCP).pathname}`;
+  const metadata = await (await fetch(metadataUrl)).json();
+  check(
+    "the MCP server's published metadata names the identity provider",
+    JSON.stringify(metadata.authorization_servers) === JSON.stringify([ISSUER]) && metadata.resource === MCP,
+    JSON.stringify(metadata).slice(0, 200),
+  );
+  let returned = null;
+  const listener = createServer((request, response) => {
+    returned = new URL(request.url ?? '/', 'http://127.0.0.1');
+    response.end('Signed in. You can close this window.');
+  });
+  await new Promise((resolve) => listener.listen(0, '127.0.0.1', resolve));
+  const back = `http://127.0.0.1:${listener.address().port}/callback`;
+  const verifier = randomBytes(48).toString('base64url');
+  const authorize =
+    `${ISSUER}/oauth/v2/authorize?` +
+    new URLSearchParams({
+      client_id: known.mcp_client_id,
+      redirect_uri: back,
+      response_type: 'code',
+      scope: `openid urn:zitadel:iam:org:project:id:${known.mcp_project_id}:aud urn:zitadel:iam:org:projects:roles`,
+      code_challenge: createHash('sha256').update(verifier).digest('base64url'),
+      code_challenge_method: 'S256',
+      state: `mcp-${tag}`,
+    });
+  await page.goto(authorize);
+  await page.getByLabel('Password').waitFor({ timeout: 30000 });
+  check(
+    "the MCP caller's sign-in opens the app's own sign-in page",
+    new URL(page.url()).origin === WEB && new URL(page.url()).pathname === '/sign-in/login',
+    page.url(),
+  );
+  await enter(person.email, person.password);
+  for (let waited = 0; waited < 60 && returned === null; waited += 1) await page.waitForTimeout(500);
+  listener.close();
+  check(
+    'after signing in, the browser returns to the MCP caller on this machine with a one-time code',
+    returned?.pathname === '/callback' && returned?.searchParams.get('state') === `mcp-${tag}`,
+    returned?.toString().slice(0, 80) ?? 'nothing returned',
+  );
+  const exchanged = await fetch(`${ISSUER}/oauth/v2/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: returned?.searchParams.get('code') ?? '',
+      redirect_uri: back,
+      client_id: known.mcp_client_id,
+      code_verifier: verifier,
+    }),
+  });
+  const mcpToken = (await exchanged.json()).access_token ?? '';
+  const mcpClaims = mcpToken.split('.').length === 3 ? decoded(mcpToken.split('.')[1]) : {};
+  check(
+    "the MCP caller's token is for the MCP server's project, not the API's",
+    [].concat(mcpClaims.aud ?? []).includes(known.mcp_project_id) &&
+      ![].concat(mcpClaims.aud ?? []).includes(known.api_project_id),
+    JSON.stringify(mcpClaims.aud),
+  );
+  const askMcp = (bearer) =>
+    fetch(MCP, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${bearer}`,
+        'Content-Type': 'application/json',
+        Accept: 'application/json, text/event-stream',
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
+    });
+  const mcpListed = await askMcp(mcpToken);
+  const tools = mcpListed.status === 200 ? ((await mcpListed.json()).result?.tools ?? []) : [];
+  check(
+    'with it, the MCP server lists its tools',
+    mcpListed.status === 200 && tools.some((tool) => tool.name === 'start_assessment'),
+    String(mcpListed.status),
+  );
+  check(
+    'a token issued for the API is refused by the MCP server, and the MCP token by the API',
+    (await askMcp(token ?? '')).status === 401 &&
+      (await fetch(`${API}/v1/sessions`, { headers: { Authorization: `Bearer ${mcpToken}` } })).status === 401,
+  );
 } catch (error) {
   failures.push('the check ran to its end');
   console.log(`FAIL  the check ran to its end  — ${String(error).slice(0, 400)}`);

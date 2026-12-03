@@ -56,6 +56,7 @@ Call = Callable[[str, str, dict[str, Any] | None], tuple[int, dict[str, Any]]]
 API_PROJECT = "Feeltriva API"
 MCP_PROJECT = "Feeltriva MCP"
 WEB_CLIENT = "Feeltriva web"
+MCP_CLIENT = "Feeltriva MCP client"
 ROLES = {
     "user": "A person using Feeltriva",
     "reviewer": "A reviewer of the stored knowledge",
@@ -124,6 +125,25 @@ def web_client(settings: Settings) -> dict[str, Any]:
         "idTokenRoleAssertion": True,
         # Sign-in is on a page of the web app (M6.4a3): Zitadel sends the browser to `<this>/login` with the
         # number of the sign-in request, and its own sign-in page is not used for this client.
+        "loginVersion": {"loginV2": {"baseUri": f"{origin}/sign-in"}},
+    }
+
+
+def mcp_client(settings: Settings) -> dict[str, Any]:
+    """A client for MCP callers on a person's own machine (M6.4a5): a native app with a proof key and no secret,
+    returning to a loopback address on any port (RFC 8252). Zitadel cannot register clients by themselves
+    (measured: no registration endpoint), so an MCP caller is given this client's number. Sign-in is on the web
+    app's page, as for the web app."""
+    origin = settings.identity_web_origin.rstrip("/")
+    return {
+        "redirectUris": ["http://127.0.0.1/callback", "http://localhost/callback"],
+        "responseTypes": ["OIDC_RESPONSE_TYPE_CODE"],
+        "grantTypes": ["OIDC_GRANT_TYPE_AUTHORIZATION_CODE"],
+        "appType": "OIDC_APP_TYPE_NATIVE",
+        "authMethodType": "OIDC_AUTH_METHOD_TYPE_NONE",
+        "accessTokenType": "OIDC_TOKEN_TYPE_JWT",
+        "accessTokenRoleAssertion": True,
+        "idTokenRoleAssertion": True,
         "loginVersion": {"loginV2": {"baseUri": f"{origin}/sign-in"}},
     }
 
@@ -297,25 +317,27 @@ def _project(call: Call, name: str, roles: dict[str, str], check: bool, done: li
     return project_id
 
 
-def _client(call: Call, project_id: str, wanted: dict[str, Any], check: bool, done: list[str]) -> str | None:
+def _client(
+    call: Call, project_id: str, wanted: dict[str, Any], check: bool, done: list[str], name: str = WEB_CLIENT
+) -> str | None:
     path = f"/management/v1/projects/{project_id}/apps"
-    app = _named(call, f"{path}/_search", WEB_CLIENT)
+    app = _named(call, f"{path}/_search", name)
     if app is None:
         if check:
-            done.append(f"would make the client {WEB_CLIENT!r}")
+            done.append(f"would make the client {name!r}")
             return None
-        made = _ok(call("POST", f"{path}/oidc", {"name": WEB_CLIENT, **wanted}), f"making the client {WEB_CLIENT!r}")
-        done.append(f"made the client {WEB_CLIENT!r}")
+        made = _ok(call("POST", f"{path}/oidc", {"name": name, **wanted}), f"making the client {name!r}")
+        done.append(f"made the client {name!r}")
         return str(made["clientId"])
     config = app.get("oidcConfig") or {}
     # A field Zitadel leaves out of its answer is false or empty.
-    differs = [name for name, value in wanted.items() if config.get(name, type(value)()) != value]
+    differs = [key for key, value in wanted.items() if config.get(key, type(value)()) != value]
     if differs:
         if check:
-            done.append(f"would bring the client {WEB_CLIENT!r} back to its settings ({', '.join(sorted(differs))})")
+            done.append(f"would bring the client {name!r} back to its settings ({', '.join(sorted(differs))})")
         else:
-            _ok(call("PUT", f"{path}/{app['id']}/oidc_config", wanted), f"changing the client {WEB_CLIENT!r}")
-            done.append(f"brought the client {WEB_CLIENT!r} back to its settings ({', '.join(sorted(differs))})")
+            _ok(call("PUT", f"{path}/{app['id']}/oidc_config", wanted), f"changing the client {name!r}")
+            done.append(f"brought the client {name!r} back to its settings ({', '.join(sorted(differs))})")
     return str(config.get("clientId")) if config.get("clientId") else None
 
 
@@ -330,6 +352,9 @@ def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[
     if api_project is None and check:
         done.append(f"would make the client {WEB_CLIENT!r}")
     mcp_project = _project(call, MCP_PROJECT, {"user": ROLES["user"]}, check, done)
+    mcp_client_id = _client(call, mcp_project, mcp_client(settings), check, done, MCP_CLIENT) if mcp_project else None
+    if mcp_project is None and check:
+        done.append(f"would make the client {MCP_CLIENT!r}")
     _sign_in_account(settings, call, check, done)
     if not done:
         done.append("nothing to do: sign-in, the two projects, the roles and the web client are as they should be")
@@ -342,6 +367,8 @@ def apply(settings: Settings, call: Call, *, check: bool = False) -> tuple[list[
         "api_project_id": api_project or "",
         "web_client_id": client_id or "",
         "mcp_project_id": mcp_project or "",
+        "mcp_client_id": mcp_client_id or "",
+        "mcp_roles_claim": f"urn:zitadel:iam:org:project:{mcp_project}:roles" if mcp_project else "",
     }
     return done, known
 
@@ -448,9 +475,14 @@ def main() -> int:
     print("the web app signs people in with these settings (M6.4a3; `pnpm dev:signin` reads them itself):")
     print(f"  VITE_IDENTITY_URL={known['issuer']}")
     print(f"  VITE_IDENTITY_CLIENT_ID={known['web_client_id']}")
-    print("for the web app (M6.4a3) and the MCP server (M6.4a5):")
-    print(f"  client of the web app: {known['web_client_id']}")
-    print(f"  audience of the MCP server (its project): {known['mcp_project_id']}")
+    print("the MCP server over HTTP accepts this provider's tokens with these settings (M6.4a5), beside the")
+    print("AUTH_MODE, AUTH_ISSUER and AUTH_JWKS_URL above:")
+    print(f"  MCP_AUTH_AUDIENCE={known['mcp_project_id']}")
+    print(f"  MCP_AUTH_ROLES_CLAIM={known['mcp_roles_claim']}")
+    print("  MCP_AUTH_SCOPE_ROLES=user")
+    print(f"an MCP caller signs in with the client {known['mcp_client_id']} (a proof key, no secret; it returns to")
+    print("  http://127.0.0.1:<any port>/callback), asking for the scope")
+    print(f"  openid urn:zitadel:iam:org:project:id:{known['mcp_project_id']}:aud urn:zitadel:iam:org:projects:roles")
     return 0
 
 

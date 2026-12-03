@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a4 (2026-12-03).
+Last updated after sub-step M6.4a5 (2026-12-03).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -158,7 +158,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Partial | Streaming loaders and manifest checks. No Parquet exports | M1; M4.3 |
 | A10 | Experiment tracking (MLflow or equivalent) | Missing | | M4.4, L7 |
 | A11 | Observability: OpenTelemetry, redacted logs, metrics | Missing | Request IDs and redacted audit events only | **M0.9 new** |
-| A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). An identity provider is in the stack since M6.4a1, with a project of its own for the MCP server; the transport does not use it yet (M6.4a5). Not deployed | M3.5, M3.11; M6.4a1, M6.4a5 |
+| A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). Since M6.4a5 the HTTP transport takes the tokens of the stack's identity provider (its own project there, its own client for callers, sign-in on the app's page; a token for the API refused), proven against the running provider and in a real browser (E137). Not deployed | M3.5, M3.11; M6.4a1, M6.4a5 |
 | A13 | Delivery: Compose locally; containers and managed services for pilot | Partial | Compose for PostgreSQL only; API and web are not containerised | **M0.10 new**, M6 |
 | A14 | GitNexus developer index | Done | Version noted, not pinned in the repository | G; **G6 new** |
 | P1 | Pipeline 1: authenticate, owner from token | Done | | M3.3 |
@@ -173,7 +173,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | P10 | Pipeline 10: persist assessment version and redacted audit | Done | | M3.3 |
 | RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. No filters by approved release, no vectors, reranking, graph hop or claim validation | M1.10; M5.2, M5.3 |
 | S1 | Ownership checks on every read, write, export | Done | The service takes the caller from the verified token only. Conversations are on Cassandra since C9, where the caller is the first part of every address and every statement names it (tested without a node and on the node); what PostgreSQL still holds about a caller, the audit record, is under forced row-level security; tested | M3.3, M0.4; C7, C9 |
-| S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Partial | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Proven with tokens signed by a test key; no identity provider is connected | M3.11; M6.4a |
+| S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Done | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Since M6.4a5 with the stack's identity provider: the metadata names it, the audience is the MCP project, the scopes follow from the role in that project, a token issued for the API is refused at the MCP server and the MCP token at the API (tests with the running provider, and a real browser) | M3.11; M6.4a5 |
 | S3 | Tool arguments untrusted; no SQL, shell or URL fetch | Done | | M3.5 |
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |
 | S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No provider is called. Terms not documented | M5.1 |

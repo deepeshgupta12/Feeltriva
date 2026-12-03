@@ -219,8 +219,12 @@ GitNexus, the developer code-intelligence index described in `CLAUDE.md`.
 
 Over HTTP the server is an OAuth resource server: it issues no tokens, publishes where they come
 from at `/.well-known/oauth-protected-resource/mcp`, and accepts a token only when it was issued
-for the server's own address (`MCP_RESOURCE_URL`). Each tool needs its own scope. No identity
-provider is connected yet; with the development sign-in a `dev:<name>` token is accepted:
+for the server (`MCP_RESOURCE_URL`, or with Zitadel the MCP project's number, `MCP_AUTH_AUDIENCE`). Each tool
+needs its own scope. With Zitadel (M6.4a5) the server runs with the three `MCP_AUTH_` settings the set-up command
+prints, beside the `AUTH_` ones; an MCP caller signs in with the client the set-up registers for it, on the web
+app's sign-in page, and returns to a loopback address on its own machine; a token issued for the API is refused.
+Zitadel cannot register a client by itself, so a caller is given that client's number. A person needs the role
+`user` in the project "Feeltriva MCP" as well. With the development sign-in a `dev:<name>` token is accepted:
 
 ```bash
 curl -s -X POST http://127.0.0.1:8100/mcp -H 'Authorization: Bearer dev:local-user' \

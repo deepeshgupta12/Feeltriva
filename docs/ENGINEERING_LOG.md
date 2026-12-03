@@ -8670,3 +8670,70 @@ every request of the workspace carries their token and only reads; "Sign out" in
 **Limits.** Another reviewer's notes show their account number, not a name (E136). The browser test only reads
 the workspace, because this stack runs on the development database; recording is tested with real tokens on
 the test database. A role taken away takes effect with the next token (a token lasts up to 12 hours).
+
+**Committed and indexed (M6.4a4).** `68c023d`, pushed. GitNexus index at `68c023d`, up to date. CI passed on
+both jobs for `8da1586` (M4.2a, run 47061959045) and for `68c023d` (run 47083100281). `detect_changes` before
+the commit marked "high" from functions listed below inserted lines (`useServices`, `field`, `post`, `list`,
+`decideMany`); the diff showed insertions in the constructor and the request method and two new functions only.
+
+### M6.4a5 — The MCP server over HTTP with the provider
+
+**What it is for.** The plan row; the owner on 2026-12-03 asked for M6.4a4 and M6.4a5 "end to end". Decision
+E137.
+
+**Measured first, on a fresh throwaway Zitadel v4.16.0 (port 8086, removed afterwards).** Its discovery
+document has no `registration_endpoint`: clients cannot be registered on request, and
+`/.well-known/oauth-authorization-server` answers 404. A native client registered with
+`http://127.0.0.1/callback` and `http://localhost/callback` accepts any port on them (53111, 53112, 40001) and
+refuses an address not registered (400); its sign-in requests go to the page named in its `loginVersion`, here
+the web app's. Its token's audience is [the client, the MCP project]; the MCP project's role claim is in it only
+when the person has a role in that project.
+
+**Impact analysis (GitNexus, index at `68c023d`).** `ResourceTokenVerifier`: LOW (no callers in the graph; the
+graph does not trace MCP callers, so `tests/mcp` was run whole). `build_remote_app`: LOW, one caller.
+`identity_setup._client`: LOW, one caller (`apply`). `identity_setup.main`: LOW. `SignInClient.sign_in`: LOW,
+one caller. `Settings`: HIGH, 17 users; three settings added with defaults, none changed.
+
+**What was built.**
+
+- `settings.py`: `MCP_AUTH_AUDIENCE`, `MCP_AUTH_ROLES_CLAIM`, `MCP_AUTH_SCOPE_ROLES`.
+- `feeltriva_mcp/remote.py`: the audience is the MCP project's number when it is set (the server's own address
+  otherwise, as before); scopes come from `granted` (M6.4a2) with the MCP server's claim and roles, so a token
+  without the role gets nothing whatever its `scope` claim says. Left at their defaults, the settings give the
+  behaviour of M3.11 unchanged (its tests pass unedited).
+- `identity_setup.py`: `mcp_client` and the client "Feeltriva MCP client" in the MCP project; `_client` takes
+  the client's name; the command prints the MCP server's three settings and what a caller asks for.
+- `sign_in.py`: a finished sign-in may send the browser to a loopback return address as well (`LOOPBACK`).
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 98 files |
+| `tests/unit/test_identity_setup.py`, `tests/api/test_sign_in.py`, `tests/mcp` | 45 passed (4 new) |
+| `TEST_IDENTITY_URL=… uv run pytest tests/identity` on this machine's Zitadel | 9 passed (1 new) |
+| The same on a fresh throwaway Zitadel, set up twice first | first run 14 steps, second "nothing to do"; 9 passed |
+| Web: typecheck, lint, format check, `pnpm test` | clean; 231 passed |
+| Whole suite on SQLite without the archives | 439 passed, 121 skipped |
+| `pnpm e2e:identity` against `pnpm dev:signin`, the service and the MCP server in token mode | 37 passed, 0 failed (7 new checks) |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 570 passed, 1 skipped in 11 min 42 s; full output saved |
+
+New tests. The MCP server with tokens in Zitadel's shape, signed by a test key (2): a token for its project is
+read through the role; the metadata names the provider; a token for the API (the web app's), and one for the
+server's address instead of its project, are refused; a tool needs the role, and a `scope` claim without the
+role gives nothing. The set-up (1): the MCP client's settings and their return when changed by hand. The route
+(1): a loopback return is accepted, and three addresses that only look like one are not. With the running
+provider (1): the metadata names the provider; an MCP caller signs in through the route, returns to a loopback
+address, gets a token for the MCP project and uses the tools over HTTP; the web app's token is refused at the
+MCP server and the MCP token at the API. Browser (7 checks): the metadata; the MCP caller's sign-in opens the
+app's own page; the browser returns to a listener on this machine with a code; the token names the MCP project
+and not the API's; with it the MCP server lists its tools; the API's token is refused there and the MCP token at
+the API.
+
+**Bugs found while building, before the commit.** A list comprehension in `_client` reused the name of the
+client parameter (harmless in Python 3, misleading to read); renamed. The API on port 8000 had been started
+before the change to the sign-in route and did not reload by itself; restarted before the browser test. In the
+browser test a variable name was used twice; renamed.
+
+**Limits.** An MCP caller cannot register itself and has to be given the client's number. A person needs the
+role `user` in both projects. The MCP server's tokens last 12 hours and are not renewed.

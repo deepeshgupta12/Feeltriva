@@ -7,8 +7,9 @@ resource server: it issues no tokens, it says where they come from (`/.well-know
 RFC 9728), and it accepts a token only when
 
 - its signature, issuer and expiry hold, and
-- it was issued for this server: its audience names this server's own address (RFC 8707). A token for the REST
-  API or for any other service is refused, so a token cannot be carried from one service to another.
+- it was issued for this server: its audience names this server's own address (RFC 8707), or, with the
+  identity provider of the stack (M6.4a5), this server's own project there. A token for the REST API or for any
+  other service is refused, so a token cannot be carried from one service to another.
 
 The caller of a tool is the token's subject with the scopes the token carries. Each tool needs its own scope,
 checked by the service exactly as for REST. The token goes no further than this check: the service is called
@@ -30,7 +31,7 @@ from urllib.parse import urlparse
 
 import jwt
 import uvicorn
-from feeltriva_api.auth import ASSESSMENT_SCOPES, Authenticator, Principal
+from feeltriva_api.auth import ASSESSMENT_SCOPES, Authenticator, Principal, granted
 from feeltriva_api.container import Container, build_container
 from feeltriva_api.errors import ApiError
 from feeltriva_api.settings import Settings, get_settings
@@ -53,6 +54,20 @@ class ResourceTokenVerifier:
         if settings.auth_mode == "jwt" and jwk_client is None and settings.auth_jwks_url:
             self._jwks = jwt.PyJWKClient(settings.auth_jwks_url)
         self._development = Authenticator(settings) if settings.auth_mode == "mock" else None
+        # Issued for this server: with the provider, its audience is this server's project there (M6.4a5);
+        # otherwise this server's own address (RFC 8707), with or without a closing slash.
+        self._audience = (
+            [settings.mcp_auth_audience]
+            if settings.mcp_auth_audience
+            else [resource_url.rstrip("/"), resource_url.rstrip("/") + "/"]
+        )
+        # The roles and scopes are read as the API reads them, with this server's own claim and roles.
+        self._grants = settings.model_copy(
+            update={
+                "auth_roles_claim": settings.mcp_auth_roles_claim,
+                "auth_scope_roles": settings.mcp_auth_scope_roles,
+            }
+        )
 
     async def verify_token(self, token: str) -> AccessToken | None:
         # Reading the issuer's keys can mean a request to it, so the check runs off the event loop.
@@ -73,15 +88,13 @@ class ResourceTokenVerifier:
                 token,
                 key,
                 algorithms=["RS256", "ES256"],
-                # Issued for this server, and for nothing else (the address with or without a closing slash).
-                audience=[self._resource.rstrip("/"), self._resource.rstrip("/") + "/"],
+                audience=self._audience,
                 issuer=self._settings.auth_issuer,
                 options={"require": ["exp", "iss", "aud", "sub"]},
             )
         except jwt.PyJWTError:
             return None
-        granted = claims.get("scope", "")
-        scopes = frozenset(granted.split()) if isinstance(granted, str) else frozenset()
+        scopes, _ = granted(self._grants, claims)
         client = claims.get("client_id") or claims.get("azp") or ""
         return self._accepted(str(client), str(claims["sub"]), scopes, int(claims["exp"]), str(claims["iss"]))
 

@@ -178,7 +178,7 @@ uv run python -m feeltriva_api.identity_setup                  # the identity pr
 uv run python -m feeltriva_training.baseline_reproduction      # M4.1: the supplied baseline run again, unchanged, into data/derived/m4_1_baseline/ and compared file by file with the supplied results (needs the six archives; about a minute; overwrites nothing that was supplied)
 uv run python -m feeltriva_training.eligibility                 # M4.2: the data cards and which sources may train a model (--write docs/DATA_CARDS.md after a card changes)
 uv run python -m feeltriva_training.archive11                   # M4.2: the anomalies of the archive-11 baseline and its labels, measured (needs archives 11, 12, 16; about 3 minutes; writes data/derived/m4_2/)
-uv run python -m feeltriva_mcp.remote                          # the product's MCP tools over HTTP on 127.0.0.1:8100/mcp (stateless; a token is accepted only when it was issued for this server; `dev:<name>` tokens with the development sign-in)
+uv run python -m feeltriva_mcp.remote                          # the product's MCP tools over HTTP on 127.0.0.1:8100/mcp (stateless; a token is accepted only when it was issued for this server; with Zitadel the three MCP_AUTH_ settings the set-up prints (M6.4a5); `dev:<name>` tokens with the development sign-in)
 ```
 
 Run the PostgreSQL suite **without** `-m "not archives"` at least once per sub-step when the

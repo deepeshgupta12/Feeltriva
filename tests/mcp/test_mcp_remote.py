@@ -283,3 +283,84 @@ def test_parity_holds_over_the_remote_transport(flow, remote: Remote, container,
     monkeypatch.setattr(parity, "Mcp", over_http)
     wanted = inspect.signature(flow).parameters
     flow(**{name: value for name, value in (("container", container), ("api", api)) if name in wanted})
+
+
+# ---- tokens of the identity provider of the stack (M6.4a5) ----------------------------------------------------
+MCP_PROJECT = "402029601288617989"
+API_PROJECT = "402029600953073669"
+ROLES = f"urn:zitadel:iam:org:project:{MCP_PROJECT}:roles"
+
+
+@pytest.fixture(scope="module")
+def zitadel_shaped(container) -> Iterator[Remote]:
+    """The server as the set-up command tells it to run with Zitadel: the audience is its project's number, the
+    roles are in that project's claim, and the role "user" gives the assessment scopes."""
+    private = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        auth_mode="jwt",
+        auth_issuer=ISSUER,
+        auth_audience=API_PROJECT,
+        mcp_resource_url=f"http://127.0.0.1:{port}/mcp",
+        mcp_port=port,
+        mcp_auth_audience=MCP_PROJECT,
+        mcp_auth_roles_claim=ROLES,
+        mcp_auth_scope_roles="user",
+    )
+    app = build_remote_app(container, settings, jwk_client=_Keys(private.public_key()))  # type: ignore[arg-type]
+    server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=port, log_level="warning"))
+    thread = threading.Thread(target=server.run, daemon=True)
+    thread.start()
+    deadline = time.time() + 10
+    while not server.started and time.time() < deadline:
+        time.sleep(0.02)
+    assert server.started
+    yield Remote(port, private)
+    server.should_exit = True
+    thread.join(timeout=10)
+
+
+def test_a_token_of_the_provider_for_this_servers_project_is_read_as_the_api_reads_its_own(zitadel_shaped: Remote):
+    # The shape measured on Zitadel v4.16.0: audience = [the client, the project], roles under the project's claim.
+    person = {ROLES: {"user": {"org": "feeltriva.localhost"}}}
+    mcp_token = zitadel_shaped.token(aud=["mcp-client", MCP_PROJECT], scope=None, **person)
+    assert zitadel_shaped.post(mcp_token).status_code == 200
+    # The metadata names the provider as where tokens come from.
+    metadata = httpx2.get(f"{zitadel_shaped.origin}/.well-known/oauth-protected-resource/mcp").json()
+    assert metadata["authorization_servers"] == [ISSUER] and metadata["resource"] == zitadel_shaped.url
+    refused = {
+        "issued for the API (the web app's token)": zitadel_shaped.token(
+            aud=["web-client", API_PROJECT], scope=None, **{f"urn:zitadel:iam:org:project:{API_PROJECT}:roles": {}}
+        ),
+        "issued for this server's address, not its project": zitadel_shaped.token(aud=zitadel_shaped.url),
+    }
+    for why, token in refused.items():
+        assert zitadel_shaped.post(token).status_code == 401, why
+
+
+def test_with_the_provider_a_tool_needs_the_role_and_a_scope_claim_gives_nothing(zitadel_shaped: Remote):
+    holder = RemoteMcp.__new__(RemoteMcp)
+    holder.subject = f"zitadel-{uuid.uuid4().hex[:8]}"
+    holder._url = zitadel_shaped.url
+    holder.server = holder
+
+    def as_(token: str) -> RemoteMcp:
+        holder._token = token
+        return holder
+
+    user = zitadel_shaped.token(
+        sub=holder.subject, aud=["mcp-client", MCP_PROJECT], scope=None, **{ROLES: {"user": {"o": "d"}}}
+    )
+    names = {tool.name for tool in asyncio.run(as_(user).list_tools())}
+    assert "start_assessment" in names
+    started = as_(user).call("start_assessment", consent_version=CONSENT)
+    assert started["session_id"]
+    # Signed in but without a role: the token is valid, and no tool may be used, whatever its scope claim says.
+    nobody = zitadel_shaped.token(
+        sub=holder.subject, aud=["mcp-client", MCP_PROJECT], scope=" ".join(sorted(ASSESSMENT_SCOPES))
+    )
+    assert as_(nobody).error("start_assessment", consent_version=CONSENT)["code"] == "insufficient_scope"

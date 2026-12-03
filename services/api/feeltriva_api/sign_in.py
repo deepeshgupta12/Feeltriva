@@ -15,6 +15,7 @@ provider itself, with the proof key only that browser has. So:
 from __future__ import annotations
 
 import logging
+import re
 from pathlib import Path
 from typing import Any
 
@@ -30,6 +31,10 @@ log = logging.getLogger("feeltriva.sign_in")
 
 # The provider's number of a sign-in request, as it puts it into the address of the sign-in page.
 AUTH_REQUEST = r"^V2_[0-9]{1,40}$"
+# The return address of an MCP client on the person's own machine (M6.4a5): the loopback addresses the set-up
+# command registers for the MCP client, on any port (RFC 8252). The provider sends a client only to an address
+# registered for it; this is a second check that the browser is sent nowhere else.
+LOOPBACK = re.compile(r"^http://(127\.0\.0\.1|localhost)(:[0-9]{1,5})?/callback\?")
 
 
 class SignIn(BaseModel):
@@ -96,7 +101,7 @@ class SignInClient:
         session = {"sessionId": made["sessionId"], "sessionToken": made.get("sessionToken", "")}
         status, done = self.call("POST", f"/v2/oidc/auth_requests/{auth_request}", {"session": session})
         callback = str(done.get("callbackUrl", "")) if status < 300 else ""
-        if not callback.startswith(self._return + "?"):
+        if not (callback.startswith(self._return + "?") or LOOPBACK.match(callback)):
             # Nothing stays signed in at the provider for a sign-in that did not finish.
             self.call("DELETE", f"/v2/sessions/{session['sessionId']}", {})
             if status in (400, 404):

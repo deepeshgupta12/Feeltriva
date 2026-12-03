@@ -178,6 +178,7 @@ def test_the_first_run_makes_everything_and_a_second_run_changes_nothing():
         "made the client 'Feeltriva web'",
         "made the project 'Feeltriva MCP'",
         "added the role 'user' to 'Feeltriva MCP'",
+        "made the client 'Feeltriva MCP client'",
         "made the sign-in account 'feeltriva-sign-in'",
         "gave the sign-in account the role that lets it sign people in",
     ]
@@ -516,3 +517,23 @@ def test_a_sign_in_account_that_lost_its_role_gets_it_back_beside_what_it_has():
     done, _ = setup.apply(_settings(), zitadel)
     assert done == ["gave the sign-in account the role that lets it sign people in"]
     assert zitadel.members[account] == ["IAM_ORG_USER_MANAGER", "IAM_LOGIN_CLIENT"]
+
+
+def test_mcp_callers_get_a_client_of_their_own_that_returns_to_their_own_machine():
+    # M6.4a5. A native client with a proof key and no secret, in the MCP server's project, so that its tokens
+    # name that project and not the API's; it returns to a loopback address and signs in on the web app's page.
+    zitadel = StandIn()
+    _, known = setup.apply(_settings(), zitadel)
+    mcp = next(p for p in zitadel.projects.values() if p["name"] == "Feeltriva MCP")
+    (client,) = mcp["apps"].values()
+    config = client["config"]
+    assert client["name"] == "Feeltriva MCP client" and known["mcp_client_id"] == config["clientId"]
+    assert config["appType"] == "OIDC_APP_TYPE_NATIVE" and config["authMethodType"] == "OIDC_AUTH_METHOD_TYPE_NONE"
+    assert config["redirectUris"] == ["http://127.0.0.1/callback", "http://localhost/callback"]
+    assert config["accessTokenType"] == "OIDC_TOKEN_TYPE_JWT" and config["accessTokenRoleAssertion"] is True
+    assert config["loginVersion"] == {"loginV2": {"baseUri": "http://localhost:5173/sign-in"}}
+    assert known["mcp_roles_claim"] == f"urn:zitadel:iam:org:project:{mcp['id']}:roles"
+    # Changed by hand, it is brought back; the web app's client is not touched.
+    config["redirectUris"] = ["http://elsewhere.example/callback"]
+    done, _ = setup.apply(_settings(), zitadel)
+    assert done == ["brought the client 'Feeltriva MCP client' back to its settings (redirectUris)"]

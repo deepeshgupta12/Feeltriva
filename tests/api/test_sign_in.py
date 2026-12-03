@@ -197,3 +197,17 @@ def test_the_password_and_the_address_are_in_no_log_line_and_no_answer(client, p
     # The body's own description of itself does not show the password either.
     body = sign_in.SignIn(auth_request=REQUEST, email=PERSON[0], password=PERSON[1])
     assert PERSON[1] not in repr(body) and PERSON[1] not in body.model_dump_json()
+
+
+def test_an_mcp_caller_on_the_persons_own_machine_is_sent_back_to_it(client, provider):
+    # M6.4a5: the MCP client's return address is a loopback address on any port; nothing else but the web app's.
+    provider.callback = "http://127.0.0.1:53111/callback?code=one-time-code&state=s"
+    assert _post(client).json() == {"callback_url": provider.callback}
+    for elsewhere in (
+        "http://127.0.0.1.evil.example/callback?code=c",
+        "http://127.0.0.1:53111/other?code=c",
+        "https://127.0.0.1:53111/callback?code=c",
+    ):
+        provider.requests[REQUEST] = "open"
+        provider.callback = elsewhere
+        assert _post(client).status_code == 503, elsewhere
