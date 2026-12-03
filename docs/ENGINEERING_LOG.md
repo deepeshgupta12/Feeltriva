@@ -8584,3 +8584,7 @@ test checks it.
 **Limits.** The comparison across sources matches columns by their words (36 terms) and names with at least
 30 rows in both sources; it shows agreement between sources, not medical truth. The eligibility of archives
 12, 14 and 16 waits on one statement of the owner (D-O1). No model is trained here (M4.4).
+
+**Committed and indexed (M4.2).** `36325c4`, pushed. GitNexus index at `36325c4`, up to date. Its CI run
+passed on both jobs (run 47058301373). `detect_changes` before the commit: 6 changed files, all documents, no
+flow, risk low; the two modules and two test files are new.
