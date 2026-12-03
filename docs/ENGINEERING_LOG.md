@@ -8588,3 +8588,22 @@ test checks it.
 **Committed and indexed (M4.2).** `36325c4`, pushed. GitNexus index at `36325c4`, up to date. Its CI run
 passed on both jobs (run 47058301373). `detect_changes` before the commit: 6 changed files, all documents, no
 flow, risk low; the two modules and two test files are new.
+
+### M4.2a — The owner's answer on label origin recorded (E135)
+
+**What it is for.** The M4.2 report asked the one question that kept archives 12, 14 and 16 out of training.
+The owner answered on 2026-12-03: "Disease labels were as mentioned in the Kaggle database", and asked to
+proceed.
+
+**Impact analysis (GitNexus, index at `77d7015`).** `CARDS` and `check_training_sources`: LOW, no callers
+outside their tests.
+
+**What was changed.** `eligibility.py`: the cards of archives 12, 14 and 16 state the label origin as the
+owner gave it, with what it does not say (how the publishers assigned the labels; which Kaggle datasets);
+archive 11's card is unchanged. `docs/DATA_CARDS.md` written again by the command. E135; D-O1; the M4.2
+section of `docs/MODEL_RECORDS.md` (its table keeps the verdicts of the day and shows the change); the plan
+row; traceability row E1. The conflict with E30 ("completely original") is recorded in E135 and put to the
+owner, not resolved here. Nothing was looked up online.
+
+**Tests actually run.** `tests/unit/test_training_eligibility.py`: 10 passed, after one test that still
+treated archive 16 as refused was changed to archives 11 and 13, which stay refused; ruff and mypy clean.

@@ -79,6 +79,17 @@ _LABELS_UNKNOWN = Fact(
     False,
     "open decision D-O1; the files cannot tell",
 )
+# The owner's answer of 2026-12-03 to "How were the disease labels in archives 12, 14 and 16 assigned (a doctor's
+# diagnosis, patients' own report, or generated)?": "Disease labels were as mentioned in the Kaggle database"
+# (E135). It says where the labels come from: they are the labels the datasets were published with on Kaggle,
+# not labels made or changed afterwards. It does not say how the publishers assigned them. The owner decided that
+# this is enough to train on (E135); the card says both.
+_LABELS_AS_PUBLISHED = Fact(
+    "the labels the dataset was published with on Kaggle, unchanged (the owner); how its publisher assigned them "
+    "is not stated, and which Kaggle dataset it is has not been recorded",
+    True,
+    "E135 (the owner's answer of 2026-12-03, and the owner's decision that it is enough to train on)",
+)
 _MAPPINGS_APPROVED = Fact(
     "every column is mapped to an item with a kind (symptom, sign, history, risk factor, measurement, other)",
     True,
@@ -118,7 +129,7 @@ CARDS: dict[str, DataCard] = {
         nature="real data, by the owner's statement",
         cases=True,
         rights=_OWNER_RIGHTS,
-        label_origin=_LABELS_UNKNOWN,
+        label_origin=_LABELS_AS_PUBLISHED,
         column_meanings=_MAPPINGS_APPROVED,
         zero_meaning=Fact(
             "a zero is a term that is not listed for the case, which the owner states means 'asked, and no'",
@@ -148,7 +159,7 @@ CARDS: dict[str, DataCard] = {
         nature="real data, by the owner's statement",
         cases=True,
         rights=_OWNER_RIGHTS,
-        label_origin=_LABELS_UNKNOWN,
+        label_origin=_LABELS_AS_PUBLISHED,
         column_meanings=_MAPPINGS_APPROVED,
         zero_meaning=Fact(
             "a symptom not in a case's list is not recorded, which the owner states means 'asked, and no'",
@@ -193,7 +204,7 @@ CARDS: dict[str, DataCard] = {
         nature="real data, by the owner's statement",
         cases=True,
         rights=_OWNER_RIGHTS,
-        label_origin=_LABELS_UNKNOWN,
+        label_origin=_LABELS_AS_PUBLISHED,
         column_meanings=_MAPPINGS_APPROVED,
         zero_meaning=_ZERO_OWNER,
         notes=(

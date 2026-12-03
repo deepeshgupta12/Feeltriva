@@ -7,11 +7,11 @@ A training configuration that names a source marked *not eligible* is refused.
 | Source | Eligible for training | Why not |
 |---|---|---|
 | archive 11 | no | label origin not documented: how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known; measured: its labels do not sit on the columns where the same condition names sit in archives 12 and 16: of the 15 names it shares with archive 16 and the 12 it shares with archive 12, none has its own name as the closest match there (median rank 76 and 100 of several hundred), while archives 12 and 16 match each other on the same columns and names (archive11.py, docs/MODEL_RECORDS.md) |
-| archive 12 | no | label origin not documented: how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known |
+| archive 12 | yes | — |
 | archive 13 | no | it holds no case rows: texts only, no label with what was observed |
-| archive 14 | no | label origin not documented: how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known |
+| archive 14 | yes | — |
 | archive 15 | yes | — |
-| archive 16 | no | label origin not documented: how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known |
+| archive 16 | yes | — |
 
 ## archive 11
 
@@ -30,11 +30,11 @@ A training configuration that names a source marked *not eligible* is refused.
 - **What it holds:** a matrix of 246,945 rows (713 condition names, 377 yes/no columns) and a file of 192,715 rows that gives cases as lists of terms; M2.7 found that the two files hold the same cases
 - **Nature:** real data, by the owner's statement
 - **Rights** (documented): the owner approved its use for all sources on 2026-11-24; no licence was verified. Basis: E87 (the owner's recorded decision on the rights)
-- **Label origin** (**not documented**): how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known. Basis: open decision D-O1; the files cannot tell
+- **Label origin** (documented): the labels the dataset was published with on Kaggle, unchanged (the owner); how its publisher assigned them is not stated, and which Kaggle dataset it is has not been recorded. Basis: E135 (the owner's answer of 2026-12-03, and the owner's decision that it is enough to train on)
 - **Column meanings** (documented): every column is mapped to an item with a kind (symptom, sign, history, risk factor, measurement, other). Basis: M2.19, E102: approved by the doctor named by the owner, for the whole list at once
 - **Meaning of a zero** (documented): a zero is a term that is not listed for the case, which the owner states means 'asked, and no'. Basis: M2.7 (what the files show) and E53
 - **Note:** Its condition names sit on the same columns as the same names in archive 16 (similarity close to 1 for 451 of 452 names): the two are not independent sources. M4.3 treats them so.
-- **Verdict:** not eligible
+- **Verdict:** eligible
 
 ## archive 13
 
@@ -52,10 +52,10 @@ A training configuration that names a source marked *not eligible* is refused.
 - **What it holds:** 25,000 case rows with an identifier, age, gender, a list of symptoms in words, a count and a condition (30 different)
 - **Nature:** real data, by the owner's statement
 - **Rights** (documented): the owner approved its use for all sources on 2026-11-24; no licence was verified. Basis: E87 (the owner's recorded decision on the rights)
-- **Label origin** (**not documented**): how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known. Basis: open decision D-O1; the files cannot tell
+- **Label origin** (documented): the labels the dataset was published with on Kaggle, unchanged (the owner); how its publisher assigned them is not stated, and which Kaggle dataset it is has not been recorded. Basis: E135 (the owner's answer of 2026-12-03, and the owner's decision that it is enough to train on)
 - **Column meanings** (documented): every column is mapped to an item with a kind (symptom, sign, history, risk factor, measurement, other). Basis: M2.19, E102: approved by the doctor named by the owner, for the whole list at once
 - **Meaning of a zero** (documented): a symptom not in a case's list is not recorded, which the owner states means 'asked, and no'. Basis: M2.7 and E53
-- **Verdict:** not eligible
+- **Verdict:** eligible
 
 ## archive 15
 
@@ -76,9 +76,9 @@ A training configuration that names a source marked *not eligible* is refused.
 - **What it holds:** a matrix of 190,672 rows (820 condition names, 654 columns, some headings repeated), and a description of each condition
 - **Nature:** real data, by the owner's statement
 - **Rights** (documented): the owner approved its use for all sources on 2026-11-24; no licence was verified. Basis: E87 (the owner's recorded decision on the rights)
-- **Label origin** (**not documented**): how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known. Basis: open decision D-O1; the files cannot tell
+- **Label origin** (documented): the labels the dataset was published with on Kaggle, unchanged (the owner); how its publisher assigned them is not stated, and which Kaggle dataset it is has not been recorded. Basis: E135 (the owner's answer of 2026-12-03, and the owner's decision that it is enough to train on)
 - **Column meanings** (documented): every column is mapped to an item with a kind (symptom, sign, history, risk factor, measurement, other). Basis: M2.19, E102: approved by the doctor named by the owner, for the whole list at once
 - **Meaning of a zero** (documented): a zero is 'asked, and the answer was no', by the owner's statement; the files can neither confirm nor refute it. Basis: E53 (the owner's statement; its scope over all archives is still to be confirmed by the owner, D-Z1)
 - **Note:** See archive 12: the two agree name by name and are not independent sources.
 - **Note:** A file name with 'verified' in it is not an independent clinical validation (the handoff's mapping).
-- **Verdict:** not eligible
+- **Verdict:** eligible

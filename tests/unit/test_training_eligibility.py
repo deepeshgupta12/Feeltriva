@@ -9,6 +9,7 @@ import io
 import sys
 import zipfile
 from collections import Counter
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -20,11 +21,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def test_only_the_source_with_documented_labels_rights_and_meanings_may_train_a_model():
-    assert cards.eligible_sources() == ["archive 15"]
+    # Since the owner's answer on label origin (E135): the sources whose labels are as published on Kaggle too.
+    assert cards.eligible_sources() == ["archive 12", "archive 14", "archive 15", "archive 16"]
     assert set(cards.CARDS) == {f"archive {n}" for n in range(11, 17)}
-    # Each of the others says why, in words.
-    for name in ("archive 11", "archive 12", "archive 14", "archive 16"):
-        assert any(reason.startswith("label origin not documented") for reason in cards.CARDS[name].reasons()), name
+    for name in ("archive 12", "archive 14", "archive 16"):
+        origin = cards.CARDS[name].label_origin
+        assert origin.documented and "E135" in origin.basis and "not stated" in origin.said, name
+    # Archive 11 was not asked about, and is refused on what was measured in any case.
+    assert any(reason.startswith("label origin not documented") for reason in cards.CARDS["archive 11"].reasons())
     assert cards.CARDS["archive 13"].reasons() == ["it holds no case rows: texts only, no label with what was observed"]
     # Archive 11 is refused on what was measured as well: an answer on its labels' origin would not be enough.
     assert any(reason.startswith("measured:") for reason in cards.CARDS["archive 11"].reasons())
@@ -34,21 +38,21 @@ def test_only_the_source_with_documented_labels_rights_and_meanings_may_train_a_
 
 def test_a_training_configuration_naming_an_ineligible_or_unknown_source_is_refused():
     assert cards.check_training_sources(["archive 15"]) == ["archive 15"]
-    for refused in (["archive 11"], ["archive 15", "archive 12"], ["archive 13"], ["archive 99"], []):
+    assert cards.check_training_sources(["archive 15", "archive 12"]) == ["archive 15", "archive 12"]
+    for refused in (["archive 11"], ["archive 15", "archive 11"], ["archive 13"], ["archive 99"], []):
         with pytest.raises(cards.IneligibleSource):
             cards.check_training_sources(refused)
     with pytest.raises(cards.IneligibleSource) as said:
-        cards.check_training_sources(["archive 15", "archive 11", "archive 16"])
+        cards.check_training_sources(["archive 15", "archive 11", "archive 13"])
     assert (
-        "archive 11:" in str(said.value) and "archive 16:" in str(said.value) and "archive 15:" not in str(said.value)
+        "archive 11:" in str(said.value) and "archive 13:" in str(said.value) and "archive 15:" not in str(said.value)
     )
 
 
 def test_a_source_becomes_eligible_only_when_every_point_is_on_record():
-    card = cards.CARDS["archive 12"]
+    card = replace(cards.CARDS["archive 12"], label_origin=cards.Fact("not known", False, "none"))
+    assert not card.eligible
     answered = cards.Fact("assigned by a clinician", True, "an owner's decision")
-    from dataclasses import replace
-
     assert replace(card, label_origin=answered).eligible
     assert not replace(card, label_origin=answered, rights=cards.Fact("unknown", False, "none")).eligible
     assert not replace(cards.CARDS["archive 11"], label_origin=answered).eligible  # the measurement still stands

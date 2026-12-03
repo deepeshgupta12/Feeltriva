@@ -66,14 +66,17 @@ on record. A training configuration that names any other source is refused.
 | Source | Eligible | What stops it |
 |---|---|---|
 | archive 11 | no | how its labels were assigned is not known (D-O1), and the measurement below |
-| archive 12 | no | how its labels were assigned is not known (D-O1) |
+| archive 12 | no → **yes** since E135 | how its labels were assigned was not on record (D-O1) |
 | archive 13 | no | no case rows: texts only |
-| archive 14 | no | how its labels were assigned is not known (D-O1) |
+| archive 14 | no → **yes** since E135 | how its labels were assigned was not on record (D-O1) |
 | archive 15 | **yes** | — (simulated patients: results on it are results on simulated cases; the publisher's split is kept) |
-| archive 16 | no | how its labels were assigned is not known (D-O1) |
+| archive 16 | no → **yes** since E135 | how its labels were assigned was not on record (D-O1) |
 
-So today a model can be trained on archive 15 only. For archives 12, 14 and 16 one statement of the owner is
-missing: how their condition labels were assigned. Archive 11 is refused on what was measured, whatever is
+So on the day of M4.2 a model could be trained on archive 15 only; for archives 12, 14 and 16 one statement
+of the owner was missing: how their condition labels were assigned. **The owner answered the same day (E135):
+"Disease labels were as mentioned in the Kaggle database."** The labels are the ones the datasets were
+published with on Kaggle; how their publishers assigned them is not stated, and the owner decided that this is
+enough to train on. Archives 12, 14 and 16 are therefore eligible, with that said on their cards. Archive 11 is refused on what was measured, whatever is
 said of its labels. Archives 12 and 16 are not independent: their condition names sit on the same columns
 (see the control below), so M4.3 treats them as one body of cases.
 
