@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a3 (2026-12-03).
+Last updated after sub-step M4.2 (2026-12-03).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -187,7 +187,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | Ref | Requirement | Status | What exists / what is missing | Sub-step |
 |---|---|---|---|---|
 | E0 | Supplied baseline preserved as a reproducible benchmark and rejected for serving | Done | Re-run in this repository and the same as supplied in every file and figure (M4.1, `docs/MODEL_RECORDS.md`); rejected: 15.71 % against 20.56 % for the most common label; not wired into serving | M4.1 |
-| E1 | Confirm rights, provenance, label origin, populations, feature meanings | Partial | Archive 15: origin, licence (CC BY 4.0) and nature (simulated patients) established and recorded (E55). The other archives: owner's statement only (E30), no written provenance. A reviewer's decision on the rights of each source can be recorded (M2.5c3); the owner approved all 14 on 2026-11-24 (E87, M2.5c4), with no licence verified. Feature meanings proposed, pending review. Label origin unknown for archives 11 – 14 and 16 (D-O1); for archive 15 the label is the simulator's condition | M2.7, M2.12, M4.2 |
+| E1 | Confirm rights, provenance, label origin, populations, feature meanings | Partial | Archive 15: origin, licence (CC BY 4.0) and nature (simulated patients) established and recorded (E55). The other archives: owner's statement only (E30), no written provenance. A reviewer's decision on the rights of each source can be recorded (M2.5c3); the owner approved all 14 on 2026-11-24 (E87, M2.5c4), with no licence verified. Feature meanings proposed, pending review. Label origin unknown for archives 11 – 14 and 16 (D-O1); for archive 15 the label is the simulator's condition. Since M4.2 each source has a data card with these points and their basis (`docs/DATA_CARDS.md`), and a training configuration refuses a source whose card is incomplete: archive 15 only is eligible (E134) | M2.7, M2.12, M4.2 |
 | E2 | Review mappings; exact and near-duplicate clusters; group by identity where available | Partial | Exact and profile clusters done | M1.7; M2.5, M4.3 |
 | E3 | Archive 15 original test kept untouched; overlap audited; contaminated result reported separately | Partial | Overlap audited and flagged (27,910 shared profiles) | M1.7; M4.3 |
 | E4 | Train, validation, separate calibration and untouched test; transforms fitted on training only; clusters kept together | Missing | | M4.3, M4.4 |
@@ -197,7 +197,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | E7 | Class support and cluster-bootstrap confidence intervals; sparse slices marked inconclusive | Missing | Baseline has none | M4.5 |
 | E8 | Urgency evaluated separately with adjudicated labels | External | No urgency labels exist. Urgency rules will be drafted by the assistant on the owner's instruction (E39), which is not the same as adjudicated labels. The draft exists since M2.10 (20 rules, pending); it has not been tried on any case, because no urgency labels exist | M2.10, M6.2 |
 | N1 | Next experiment: verify zero semantics and label origins | Partial | Archive 15: a 0 on a yes/no question is the source's documented "no" (M2.12); 15 questions are not yes/no. Archive 12: a zero is a term not listed. Archives 11 and 16: the files give no evidence; the owner's decision E53 applies. Label origin known for archive 15 only | M2.7, M2.12, M4.2 |
-| N2 | Next: inspect feature relationships and source artefacts (accuracy rises when features are hidden; falls with more data) | Missing | | M4.2 |
+| N2 | Next: inspect feature relationships and source artefacts (accuracy rises when features are hidden; falls with more data) | Done | Both anomalies measured and explained by one mechanism; the columns do predict the labels (logistic regression 38.8 %), but archive 11's labels do not sit where the same names sit in archives 12 and 16 (`docs/MODEL_RECORDS.md`, E134) | M4.2 |
 | N3 | Next: regularised linear baseline and boosted challenger on controlled splits | Missing | | M4.4 |
 | N4 | Next: evaluate missingness explicitly | Missing | | M4.5 |
 | N5 | Next: separately adjudicated external case set | External | Owner will supply it; split once into training and held-out parts (E35) | M4.3, M6.2 |

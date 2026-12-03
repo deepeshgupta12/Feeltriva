@@ -45,10 +45,99 @@ not wired into the service.
 
 **Two things the numbers show that M4 has to explain and must not tune around.** The model gets *better* when
 columns are hidden from it, and *worse* as it is given more training cases. Both say that in archive 11 the
-labels have little to do with the columns. How the labels were assigned cannot be read from the files (open
+labels have little to do with the columns (corrected by M4.2, below: the columns do predict the labels, but
+the labels are not where the same names are in other sources). How the labels were assigned cannot be read from the files (open
 decision D-O1). M4.2 looks at each source for exactly this before any further model is trained.
 
 **Limits.** One machine and one operating system. The comparison allows numbers to differ by one part in a
 thousand million, and none differed at all; on another machine the last digits of a sum may differ within
 that. The reproduction says nothing about whether the data or the split are sound: it says the supplied
 numbers are what the supplied code produces from the supplied files.
+
+## M4.2 — Which sources may train a model, and the two anomalies of archive 11 (2026-12-03)
+
+### The sources
+
+Each source has a data card, written from the module that a training configuration is checked with:
+[`DATA_CARDS.md`](DATA_CARDS.md) (`python -m feeltriva_training.eligibility`). A source may train a model
+only when its rights, the origin of its labels, the meaning of its columns and the meaning of a zero are all
+on record. A training configuration that names any other source is refused.
+
+| Source | Eligible | What stops it |
+|---|---|---|
+| archive 11 | no | how its labels were assigned is not known (D-O1), and the measurement below |
+| archive 12 | no | how its labels were assigned is not known (D-O1) |
+| archive 13 | no | no case rows: texts only |
+| archive 14 | no | how its labels were assigned is not known (D-O1) |
+| archive 15 | **yes** | — (simulated patients: results on it are results on simulated cases; the publisher's split is kept) |
+| archive 16 | no | how its labels were assigned is not known (D-O1) |
+
+So today a model can be trained on archive 15 only. For archives 12, 14 and 16 one statement of the owner is
+missing: how their condition labels were assigned. Archive 11 is refused on what was measured, whatever is
+said of its labels. Archives 12 and 16 are not independent: their condition names sit on the same columns
+(see the control below), so M4.3 treats them as one body of cases.
+
+### Why the archive-11 baseline does better with fewer columns and worse with more cases
+
+`python -m feeltriva_training.archive11` measures it on the same rows and the same split as the baseline;
+it writes `data/derived/m4_2/archive11.json`. The figures:
+
+| On the test cases | Right |
+|---|---|
+| The supplied baseline (Naive Bayes) | 15.71 % |
+| Always naming the most common label | 20.56 % |
+| A plain logistic regression, same columns, same split | 38.80 % |
+| The baseline trained on the labels in a random order (three draws) | 12.2 – 16.1 % |
+
+| Columns seen | Baseline right | It names the most common label for |
+|---|---|---|
+| 100 % | 15.71 % | 2.6 % of the cases |
+| 75 % | 16.58 % | 3.7 % |
+| 50 % | 17.60 % | 6.5 % |
+| 25 % | 19.66 % | 16.7 % |
+| none | 20.56 % | 100 % |
+
+| Training cases | Baseline right (validation) | It names the most common label for | Logistic regression right |
+|---|---|---|---|
+| 7,011 | 17.90 % | 4.6 % | 37.69 % |
+| 17,529 | 16.70 % | 4.2 % | 38.81 % |
+| 35,059 | 16.20 % | 3.4 % | 39.42 % |
+| 70,119 | 15.70 % | 2.7 % | 39.44 % |
+
+**First finding: both anomalies have one mechanism.** The baseline adds what each column says to the prior
+(how common each label is). The prior's own best guess, the most common label, is right for 20.56 % of the
+cases. What the columns add sends the baseline to the wrong label more often than not. Anything that weakens
+the columns' part brings the prior back:
+- Hiding columns: the share of cases given to the most common label rises from 2.6 % to 100 %, and accuracy
+  rises with it towards 20.56 %.
+- Fewer training cases: the smoothing of the estimates weighs more, and the same happens on a smaller scale.
+
+So neither anomaly says that fewer columns or less data are better. They say that this model's use of the
+columns is worse than none. A model that uses the columns well improves with more cases (logistic regression,
+37.7 % → 39.4 %).
+
+**Second finding: the columns carry information about the labels, but the labels are not where the same
+names are elsewhere.** The M4.1 record said the labels "have little to do with the columns". That is not so:
+the columns predict the labels (38.8 % against 20.6 %). But the patterns do not belong to the names they carry. Each label's pattern over the 36
+columns that archives 11, 12 and 16 share was compared with the pattern of every label of the other source.
+
+| Compared | Shared names | The same name is the closest | Median rank of the same name | Similarity to the same name |
+|---|---|---|---|---|
+| archive 11 with archive 16 | 15 | 0 | 76th of 486 | −0.46 to +0.53 |
+| archive 11 with archive 12 | 12 | 0 | 100th of 583 | −0.46 to +0.43 |
+| control: archive 12 with archive 16, the same names | 18 | 13 | 1st | +0.91 to +1.00 |
+| control: archive 12 with archive 16, all names | 452 | 246 | 1st | 0.00 to +1.00 |
+
+Two sources that agree find each other's names at once. Archive 11 does not find a single one of its names
+where the other two put it. Its most common label, "Asthma", has the pattern least like asthma in archive 16
+(ranked 485th of 486). In the columns' own words: the six columns most often present in rows labelled
+"Asthma" are headache, numbness, dysphagia, melena, spasticity and weight gain, each in about a third of the
+rows; none of the six names breathing. The files cannot say how this came about: labels attached to the wrong rows, labels produced
+by a generator, or names that mean something else in that source. Whatever the cause, a model trained on
+archive 11 learns to give these names to patterns that other sources give other names. Archive 11 is
+therefore not used to train a model, and the baseline stays rejected.
+
+**Limits.** The comparison uses 36 shared columns, matched by their words; the control shows that this is
+enough for sources that agree. Only names with at least 30 rows in both sources are compared. The finding is
+about agreement between sources, not about medical truth: if archives 12 and 16 were wrong in the same way,
+this comparison would not show it. Nothing here is a clinical result.

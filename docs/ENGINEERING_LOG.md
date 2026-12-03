@@ -8511,3 +8511,76 @@ rule); the state is now derived. None of these was in committed code.
 of its own on tries; Zitadel has none either (the owner: no more additions to sign-in). The sign-in
 account may also make accounts at Zitadel, as its role allows. The review workspace still uses the
 development reviewer name (M6.4a4), and the MCP server over HTTP reads tokens its own way (M6.4a5).
+
+**Committed and indexed (M6.4a3).** `12b8dbe`, pushed. GitNexus index at `12b8dbe`, up to date. Its CI run
+passed on both jobs (run 47040566086). `detect_changes` before the commit: 26 files; the flows it marked "high"
+all pass through `create_app`, where the change is two lines (the import and the route's registration);
+`docs/HANDOFF_README.md` was listed by a heading of the same name and is not changed (Git does not list it).
+
+### M4.2 — Which sources may train a model; the two anomalies of archive 11
+
+**What it is for.** The plan row: a data card per source; the anomalies of the supplied baseline investigated
+with evidence; a training configuration refuses an ineligible source. The owner on 2026-12-02: "first M6.4a3
+and then M4.2". Decision E134; the write-up is `docs/MODEL_RECORDS.md`, M4.2.
+
+**Impact analysis.** New code only: two modules in `pipelines/training/feeltriva_training` that call no code
+of this repository (they read the archives and use numpy). No existing symbol changes; nothing to run
+`impact` on but the package itself, which has no callers outside its tests.
+
+**Read first.** What the repository has on record for each source: E30, E53, E55, E87, D-O1, D-Z1, the
+traceability rows E1, N1, N2, O2, and the development database's sources and column mappings (licence,
+review state, zero meaning per file; all column mappings approved by the doctor's list approval, M2.19).
+
+**Measured, in scratch scripts first and then in the committed command.** On archive 11 (100,000 rows, all
+distinct, 46 labels, 174 columns): the baseline 15.71 % on the test split, the most common label 20.56 %, a
+logistic regression 38.80 %, the baseline on shuffled labels 12.2 – 16.1 %; hiding columns raises the share
+of cases given to the most common label from 2.6 % to 100 % and the accuracy with it; more training cases
+lower the baseline (17.9 % → 15.7 %) while the logistic regression rises (37.7 % → 39.4 %). Across sources,
+over the 36 column terms archives 11, 12 and 16 share: archive 11's own name is the closest match for 0 of
+15 names in archive 16 and 0 of 12 in archive 12; archives 12 and 16 on the same columns and names, 13 of 18
+(similarity 0.91 – 1.00). A first comparison on 47 and 36 columns per pair gave the same picture; the control
+was then limited to the columns all three share, so that it is a fair one.
+
+**What was built.**
+
+- `feeltriva_training/eligibility.py`: a card per archive (rights, label origin, column meanings, meaning of a
+  zero, each with what is on record, whether that is enough, and its basis; what was measured against it;
+  conditions of use), the verdict and its reasons, `check_training_sources` (refuses an ineligible source, a
+  source without a card, and an empty list), and the command that prints the cards or writes
+  `docs/DATA_CARDS.md`.
+- `feeltriva_training/archive11.py`: the investigation as one command, on the supplied script's rows, split
+  and model; writes `data/derived/m4_2/archive11.json` (counts and shares only, outside Git).
+- `docs/DATA_CARDS.md` (written by the command), the M4.2 section of `docs/MODEL_RECORDS.md` (and a correction
+  of one sentence of the M4.1 section, which said the labels have little to do with the columns), E134, D-O1,
+  the plan row, traceability rows E1 and N2, two commands in `CLAUDE.md`.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 98 files |
+| `tests/unit/test_training_eligibility.py` (new, 10, no archive) | 10 passed |
+| `tests/ingestion/test_archive11_investigation_run.py` (new, 1, the real archives) | 1 passed in 2 min 43 s |
+| Whole suite on SQLite (with the archives) | 443 passed, 122 skipped |
+| CI's command `uv run pytest -m "not archives"` in a copy holding only what Git will hold | 434 passed, 120 skipped, no error |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 564 passed, 1 skipped in 14 min 55 s (the new archives test adds about 3 minutes); full output saved |
+
+New tests without archives: only archive 15 is eligible and every other card says why in words; archive 11
+stays refused even with its labels' origin answered; a configuration with an ineligible, unknown or no source
+is refused, naming each refused source; a card becomes eligible only with every point on record;
+`docs/DATA_CARDS.md` is the module's output; column headings become comparable terms; labels whose patterns
+sit under the same names are found and shifted labels are not, on invented patterns; hiding columns moves the
+baseline towards the most common label, on invented data; the split is the supplied script's; label patterns
+are read from an archive with repeated headings and a broken row; without the archives nothing is run or
+written.
+
+**Bug found while building, before the commit.** The first invented data for the "hiding columns" test had
+columns with no link to the labels, so the baseline already named the most common label 99 % of the time and
+the test could not show the movement; the invented labels now each have a pattern, as in archive 11. Two
+sentences of the first write-up rested on scratch scripts only (a count of columns tied to the label, and the
+example in words); the first was taken out, the second is now part of the command's output and the archives
+test checks it.
+
+**Limits.** The comparison across sources matches columns by their words (36 terms) and names with at least
+30 rows in both sources; it shows agreement between sources, not medical truth. The eligibility of archives
+12, 14 and 16 waits on one statement of the owner (D-O1). No model is trained here (M4.4).
