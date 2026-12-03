@@ -8,6 +8,9 @@
  * Codes of outside vocabularies appear in this workspace because it is for reviewers. No
  * patient-facing screen uses this module.
  */
+import type { AuthTokenProvider } from '@/api/http/auth';
+import { subjectOf } from '@/auth/signIn';
+
 export type ReviewState = 'pending' | 'approved' | 'rejected' | 'retired';
 
 export const REVIEW_STATES: readonly ReviewState[] = ['pending', 'approved', 'rejected', 'retired'];
@@ -67,9 +70,14 @@ export class ReviewApiError extends Error {
   }
 }
 
+/** What the workspace says decisions are saved under when the reviewer has signed in (M6.4a4). */
+export const SIGNED_IN_REVIEWER = 'your account';
+
 export interface LiveReviewApi {
   /** The name decisions are recorded under, or null when no reviewer sign-in is configured. */
   readonly reviewer: string | null;
+  /** With sign-in: the signed-in account's number at the provider, which the service records decisions under. */
+  account?: () => string | null;
   get(path: string, params?: ReviewParams): Promise<Record<string, unknown>>;
   /** One action of the review service that is not a decision on a row: publishing, going back, merging. */
   post(path: string, body: Record<string, unknown>): Promise<Record<string, unknown>>;
@@ -86,6 +94,11 @@ interface HttpLiveReviewOptions {
   baseUrl: string;
   /** Local development only: sent as `Bearer dev-reviewer:<name>`. */
   devReviewer: string | null;
+  /**
+   * With sign-in (M6.4a4): the signed-in person's token. When given, it is sent and `devReviewer` is not used;
+   * whether the account is a reviewer is decided by the service on every request.
+   */
+  getAuthToken?: AuthTokenProvider;
   fetchImpl?: typeof fetch;
 }
 
@@ -95,12 +108,19 @@ export class HttpLiveReviewApi implements LiveReviewApi {
   readonly reviewer: string | null;
   private readonly baseUrl: string;
   private readonly fetchImpl: typeof fetch;
+  private readonly getAuthToken: AuthTokenProvider | null;
 
   constructor(options: HttpLiveReviewOptions) {
     this.baseUrl = options.baseUrl;
-    this.reviewer = options.devReviewer;
+    this.getAuthToken = options.getAuthToken ?? null;
+    this.reviewer = this.getAuthToken ? SIGNED_IN_REVIEWER : options.devReviewer;
     this.fetchImpl = options.fetchImpl ?? ((input, init) => globalThis.fetch(input, init));
   }
+
+  account = (): string | null => {
+    const token = this.getAuthToken?.();
+    return typeof token === 'string' ? subjectOf(token) : null;
+  };
 
   get(path: string, params: ReviewParams = {}): Promise<Record<string, unknown>> {
     return this.request('GET', path, params);
@@ -158,7 +178,15 @@ export class HttpLiveReviewApi implements LiveReviewApi {
         url.searchParams.set(name, String(value));
       }
     }
-    const headers: Record<string, string> = { Authorization: `Bearer dev-reviewer:${this.reviewer}` };
+    let bearer = `dev-reviewer:${this.reviewer}`;
+    if (this.getAuthToken) {
+      const token = await this.getAuthToken();
+      if (!token) {
+        throw new ReviewApiError(401, 'signed_out', 'You are signed out. Sign in again to use the review workspace.');
+      }
+      bearer = token;
+    }
+    const headers: Record<string, string> = { Authorization: `Bearer ${bearer}` };
     if (body) {
       headers['Content-Type'] = 'application/json';
     }
@@ -209,4 +237,10 @@ export function part(item: ReviewItem, name: string): ReviewItem {
 
 export function isReviewState(value: string): value is ReviewState {
   return (REVIEW_STATES as readonly string[]).includes(value);
+}
+
+/** Who wrote a note, in words: "you" for the signed-in reviewer's own notes, otherwise the name as stored. */
+export function writtenBy(api: LiveReviewApi, reviewer: string): string {
+  const mine = api.account?.();
+  return mine && reviewer === mine ? 'you' : reviewer;
 }

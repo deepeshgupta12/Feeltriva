@@ -13,7 +13,9 @@
 //   (apps/web)    pnpm dev:signin          (port 5173)
 //   (apps/web)    pnpm e2e:identity
 //
-// It makes one invented person in the provider and removes them again, with the symptom check it started.
+// It makes two invented people in the provider (a user, and a reviewer for M6.4a4) and removes them again,
+// with the symptom check it started. The review workspace is only read: this stack runs on the development
+// database, and nothing is recorded there.
 //
 // Environment: IDENTITY_DIR (default ../../data/derived/identity: the set-up token and what the set-up found),
 // E2E_WEB (default http://localhost:5173), E2E_API (default http://localhost:8000), E2E_CHANNEL (default
@@ -80,6 +82,8 @@ if (ready?.status !== 200 || development?.status !== 401 || served?.status !== 2
 const tag = randomBytes(5).toString('hex');
 const person = { email: `e2e.person.${tag}@example.test`, password: `Invented-${tag}-Pw1!` };
 let personId = null;
+const reviewerPerson = { email: `e2e.reviewer.${tag}@example.test`, password: `Invented-${tag}-Rv1!` };
+let reviewerId = null;
 let startedSession = null;
 let token = null;
 
@@ -249,6 +253,18 @@ try {
     JSON.stringify(listed).slice(0, 200),
   );
 
+  // ---- a user who is not a reviewer opens the review workspace (M6.4a4)
+  await page.goto(`${WEB}/review`);
+  await page
+    .getByRole('heading', { level: 1, name: 'This account cannot open the review workspace' })
+    .waitFor({ timeout: 30000 });
+  check(
+    'a signed-in user without the reviewer’s role is told so in plain words, and sees nothing of the workspace',
+    (await page.getByRole('navigation', { name: 'Internal review sections' }).count()) === 0,
+  );
+  await page.goto(`${WEB}/history`);
+  await page.getByRole('heading', { level: 1, name: 'Saved summaries' }).waitFor({ timeout: 30000 });
+
   // ---- signing out
   await page.getByRole('button', { name: 'Sign out' }).first().click();
   await page.waitForURL(`${WEB}/`, { timeout: 30000 });
@@ -260,6 +276,52 @@ try {
     new URL(page.url()).pathname === '/sign-in/login' && (await session()) === null,
     page.url(),
   );
+
+  // ---- a reviewer signs in at the review workspace and lands in it (M6.4a4)
+  const madeReviewer = await zitadel('POST', '/v2/users/human', {
+    username: reviewerPerson.email,
+    profile: { givenName: 'Invented', familyName: 'Reviewer' },
+    email: { email: reviewerPerson.email, isVerified: true },
+    password: { password: reviewerPerson.password, changeRequired: false },
+  });
+  reviewerId = madeReviewer.body.userId ?? null;
+  const reviewerRole = await zitadel('POST', `/management/v1/users/${reviewerId}/grants`, {
+    projectId: known.api_project_id,
+    roleKeys: ['user', 'reviewer'],
+  });
+  check('an invented reviewer was made, with the reviewer’s role', reviewerRole.status === 200);
+  await page.goto(`${WEB}/review`);
+  await page.getByLabel('Password').waitFor({ timeout: 30000 });
+  check(
+    'the review workspace takes somebody who is not signed in to the app’s own sign-in page',
+    new URL(page.url()).pathname === '/sign-in/login',
+    page.url(),
+  );
+  const reviewRequests = [];
+  page.on('request', (request) => {
+    if (request.url().startsWith(`${API}/internal/`)) reviewRequests.push(request);
+  });
+  await enter(reviewerPerson.email, reviewerPerson.password);
+  await page.getByText('Your decisions are saved under your account').waitFor({ timeout: 30000 });
+  check(
+    'the reviewer lands in the workspace and is told decisions are saved under their account',
+    new URL(page.url()).pathname === '/review',
+    page.url(),
+  );
+  const reviewerToken = (await session())?.accessToken ?? '';
+  check(
+    'every request of the workspace carries the reviewer’s own token, none a development name',
+    reviewRequests.length > 0 &&
+      reviewRequests.every((request) => request.headers().authorization === `Bearer ${reviewerToken}`),
+    String(reviewRequests.length),
+  );
+  check(
+    'only requests that read were sent: nothing was recorded on the development database',
+    reviewRequests.every((request) => request.method() === 'GET'),
+  );
+  await page.getByRole('banner').getByRole('button', { name: 'Sign out' }).click();
+  await page.waitForURL(`${WEB}/`, { timeout: 30000 });
+  check('"Sign out" in the workspace forgets the token', (await session()) === null);
 } catch (error) {
   failures.push('the check ran to its end');
   console.log(`FAIL  the check ran to its end  — ${String(error).slice(0, 400)}`);
@@ -276,6 +338,10 @@ try {
   if (personId) {
     const removed = await zitadel('DELETE', `/v2/users/${personId}`);
     check('the invented person was removed again', removed.status === 200, JSON.stringify(removed.body));
+  }
+  if (reviewerId) {
+    const removed = await zitadel('DELETE', `/v2/users/${reviewerId}`);
+    check('the invented reviewer was removed again', removed.status === 200, JSON.stringify(removed.body));
   }
 }
 

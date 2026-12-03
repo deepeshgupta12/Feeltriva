@@ -4,6 +4,8 @@ import {
   isReviewState,
   REVIEW_STATE_LABELS,
   ReviewApiError,
+  SIGNED_IN_REVIEWER,
+  writtenBy,
   type DecisionResult,
   type LiveReviewApi,
   type ReviewState,
@@ -151,7 +153,7 @@ export function DecisionDrawer({ api, target, onClose, onChanged, children }: De
                       {item.status_change
                         ? `Decision: ${isReviewState(item.status_change) ? REVIEW_STATE_LABELS[item.status_change] : item.status_change} · `
                         : 'Note · '}
-                      {item.reviewer}
+                      {writtenBy(api, item.reviewer)}
                       {item.at ? ` · ${formatDateTime(new Date(item.at))}` : ''}
                     </p>
                   </li>
@@ -165,8 +167,16 @@ export function DecisionDrawer({ api, target, onClose, onChanged, children }: De
               Write a note or make a decision
             </h3>
             <p className="mt-1 text-ink-secondary">
-              Saved under the name <strong>{api.reviewer}</strong>. Approving something here does not show it to anyone:
-              it reaches a patient only after it has also been published.
+              Saved under{' '}
+              {api.reviewer === SIGNED_IN_REVIEWER ? (
+                <strong>your account</strong>
+              ) : (
+                <>
+                  the name <strong>{api.reviewer}</strong>
+                </>
+              )}
+              . Approving something here does not show it to anyone: it reaches a patient only after it has also been
+              published.
             </p>
             <label htmlFor={`${id}-note`} className="mb-1 mt-2 block font-medium text-ink">
               Note (required)

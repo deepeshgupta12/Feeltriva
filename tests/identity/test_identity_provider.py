@@ -361,3 +361,97 @@ def test_a_person_signs_in_on_the_web_apps_page_and_the_service_accepts_their_to
             urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20)  # noqa: S310
     finally:
         call("DELETE", f"/v2/users/{person}", None)
+
+
+# ---- the reviewer signs in (M6.4a4) ---------------------------------------------------------------------------
+from tests.api.test_review import seeded  # noqa: E402, F401  # the review tests' synthetic rows, as a fixture
+
+
+def _person(call, known: dict[str, str], roles: list[str]) -> tuple[str, str, str]:
+    """An invented person with these roles at the provider: their number, address and password."""
+    tag = uuid.uuid4().hex[:10]
+    email, password = f"invented.{tag}@example.test", f"Invented-{tag}-Pw1!"
+    made = call(
+        "POST",
+        "/v2/users/human",
+        {
+            "username": email,
+            "profile": {"givenName": "Invented", "familyName": "Reviewer"},
+            "email": {"email": email, "isVerified": True},
+            "password": {"password": password, "changeRequired": False},
+        },
+    )
+    assert made[0] < 300, made
+    person = made[1]["userId"]
+    granted = call(
+        "POST", f"/management/v1/users/{person}/grants", {"projectId": known["api_project_id"], "roleKeys": roles}
+    )
+    assert granted[0] == 200, granted
+    return person, email, password
+
+
+def _signed_in(settings: Settings, known: dict[str, str], client: Any, email: str, password: str) -> str:
+    """The way the web app signs a person in: the provider's request, the service's route, the code exchanged."""
+    _, number, verifier = _begin_sign_in(settings, known)
+    done = client.post("/v1/auth/sign-in", json={"auth_request": number, "email": email, "password": password})
+    assert done.status_code == 200, done.text
+    code = urllib.parse.parse_qs(urllib.parse.urlparse(done.json()["callback_url"]).query)["code"][0]
+    form = urllib.parse.urlencode(
+        {
+            "grant_type": "authorization_code",
+            "code": code,
+            "redirect_uri": f"{settings.identity_web_origin}/auth/callback",
+            "client_id": known["web_client_id"],
+            "code_verifier": verifier,
+        }
+    ).encode()
+    with urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20) as answer:  # noqa: S310
+        return str(json.loads(answer.read())["access_token"])
+
+
+def test_a_signed_in_reviewer_records_a_decision_under_their_account_and_a_user_cannot(provider, db, seeded):  # noqa: F811  # the fixture imported above
+    from feeltriva_api.container import build_container
+    from feeltriva_api.main import create_app
+    from starlette.testclient import TestClient
+
+    settings, call, known = provider
+    told = _as_the_service_is_told(known).model_copy(update={"identity_url": settings.identity_url})
+    client = TestClient(create_app(told, build_container(told, db)), raise_server_exceptions=False)
+    reviewer, r_email, r_password = _person(call, known, ["user", "reviewer"])
+    user, u_email, u_password = _person(call, known, ["user"])
+    try:
+        as_reviewer = {"Authorization": f"Bearer {_signed_in(settings, known, client, r_email, r_password)}"}
+        as_user = {"Authorization": f"Bearer {_signed_in(settings, known, client, u_email, u_password)}"}
+        target = {"target_type": "feature_mapping", "target_id": seeded["fm_a"]}
+
+        # The workspace opens for the reviewer, and a note is recorded under their account at the provider.
+        assert client.get(REVIEW_ROUTE, headers=as_reviewer).status_code == 200
+        noted = client.post(
+            "/internal/v1/review/decisions", headers=as_reviewer, json={**target, "note": "Checked (invented note)."}
+        )
+        assert noted.status_code == 200, noted.text
+        listed = client.get("/internal/v1/review/notes", params=target, headers=as_reviewer).json()["items"]
+        assert [(item["note"], item["reviewer"]) for item in listed] == [("Checked (invented note).", reviewer)]
+
+        # A signed-in user who is not a reviewer is refused, on every route and for a decision.
+        assert client.get(REVIEW_ROUTE, headers=as_user).status_code == 403
+        refused = client.post(
+            "/internal/v1/review/decisions", headers=as_user, json={**target, "note": "Not mine to make."}
+        )
+        assert (refused.status_code, refused.json()["code"]) == (403, "forbidden")
+        assert len(client.get("/internal/v1/review/notes", params=target, headers=as_reviewer).json()["items"]) == 1
+
+        # The role is read from the token on every request: taken away at the provider, a new token is refused.
+        assert (
+            call(
+                "PUT",
+                f"/management/v1/users/{reviewer}/grants/{_grant(call, reviewer, known['api_project_id'])}",
+                {"roleKeys": ["user"]},
+            )[0]
+            == 200
+        )
+        again = {"Authorization": f"Bearer {_signed_in(settings, known, client, r_email, r_password)}"}
+        assert client.get(REVIEW_ROUTE, headers=again).status_code == 403
+    finally:
+        call("DELETE", f"/v2/users/{reviewer}", None)
+        call("DELETE", f"/v2/users/{user}", None)

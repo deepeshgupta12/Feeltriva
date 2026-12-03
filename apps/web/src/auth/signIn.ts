@@ -220,3 +220,18 @@ export function forgetSession(store: SignInStore | null): void {
 export function createSignInTokenProvider(store: SignInStore | null): AuthTokenProvider {
   return () => readSession(store);
 }
+
+/**
+ * The account number a signed token names (`sub`), read without checking the token: for display only. The
+ * service checks every token itself.
+ */
+export function subjectOf(token: string): string | null {
+  try {
+    const part = token.split('.')[1] ?? '';
+    const padded = part.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (part.length % 4)) % 4);
+    const claims = JSON.parse(atob(padded)) as { sub?: unknown };
+    return typeof claims.sub === 'string' ? claims.sub : null;
+  } catch {
+    return null;
+  }
+}

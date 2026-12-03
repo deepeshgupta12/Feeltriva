@@ -80,23 +80,26 @@ export function App() {
           </Route>
         </Route>
 
-        {/* Internal reviewer workspace. The preview switch is not authorization. */}
-        <Route
-          path="review/*"
-          element={
-            <Suspense
-              fallback={
-                <main id="main-content" className="mx-auto w-full max-w-[760px] flex-1 px-4 py-10 sm:px-6">
-                  <p role="status" className="text-ink-secondary">
-                    Loading internal review…
-                  </p>
-                </main>
-              }
-            >
-              <ReviewRoutes />
-            </Suspense>
-          }
-        />
+        {/* Internal reviewer workspace. The preview switch is not authorization. With sign-in set up, only a
+            signed-in person reaches it, and the service decides on every request whether they are a reviewer. */}
+        <Route element={<RequireSignIn />}>
+          <Route
+            path="review/*"
+            element={
+              <Suspense
+                fallback={
+                  <main id="main-content" className="mx-auto w-full max-w-[760px] flex-1 px-4 py-10 sm:px-6">
+                    <p role="status" className="text-ink-secondary">
+                      Loading internal review…
+                    </p>
+                  </main>
+                }
+              >
+                <ReviewRoutes />
+              </Suspense>
+            }
+          />
+        </Route>
       </Routes>
     </div>
   );

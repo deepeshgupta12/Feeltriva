@@ -65,7 +65,13 @@ export function createAppServices(config: AppConfig, overrides: Partial<AppServi
         : new FixtureConditionInfoService()),
     review: overrides.review ?? new FixtureReviewService(),
     liveReview:
-      overrides.liveReview ?? new HttpLiveReviewApi({ baseUrl: config.apiBaseUrl, devReviewer: config.devReviewer }),
+      overrides.liveReview ??
+      new HttpLiveReviewApi({
+        baseUrl: config.apiBaseUrl,
+        devReviewer: config.devReviewer,
+        // With sign-in the reviewer is the signed-in account (M6.4a4); the service checks its role on every request.
+        getAuthToken: config.identity ? getAuthToken : undefined,
+      }),
     registry: overrides.registry ?? new SessionRegistry(assessment),
   };
 }

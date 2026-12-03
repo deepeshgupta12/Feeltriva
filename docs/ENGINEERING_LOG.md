@@ -8607,3 +8607,66 @@ owner, not resolved here. Nothing was looked up online.
 
 **Tests actually run.** `tests/unit/test_training_eligibility.py`: 10 passed, after one test that still
 treated archive 16 as refused was changed to archives 11 and 13, which stay refused; ruff and mypy clean.
+
+**M4.2a, the PostgreSQL run.** Run in a separate checkout of `8da1586` (a Git worktree in the scratch folder,
+with the archives and the identity files linked in), so that the next sub-step could go on meanwhile: 563
+passed, 1 skipped, 1 failed. The failure was the M4.1 re-run test, which compares with the two supplied model
+files that are kept outside Git and were not in that checkout (as in BUG-045); run in this repository's tree
+it passed (1 passed). Not a fault of the code; such a checkout gets those two files linked in from now on.
+`8da1586` pushed; CI recorded with the next commit.
+
+### M6.4a4 — The reviewer signs in
+
+**What it is for.** The plan row; the owner on 2026-12-03 asked for M6.4a4 and M6.4a5 "end to end".
+Decision E136.
+
+**Found first.** The service already did its part: each review route calls `require_role("reviewer")` on the
+principal of the request, whose roles come from the verified token (M6.4a2), and a decision is recorded under
+the token's subject. What was missing was in the web app: the live workspace always sent the development
+reviewer name, and `/review` was open to anybody's browser (the service refused them, but the screen said
+"not set up").
+
+**Impact analysis (GitNexus, index at `8da1586`).** `HttpLiveReviewApi`: **MEDIUM**, 12 direct users (the
+workspace screens), one flow (`AppProviders`). Its constructor and interface stay compatible: one new optional
+setting (`getAuthToken`) and one new optional member (`account`); none of the 12 changes. `ReviewShell`,
+`DecisionDrawer`, `App`: LOW, no callers in the graph (routes). `createAppServices`: LOW, one caller.
+
+**What was built (web only).**
+
+- `liveReview.ts`: with `getAuthToken` the client sends the signed-in token, says decisions are saved under
+  "your account", refuses to ask anything when signed out (401 `signed_out`), and can say which account is
+  signed in (`account`, read from the token for display only); `writtenBy` shows "you" for one's own notes.
+- `services.ts`: with sign-in set up, the review client gets the signed-in token.
+- `App.tsx`: `/review/*` behind `RequireSignIn`.
+- `ReviewShell.tsx`: with sign-in, one request on opening decides what is shown: the workspace, a plain-words
+  panel for an account without the reviewer's role ("This account cannot open the review workspace"), or "cannot
+  be reached at the moment" when the service does not answer; "Sign out" in the header.
+- `DecisionDrawer.tsx`: "Saved under your account" with sign-in; notes by oneself shown as "you".
+- `auth/signIn.ts`: `subjectOf`, the account number of a token, for display.
+- `apps/web/README.md` formatted with Prettier: the M6.4a3 commit had left it unformatted (edited after that
+  sub-step's format check; CI does not run `format:check`).
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build` | clean |
+| `pnpm test` | 231 passed (6 new) |
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 98 files |
+| `TEST_IDENTITY_URL=… uv run pytest tests/identity` (SQLite) | 8 passed (1 new) |
+| `tests/identity` and `tests/api/test_review.py` on PostgreSQL and Cassandra | 17 passed, 1 skipped |
+| `pnpm e2e:identity` against `pnpm dev:signin` and the service in token mode | 30 passed, 0 failed (8 new checks) |
+
+New tests. Web (6): not signed in, the workspace takes the person to sign-in and back to the page; a reviewer
+gets the workspace and every request carries their token, none a development name; an account the service
+refuses gets the plain-words panel and nothing of the workspace, and can sign out; a service that does not
+answer is not called a refusal; the client with a token (and without one, it asks nothing); the account number
+read from a token. With real tokens of the provider (1): a signed-in reviewer's note is recorded under their
+account number; a signed-in user is refused on the review routes and for a decision; after the role is taken
+away at the provider, the next token is refused. Browser (8 checks): a user opening `/review` is told in plain
+words and sees nothing of the workspace; a reviewer is taken to the app's sign-in page, lands in the workspace,
+every request of the workspace carries their token and only reads; "Sign out" in the workspace.
+
+**Limits.** Another reviewer's notes show their account number, not a name (E136). The browser test only reads
+the workspace, because this stack runs on the development database; recording is tested with real tokens on
+the test database. A role taken away takes effect with the next token (a token lasts up to 12 hours).

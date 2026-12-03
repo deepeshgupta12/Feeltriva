@@ -77,7 +77,7 @@ docker compose -f infra/docker-compose.yml up -d zitadel     # Zitadel v4.16.0 o
 uv run python -m feeltriva_api.identity_setup --wait 120     # email and password only; the API's project and roles, the web app's client, the MCP server's project, the service's sign-in account (its token in data/derived/identity/sign-in.pat); a second run changes nothing
 ```
 
-To use the app signed in, run the service in token mode with the six `AUTH_` settings the set-up command prints
+The review workspace (`/review`) uses the same sign-in: it opens only for an account that has the role `reviewer`, which the administrator gives in Zitadel's console, and decisions are recorded under that account (M6.4a4). To use the app signed in, run the service in token mode with the six `AUTH_` settings the set-up command prints
 (they are also in `data/derived/identity/identity.json`), and the web app with `pnpm dev:signin`, which reads the
 provider's address and the app's client number from that file:
 
