@@ -144,3 +144,27 @@ therefore not used to train a model, and the baseline stays rejected.
 enough for sources that agree. Only names with at least 30 rows in both sources are compared. The finding is
 about agreement between sources, not about medical truth: if archives 12 and 16 were wrong in the same way,
 this comparison would not show it. Nothing here is a clinical result.
+
+## M4.3 — The model views and the split (2026-12-04)
+
+`python -m feeltriva_training.model_views` (seed 42) wrote `data/derived/m4_3/e192bc3db9e002e8/` (outside Git,
+240 MB): `model_cases.parquet`, `model_observations.parquet`, `model_columns.parquet` and `manifest.json`.
+
+| Source | Train | Validation | Calibration | Test | Left out |
+|---|---|---|---|---|---|
+| archive 12 (`data.csv`) | 172,893 | 24,730 | 12,635 | 36,687 | — |
+| archive 14 | 17,439 | 2,529 | 1,290 | 3,742 | — |
+| archive 15 (simulated) | 343,054 | 52,536 | 52,554 | 100,939 | 60,948 |
+| archive 16 | 135,011 | 18,509 | 9,822 | 27,330 | — |
+
+- 1,072,648 cases in 712,113 groups; **no group is in two partitions**, checked when writing and counted again
+  from the files.
+- Archive 15 keeps the publisher's split. Of its 134,529 published test cases, 33,590 have a profile that is also
+  among the cases trained on; they are left out of our test partition, and so are 27,358 validation cases for the
+  same reason. As published, 27,910 profiles are on both sides of its split; a result on the published test set
+  would include them, and is to be reported apart.
+- 14,745,001 recorded values: 7,233,192 `present`, 484,936 `conflicting` (archive 16's repeated headings,
+  2 × 242,468), 7,026,873 answers to archive 15's 15 questions that are not yes/no. Recounted against the
+  database: the 7,718,128 stored values of the exported yes/no and list columns are all there.
+- Archive 11 is in no partition; archive 12's list file is left out as the same cases as its matrix.
+- The test partition has not been read by any model.

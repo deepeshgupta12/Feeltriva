@@ -21,7 +21,7 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M6.4a5 (2026-12-03).
+Last updated after sub-step M4.3 (2026-12-04).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
@@ -75,7 +75,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | D5 | Feature prefixes stripped only as candidates; `E_*` classified by clinical meaning; history never treated as an active symptom | Partial | All 223 `E_*` questions have a proposed kind taken from the publisher's own dictionary (110 symptom, 86 history, 26 exposure or lifestyle, 1 measurement; M2.12); an antecedent is never proposed as a symptom. **Missing:** approval | M1.3, M2.7, M2.12; M2.5 |
 | D6 | Repeated feature columns merged only after review; conflicts explicit; never OR-ed | Done | Each position kept. Where positions disagree for a case, every position is stored with its raw value and `conflict = true` (242,468 case-header conflicts, 484,936 rows); counts per header equal the handoff's audit | M1.3, M1.8 |
 | D7 | Narrative statements de-duplicated within disease/type/source keeping every attribution; atomic claims only into a review queue | Done as pending claims | Done for statements (no duplicates found). 8,742 single claims, each a span of its statement, stored `pending` in `statement_claims` (M2.6, M2.6a, M2.6b, M2.6c); nothing is written to evidence before review | M1.4, M2.6; M2.5 |
-| D8 | Feature-profile clusters before splitting; cross-source near-duplicates need comparable semantics | Partial | Clusters per archive and layout done. No cross-source comparison (correct until semantics are reviewed) | M1.7; M4.3 |
+| D8 | Feature-profile clusters before splitting; cross-source near-duplicates need comparable semantics | Done | Clusters per archive and layout (M1.7). Across archives 12 and 16, which are not independent (E134), cases are grouped on the 375 items both have (M4.3, E138). Other pairs of sources are not compared: their items overlap too little to tell a duplicate | M1.7; M4.3 |
 | D9 | Conflicting labels on equivalent profiles preserved as ambiguity | Done | 985 archive-15 profiles carry more than one label; nothing voted | M1.7 |
 | D10 | Immutable mapping version, split manifest, source hashes, audit report; only approved content published | Partial | Pending mapping working set, hashes, audit. What is approved can be published as an immutable, numbered mapping release with the SHA-256 of its sources and the count of what is still undecided, with rollback (M2.5c2); the owner approved the 85 features the urgency rules name (M2.5c2a), and mapping release 1 with them is published (M2.5c4). No split manifest | M1.2, M1.3, M2.5c2, M2.5c2a, M2.5c4; M4.3 |
 | Demog. | Sex/gender counts are row counts, never combined as priors; identity, case ID, clinical sex context and gender identity kept separate | Done | Stored as supplied with the original field name; counts equal the handoff | M1.7 |
@@ -137,8 +137,8 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | X1 | `reviewed_disease_catalog` | Done as a view over the current mapping release (IDs, names, other names, definitions, merged labels); empty until a disease is approved and published | M2.9 |
 | X2 | `reviewed_disease_feature_edges` | Done as a view over the current knowledge release, restricted to approved evidence of approved sources; empty until evidence is approved and published | M1.11, M2.9 |
 | X3 | `reviewed_care_statements` | Done as a view (statements about treatment, management and prevention), beside `reviewed_condition_statements` with all statements of a condition, which the condition endpoint reads; no clinician has reviewed a statement, so both are empty | M2.2, M2.9 |
-| X4 | `model_cases` | Missing | M4.3 |
-| X5 | `model_observations` (unknown is not false) | Missing | M1.8; M4.3 |
+| X4 | `model_cases` | Done | Parquet, one row per case of an eligible source, with its group and partition (M4.3, E138) | M4.3 |
+| X5 | `model_observations` (unknown is not false) | Done | Parquet: only what was recorded (present, conflicting, or an answer); a zero is not a row, and each column states what a missing row means and on what basis (M4.3, E138) | M1.8; M4.3 |
 | X6 | `retrieval_corpus` | Missing (chunks exist with full-text vectors; the approved-only export does not) | M1.10; M5.2 |
 | X7 | `session_summary` | Done | M3.3 |
 | X8 | No combined male/female prevalence export | Done (none exists) | — |
@@ -155,7 +155,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | A6 | Redis + worker queue for ingestion, embeddings, training, reports | Missing | Redis defined, never started; loaders run as commands | L7 |
 | A7 | Provider-neutral AI gateway, Anthropic adapter first | Partial | Interface and mock only | M5.1 |
 | A8 | ML: scikit-learn and gradient boosting for validated experiments | Missing | | M4.4 |
-| A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Partial | Streaming loaders and manifest checks. No Parquet exports | M1; M4.3 |
+| A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Done | Streaming loaders and manifest checks (M1); Parquet model views and a split manifest named by its content hash (M4.3) | M1; M4.3 |
 | A10 | Experiment tracking (MLflow or equivalent) | Missing | | M4.4, L7 |
 | A11 | Observability: OpenTelemetry, redacted logs, metrics | Missing | Request IDs and redacted audit events only | **M0.9 new** |
 | A12 | MCP on the official SDK, remote authenticated transport | Partial | Official SDK (`mcp` 2.3.0); stdio and an authenticated HTTP transport (M3.11). Since M6.4a5 the HTTP transport takes the tokens of the stack's identity provider (its own project there, its own client for callers, sign-in on the app's page; a token for the API refused), proven against the running provider and in a real browser (E137). Not deployed | M3.5, M3.11; M6.4a1, M6.4a5 |
@@ -189,9 +189,9 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | E0 | Supplied baseline preserved as a reproducible benchmark and rejected for serving | Done | Re-run in this repository and the same as supplied in every file and figure (M4.1, `docs/MODEL_RECORDS.md`); rejected: 15.71 % against 20.56 % for the most common label; not wired into serving | M4.1 |
 | E1 | Confirm rights, provenance, label origin, populations, feature meanings | Partial | Archive 15: origin, licence (CC BY 4.0) and nature (simulated patients) established and recorded (E55). The other archives: owner's statement only (E30), no written provenance. A reviewer's decision on the rights of each source can be recorded (M2.5c3); the owner approved all 14 on 2026-11-24 (E87, M2.5c4), with no licence verified. Feature meanings proposed, pending review. Label origin unknown for archives 11 – 14 and 16 (D-O1); for archive 15 the label is the simulator's condition. Since M4.2 each source has a data card with these points and their basis (`docs/DATA_CARDS.md`), and a training configuration refuses a source whose card is incomplete. Since the owner's answer of 2026-12-03 (E135: the labels are as published in the Kaggle datasets) archives 12, 14, 15 and 16 are eligible; archive 11 is refused on measurement | M2.7, M2.12, M4.2 |
 | E2 | Review mappings; exact and near-duplicate clusters; group by identity where available | Partial | Exact and profile clusters done | M1.7; M2.5, M4.3 |
-| E3 | Archive 15 original test kept untouched; overlap audited; contaminated result reported separately | Partial | Overlap audited and flagged (27,910 shared profiles) | M1.7; M4.3 |
-| E4 | Train, validation, separate calibration and untouched test; transforms fitted on training only; clusters kept together | Missing | | M4.3, M4.4 |
-| E4b | **A fresh untouched test set**: the archive-11 test split is "now exposed" (`docs/02`) | Missing | Was not in the plan | M4.3 (widened) |
+| E3 | Archive 15 original test kept untouched; overlap audited; contaminated result reported separately | Done | Overlap audited (27,910 shared profiles, M1.7). The publisher's test cases are never trained on; the 33,590 whose profile is also in training are left out of our test partition, and the original split's leak is reported in the manifest (M4.3, E138) | M1.7; M4.3 |
+| E4 | Train, validation, separate calibration and untouched test; transforms fitted on training only; clusters kept together | Partial | Four partitions with groups kept together, checked in the export and recounted from its files: 0 groups in two partitions (M4.3). Transforms fitted on training only: M4.4 | M4.3, M4.4 |
+| E4b | **A fresh untouched test set**: the archive-11 test split is "now exposed" (`docs/02`) | Done | Archive 11 is not eligible (E134) and none of its rows is in any partition; the test partition of M4.3 has not been read by any model | M4.3 (widened) |
 | E5 | Leave-source-out and external clinician-adjudicated tests | Missing / External | | M4.5 (widened), M6.2 |
 | E6 | Selection on validation only; calibration and abstention on their own partition; freeze before final test | Missing | | M4.5 |
 | E7 | Class support and cluster-bootstrap confidence intervals; sparse slices marked inconclusive | Missing | Baseline has none | M4.5 |
@@ -203,7 +203,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | N5 | Next: separately adjudicated external case set | External | Owner will supply it; split once into training and held-out parts (E35) | M4.3, M6.2 |
 | N6 | Next: calibrate and test abstention on dedicated partitions; study error families before adding complexity | Missing | | M4.5, M4.6 |
 | Plots | Learning curves, confusion matrix, per-class precision/recall/support, reliability, risk-coverage, by source/age/sex/missingness, under/over-triage, retrieval recall/nDCG, latency/cost; unavailable shown as unavailable | Missing | Only the handoff's baseline charts exist | M4.6, M5.5, M6.3 |
-| G1 | Gate: zero detected split overlap | Missing | | M4.3 |
+| G1 | Gate: zero detected split overlap | Done | The export refuses to write a manifest with a group in two partitions; on the real data 0, recounted from the files (M4.3) | M4.3 |
 | G2 | Gate: all responses match contracts | Done | | M3.4 |
 | G3 | Gate: all source claims trace to records | Done | Every statement has a source record; served statements require one | M1.4, M2.2 |
 | G4 | Gate: ownership tests pass; stale versions rejected; incomplete never reassurance | Done | | M3.3 |

@@ -8737,3 +8737,66 @@ browser test a variable name was used twice; renamed.
 
 **Limits.** An MCP caller cannot register itself and has to be given the client's number. A person needs the
 role `user` in both projects. The MCP server's tokens last 12 hours and are not renewed.
+
+**Committed and indexed (M6.4a5).** `5714547`, pushed. GitNexus index at `5714547`, up to date. CI passed on
+both jobs (run 47103481757). `detect_changes` before the commit listed `http_call` and `call` as touched; the
+syntax-tree comparison with `HEAD` showed them unchanged (below the new `mcp_client`).
+
+### M4.3 — The model views and the split
+
+**What it is for.** The plan row: the model views exported as Parquet (unknown never false), archive 15 split
+as the publisher split it, archive 12's two files one set, splits by profile so that no profile is on two sides,
+a separate calibration partition and a fresh test partition, archive 15's original split reported apart,
+manifests named by content and seed. The owner on 2026-12-02 and 2026-12-03: M4.3 after M4.2. Decision E138.
+
+**Measured first.** Profile clusters are scoped per archive and layout (M1.7); 27,910 of them span archive 15's
+two files. The publisher's split of each archive-15 case, read through the travel question every case answered:
+train 343,054, validate 132,448, test 134,529 (E55's trace gives the same). Archive 12 maps to 375 items, all of
+which archive 16 has. The stored values: 14,322,545 `present` with value 1, 242,468 disagreements of archive 16
+stored as two `uncertain` rows each, and the terms of the list files. The API's database role may not read the
+case tables. A first count of the publisher's split with `count(distinct)` over 7 million answers ran for an
+hour without an index to use and was cancelled; the same count through the travel question's index took 31 s.
+
+**Outside request, said before it was made.** `pyarrow` 26.0.1 from the Python package index, into the
+`training` group, pinned. Nothing of the project was sent.
+
+**Impact analysis.** New code only (`splits.py`, `model_views.py`); it calls `eligibility.check_training_sources`
+(LOW, no callers but tests) and reads the database. `pyproject.toml` and `uv.lock` gain one package.
+
+**What was built.** `feeltriva_training/splits.py` (pure: groups, partitions by a hash of seed and group, the
+publisher's split with profiles on both sides left out of the later partition, the straddle count, the
+manifest's content hash, counts, the original split's leak); `feeltriva_training/model_views.py` (reads the
+eligible files with the data-loading role, writes the three Parquet files and the manifest into a folder named
+by the hash, refuses to write when a group is in two partitions or an archive-15 case has no publisher split).
+
+**Bugs found while building, before the commit.** The first version de-duplicated values by case and column,
+taking the two stored copies of a disagreement for one column; they are two columns, so nothing was ever
+de-duplicated, and the check was removed. Its `ORDER BY case_id` made the value query read through the index
+across a 3.5 GB table, about 18 s per 200,000 rows; without it the query reads the table in order. The first
+real run was stopped for that and its partial folder removed.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 100 files |
+| `tests/unit/test_splits.py` (new, invented cases) | 5 passed |
+| `tests/postgres/test_model_views.py` (new, invented rows in the PostgreSQL test database) | 2 passed |
+| The export on the real database | written in 24 min 42 s: 1,072,648 cases, 712,113 groups, 14,745,001 values, 1,505 columns, 0 groups in two partitions |
+| The export run a second time with seed 42, into another folder | the same manifest (`e192bc3db9e002e8`, the full hash and every entry of the manifest equal); the copy then removed |
+| Whole suite on SQLite; CI's command in a copy holding only what Git will hold | 444 passed, 123 skipped; 443 passed, 124 skipped, no error |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 577 passed, 1 skipped in 21 min 42 s (run beside the second export); full output saved |
+| The written files recounted by a separate script | 0 groups in two partitions; every case once; none of archive 11; the yes/no and list values equal the database's 7,718,128; `conflicting` 484,936 = 2 × 242,468; answers 7,026,873 as in M2.13a |
+
+New tests. Split (5): no group in two partitions, the same seed the same manifest and another seed another,
+one changed case changes the hash; the shares by group; archive 15's publisher split kept, its validation set
+shared by group, a profile on both sides left out of the later partition with the reason, an unknown split left
+out, the original split's leak counted; archives 12 and 16 grouped on shared items; counts. Export (2): nothing
+says "no" and a zero is not a row; disagreeing copies are `conflicting`; a merged item read through the kept one;
+answers, never `present`, for a question that is not yes/no; each column's meaning of a missing row and its
+basis; 12 and 16 grouped and partitioned together; archive 15's split and the left-out test case; the manifest;
+the same seed the same manifest, the same folder not written twice, another seed another; an ineligible
+source refused before anything is read.
+
+**Limits.** The external case set is not supplied (E35). Sources other than 12 and 16 are not compared for
+duplicates of each other. Reading takes about 25 minutes, nearly all of it in the database.
