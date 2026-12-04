@@ -8804,3 +8804,31 @@ duplicates of each other. Reading takes about 25 minutes, nearly all of it in th
 **Committed and indexed (M4.3).** `c0fc9b1`, pushed. GitNexus index at `c0fc9b1`, up to date. Its CI run passed
 on both jobs (run 47283755658). `detect_changes` before the commit: 9 changed files, no flow, risk low; the two
 modules and two test files are new.
+
+### The owner's answers of 2026-12-04, and a cross-check of the sign-in screens in a real browser
+
+**Answers recorded (E139).** "Data is completely original and coming from Kaggle only"; and on the external case
+set, "ok". Documents only.
+
+**Cross-check asked by the owner** ("Cross check the above cases of FE yourself as well"): the four browser steps
+of the last report, of which the first (Zitadel's console) had not been walked through before.
+
+- **How.** Three invented accounts were made at this machine's Zitadel with the set-up account: an owner of the
+  organisation (to use the console, so that the owner's administrator, who still has the development password,
+  was not signed in and not asked for a new password), a person with the role `user`, and a person with the role
+  `user` to be made a reviewer through the console. Real Chrome, headless, with screenshots in the scratch folder.
+  All three accounts were removed afterwards (200 each; no role left).
+- **The console.** Signed in on Zitadel's own console page. The menu item is **Role Assignments**, not
+  "Authorizations" as the report had said; it lists each person's roles per project. Clicking a person's row
+  opens "Change role assignment" with the project's two roles ("reviewer — A reviewer of the stored knowledge",
+  "user — A person using Feeltriva"); ticking **reviewer** and pressing **Change** answered "Role assignment
+  updated.", and the provider then held `user` and `reviewer` for that account. The README now gives these steps.
+- **The app.** `/review` opened the app's own sign-in page for both accounts. The reviewer landed in the
+  workspace: "Your decisions are saved under your account", the review sections, "Sign out"; the overview loaded
+  after 3.9 s with the stored figures; every request to the review routes was answered 200, and all were reads.
+  The user-only account saw "This account cannot open the review workspace", no review section, and "Sign out";
+  "Sign out" took both to the introduction.
+- **Found, not changed.** The overview's text still says "Each decision is saved under your name" where, with
+  sign-in, it is saved under the account. The overview is asked for four times on opening in development (React
+  runs each effect twice there, and the workspace's check on opening asks for the same overview); twice in a
+  built app.

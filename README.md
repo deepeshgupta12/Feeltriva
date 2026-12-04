@@ -93,6 +93,12 @@ development password of the compose file, and is asked for a new one. A person c
 there is no password reset (owner decision E129): the administrator makes an account, gives it the role `user`
 and sets a forgotten password anew.
 
+Giving a role in the console (walked through in a real browser on 2026-12-04, Zitadel v4.16.0): **Role
+Assignments** in the top menu lists each person's roles per project; click the person's row for "Feeltriva API",
+tick **reviewer** (or **user**) in "Change role assignment", and press **Change**; the console answers "Role
+assignment updated." A role in the project "Feeltriva MCP" is given the same way. A person with no role yet in a
+project is given one with **New** on the same page.
+
 Development only: plain http on 127.0.0.1, development passwords and master key in the compose file. The set-up
 command says so while the administrator still has the development password, and anywhere else it refuses plain
 http and that password (M6.4a1a). `uv run python -m feeltriva_api.identity_setup --retire-token` removes the
