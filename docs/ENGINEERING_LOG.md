@@ -8800,3 +8800,7 @@ source refused before anything is read.
 
 **Limits.** The external case set is not supplied (E35). Sources other than 12 and 16 are not compared for
 duplicates of each other. Reading takes about 25 minutes, nearly all of it in the database.
+
+**Committed and indexed (M4.3).** `c0fc9b1`, pushed. GitNexus index at `c0fc9b1`, up to date. Its CI run passed
+on both jobs (run 47283755658). `detect_changes` before the commit: 9 changed files, no flow, risk low; the two
+modules and two test files are new.
