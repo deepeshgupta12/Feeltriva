@@ -99,13 +99,29 @@ def machine(provider) -> Iterator[tuple[str, str, str]]:
         call("DELETE", f"/management/v1/users/{user_id}", None)
 
 
+# Zitadel stores a new secret before it can read it back: a token asked for at once is refused with this error
+# about one time in ten, and given a quarter of a second later (measured on v4.16.0; BUG-046).
+NOT_YET = "Errors.User.Machine.Secret.NotExisting"
+
+
 def _token(settings: Settings, client_id: str, client_secret: str, scope: str) -> dict[str, Any]:
+    import time
+
     form = urllib.parse.urlencode(
         {"grant_type": "client_credentials", "client_id": client_id, "client_secret": client_secret, "scope": scope}
     ).encode()
-    request = urllib.request.Request(settings.identity_url.rstrip("/") + "/oauth/v2/token", data=form)  # noqa: S310
-    with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
-        return json.loads(response.read())
+    deadline = time.monotonic() + 5
+    while True:
+        request = urllib.request.Request(settings.identity_url.rstrip("/") + "/oauth/v2/token", data=form)  # noqa: S310
+        try:
+            with urllib.request.urlopen(request, timeout=20) as response:  # noqa: S310
+                return json.loads(response.read())
+        except urllib.error.HTTPError as refused:
+            said = refused.read().decode("utf-8", "replace")
+            if NOT_YET in said and time.monotonic() < deadline:
+                time.sleep(0.25)
+                continue
+            raise AssertionError(f"the provider refused a token: {refused.code} {said[:300]}") from refused
 
 
 def test_a_token_is_signed_by_the_published_keys_and_says_whom_it_is_for(provider, machine):
