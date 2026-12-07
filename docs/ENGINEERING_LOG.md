@@ -8832,3 +8832,71 @@ of the last report, of which the first (Zitadel's console) had not been walked t
   sign-in, it is saved under the account. The overview is asked for four times on opening in development (React
   runs each effect twice there, and the workspace's check on opening asks for the same overview); twice in a
   built app.
+
+### M4.4 — The first models (in progress)
+
+**What it is for.** The plan row: the most common label, the nearest profile, regularised logistic regression and
+gradient-boosted trees on identical splits, one model per source, everything fitted on the training partition,
+unknown never false, every run recorded with data hash, seed and settings. The owner on 2026-12-04: "please
+proceed ahead". Decision E140.
+
+**Outside request, said before it was made.** `scikit-learn` 1.9.1 from the Python package index into the
+`training` group, pinned; it brought `scipy` 1.18.1, `joblib` 1.6.0, `cloudpickle` 3.1.3 and `narwhals` 2.30.0
+(all in the lock file). Nothing of the project was sent. Its own signatures were read before use: `penalty` is
+deprecated in favour of `l1_ratio`, there is no `multi_class`, float32 input is kept as float32, and the trees
+take missing values as they are.
+
+**Impact analysis.** New code only (`features.py`, `train.py`), calling `eligibility.check_training_sources`
+(LOW) and reading the files of M4.3. `pyproject.toml` and `uv.lock` gain one package and its dependencies.
+
+**What was built.** `feeltriva_training/features.py`: the source's cases and observations as arrays from the
+Parquet columns; `Design` learns the columns, answers, demographic values and labels from the training rows
+only and builds a float32 matrix in which a cell is unknown unless the data say what it is; `Imputer` (training
+means, a marker column per column that is unknown somewhere, the training spread). `feeltriva_training/train.py`:
+the four models; validation metrics; a run record per run with an identity hashed from its data hash, source,
+model, settings, reading of missing cells, seed and library versions; a repeat with the same identity must give
+the same metrics or the command stops.
+
+**Measured on this machine, and what it changed.**
+
+- Building archive 15's features from one Python object per value took 12 minutes; built from the Parquet
+  columns as arrays it takes 37 seconds at a peak of 1.4 GB.
+- The first run of all sources pushed the machine into swap (8 GB of memory, Docker allowed 6.8 GB of it; 23.4
+  of 24 GB of swap in use); it was stopped after 2 hours with one model done. The same state also made the
+  clean-up of a PostgreSQL test run time out on Cassandra (585 passed, 1 error at teardown: the test keyspace
+  was not dropped; it and its role were removed by hand afterwards with the schema owner's credentials).
+- The nearest profile compared 2,048 cases at once with float32 profile matrices (2.4 GB per block); on packed
+  bits with `numpy.bitwise_count` it ran on archive 15 in 25 minutes at a peak of 916 MB.
+- Gradient-boosted trees grow one tree per label per round: on archive 12 (710 labels) about 71 s per round,
+  on archive 15 about 28 s per round after a first round of 190 s.
+- Logistic regression on archive 15 and the remaining runs did not fit: a guard stopped each attempt when free
+  swap fell below 400 MB. The guard also stopped the queue that ran them, because the queue's command line held
+  the text it matched; nothing was lost but the run in hand.
+
+**Bugs found while building, before the commit.** The repeat check stopped a run: the rewrite of the nearest
+profile had changed which of several equally near profiles is taken, under the same settings. The tie rule is
+now written into the settings, so that it is part of the run's identity, and the run folder (outside Git,
+uncommitted) was cleared and run again. The log loss was given scores whose rows summed to one only within
+rounding; they are made to sum to one.
+
+**Tests actually run.**
+
+| Check | Result |
+|---|---|
+| `uv run ruff check .`; `uv run mypy packages services pipelines` | clean; no issues in 102 files |
+| `tests/unit/test_training_features.py` (new, invented data) | 8 passed |
+| Archive 14, all four models, twice, both readings of missing cells | each repeat the same metrics and the same run identities |
+| Whole suite on SQLite; CI's command in a copy holding only what Git will hold | 452 passed, 123 skipped; 451 passed, 124 skipped, no error |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider, without training running | 585 passed, 1 skipped, 1 error in 21 min 21 s: again the clean-up after the last test, `DROP KEYSPACE` answered by a client timeout (10 s). The machine's load was about 24 and 14.4 of 15.3 GB of swap in use by other programs. The keyspace was in fact dropped by the node; the role, whose drop comes after, was left and removed by hand. Every test passed; the same clean-up passes in CI |
+
+New tests (8): what is learned comes from the training rows only (answers, demographic values and labels only in
+validation or test become nothing; the imputer's means from training); unknown stays unknown (a recorded "no" is
+0, a conflict and an unanswered question are unknown, the reading "unknown" leaves no 0); the nearest profile
+counts only cells known in both; an unseen label counts as wrong; and for each of the four models, the design is
+learned from exactly the training rows, the test rows are not used, and the same seed gives the same metrics.
+
+**Results so far** are in `docs/MODEL_RECORDS.md` (M4.4): archive 14 at chance with every model; archive 15's
+nearest profile 63.28 % against 7.40 % for the most common label.
+
+**Not done.** Logistic regression and the trees on archive 15, and all four models on archives 12 and 16: they
+need more memory than this machine has free. Where they are run is put to the owner.

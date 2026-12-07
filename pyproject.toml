@@ -23,6 +23,7 @@ dev = ["pytest", "httpx", "httpx2", "ruff", "mypy", "jsonschema", "anyio"]
 training = [
     "numpy==2.3.5",
     "pyarrow==26.0.1",
+    "scikit-learn==1.9.1",
 ]
 
 [tool.uv]
