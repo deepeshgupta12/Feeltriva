@@ -8988,3 +8988,64 @@ difference still stops it.
 **Results** (`docs/MODEL_RECORDS.md`, M4.5): test top-1 87.13 % (archive 12), 84.90 % (16), 99.73 % (15,
 simulated), 3.61 % (14, chance). Ledger: archive 14 on 2026-12-07, archives 12, 16 and 15 on 2026-12-08.
 
+### M4.6 — Model cards, the promotion decision and the figures
+
+**Built.** `feeltriva_training/cards.py`: a card for every run of M4.4 (32 in `docs/model_cards/`). For each source's
+chosen model, the card also gives the test measures of M4.5, four SVG charts (reliability, risk against coverage,
+the most frequent confusions, the learning curve) and the promotion decision. `promotion()` refuses with
+`PromotionRefused` when the test comparison with the most common label is missing. `feeltriva_training/figures.py`
+writes the figures folder `docs/images/m4/` for the README and for articles (the owner's request of 2026-12-08:
+"training and testing and evaluation screenshots of the model also need to be published in a folder").
+`apps/web/scripts/render-figures.mjs` (`pnpm figures:png`) draws a PNG of each with the Chrome the browser tests use.
+The README shows three of them. Decision E142. The impact analysis was LOW: the new modules call `train`,
+`features` and `evaluate` and have no callers outside their tests.
+
+**Result.** All four chosen models: **not a candidate**. None was tested on independent data (E35), and no safety
+measure exists (no urgency labels). Archive 15 is simulated (E55). Archive 14 does not beat the most common label
+(its intervals overlap). Learning curves (validation top-1 at 10, 25, 50 and 100 % of the training groups):
+
+- archive 12: 80.42 to 86.45 %;
+- archive 16: 75.08 to 85.09 %;
+- archive 15: 99.63 to 99.70 %;
+- archive 14: at chance throughout.
+
+The failure samples (50 per chosen model, `data/derived/m4_5/failures-*.jsonl`, outside Git) are not yet reviewed by a
+person.
+
+**Found while building it** (each fixed before any commit):
+
+- **Card names collided.** The four `C` settings of logistic regression on one source wrote one card, and the last
+  run won. A card's name now carries `C`, and the iteration limit when it is not 300 (`card_stem`); a test checks
+  that every run gets its own card.
+- **The learning curve used the default settings, not the run's.** Archive 16's curve would have been drawn for C 1,
+  where the chosen run is C 3. It now passes the run's own settings. The 100 % point is the run itself, and the
+  curve's end equals the run's validation top-1.
+- **The guard stopped the card run at the critical memory level** (fitting archive 12's curve beside VS Code and
+  Docker). The curve points are now kept one by one in `data/derived/m4_5/learning-curve-<run>.json`, so a stopped run
+  goes on where it stopped. It was run again alone and finished.
+- **Figures, checked by eye on the PNGs:**
+  - labels were cut off at the right edge of the test chart;
+  - the axis read "4.3e+04" (now "43k");
+  - the footer overlapped the axis title;
+  - in the validation chart the last run of a model was drawn, not its best (archive 16 showed 84.94 % where its best
+    is 85.19 %).
+
+  All four are fixed; the PNGs were drawn again and looked at.
+
+**Also corrected.** The summary table of `docs/TRACEABILITY.md` had not been recounted since an earlier sub-step (it
+said 91 done; its rows said 110 before M4's changes). It is now counted from the rows by the first word of each status:
+115 done, 61 partial, 19 missing, 4 external, 4 decided, 203 in all. M4 moved E4, E6, E7, N4 and N6 to Done, and E5
+and the plots row to Partial.
+
+**Tests actually run (2026-12-08), one run for M4.4, M4.5 and M4.6 together:**
+
+| Check | Result |
+|---|---|
+| `ruff check .`; `ruff format --check` on the 12 touched Python files; `mypy packages services pipelines` | clean; 12 files formatted; no issues in 107 files |
+| Web: `pnpm lint`, `pnpm typecheck`, Prettier on `render-figures.mjs` and `package.json` | clean |
+| New unit tests: features and models 8, ceiling 2, evaluation 6, cards 5, figures 1 | 22 passed |
+| Whole suite on SQLite | 474 passed, 126 skipped in 4 min 24 s |
+| Whole suite on PostgreSQL with the archives, Cassandra and the identity provider (no training running) | 598 passed, 2 skipped in 11 min 54 s; full output saved. One skip is by design on PostgreSQL (`test_where_the_serving_views_do_not_exist_nothing_is_served`); the other was the object store's test, because its variable was not set in this run |
+| `tests/ingestion/test_objectstore.py` with `TEST_OBJECT_STORAGE_ENDPOINT` against the real store | 6 passed |
+| CI's command `uv run pytest -m "not archives"` in a copy holding only what Git will hold (installed offline) | 465 passed, 124 skipped, no error |
+| The PNGs looked at by eye after the last drawing: validation by model, test with intervals, reliability (archive 12), learning curve (archive 16) | as described above |

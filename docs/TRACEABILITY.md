@@ -21,22 +21,22 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M4.3 (2026-12-04).
+Last updated after step M4 (2026-12-08).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
-| Functional requirements | 7 | 10 | 1 | 0 | 0 |
-| Data | 44 | 11 | 5 | 0 | 0 |
-| Architecture | 11 | 15 | 8 | 0 | 0 |
-| Model training and testing | 5 | 5 | 12 | 2 | 1 |
-| Test and evaluation layers | 1 | 8 | 2 | 0 | 0 |
-| Contracts and repository | 10 | 6 | 4 | 0 | 0 |
+| Functional requirements | 7 | 11 | 0 | 0 | 0 |
+| Data | 51 | 8 | 1 | 0 | 0 |
+| Architecture | 15 | 15 | 4 | 0 | 0 |
+| Model training and testing | 16 | 5 | 1 | 2 | 1 |
+| Test and evaluation layers | 2 | 7 | 2 | 0 | 0 |
+| Contracts and repository | 10 | 7 | 3 | 0 | 0 |
 | Backlog milestones | 3 | 1 | 5 | 0 | 0 |
-| Frontend prompt | 9 | 6 | 0 | 0 | 0 |
-| Other requirements | 1 | 1 | 4 | 2 | 3 |
-| **Total** | **91** | **63** | **41** | **4** | **4** |
+| Frontend prompt | 10 | 5 | 0 | 0 | 0 |
+| Other requirements | 1 | 2 | 3 | 2 | 3 |
+| **Total** | **115** | **61** | **19** | **4** | **4** |
 
-Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are model training and testing (section 4), retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
+Of 203 traced requirements, 115 are done and 4 were closed by an owner decision. The counts were taken from the rows after step M4 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
 
 ## 1. Functional requirements (`docs/01` §2)
 
@@ -202,7 +202,7 @@ Of 203 traced requirements, 91 are done and 4 were closed by an owner decision. 
 | N4 | Next: evaluate missingness explicitly | Done | Test cases with 25 and 50 % of their known cells hidden, per chosen model; both readings of missing cells trained and compared where they fit (M4.4, M4.5) | M4.5 |
 | N5 | Next: separately adjudicated external case set | External | Owner will supply it; split once into training and held-out parts (E35) | M4.3, M6.2 |
 | N6 | Next: calibrate and test abstention on dedicated partitions; study error families before adding complexity | Done | Calibration and abstention on the calibration partition; the most frequent confusions and a failure sample per chosen model (outside Git, not yet reviewed by a person) (M4.5, M4.6) | M4.5, M4.6 |
-| Plots | Learning curves, confusion matrix, per-class precision/recall/support, reliability, risk-coverage, by source/age/sex/missingness, under/over-triage, retrieval recall/nDCG, latency/cost; unavailable shown as unavailable | Missing | Only the handoff's baseline charts exist | M4.6, M5.5, M6.3 |
+| Plots | Learning curves, confusion matrix, per-class precision/recall/support, reliability, risk-coverage, by source/age/sex/missingness, under/over-triage, retrieval recall/nDCG, latency/cost; unavailable shown as unavailable | Partial | Per chosen model: learning curve, most frequent confusions, reliability, risk and coverage (`docs/model_cards/`), slices by sex and age and missingness in the reports; across sources: validation by model, test with intervals, training time (`docs/images/m4/`, SVG and PNG). Not yet: under/over-triage (no urgency labels), retrieval (M5), latency and cost (M6) | M4.6, M5.5, M6.3 |
 | G1 | Gate: zero detected split overlap | Done | The export refuses to write a manifest with a group in two partitions; on the real data 0, recounted from the files (M4.3) | M4.3 |
 | G2 | Gate: all responses match contracts | Done | | M3.4 |
 | G3 | Gate: all source claims trace to records | Done | Every statement has a source record; served statements require one | M1.4, M2.2 |

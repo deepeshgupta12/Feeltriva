@@ -271,3 +271,58 @@ test partition read once (ledger `data/derived/m4_5/test_reads.jsonl`). Reports 
   urgency (no urgency labels), an external population (the owner's case set is not supplied).
 - Archive 14: 3.61 % against 3.21 % for always the most common label, intervals overlapping: no better than chance.
 
+## M4.6 — Model cards, the promotion decision and the figures (2026-12-08)
+
+`python -m feeltriva_training.cards --views data/derived/m4_3/e192bc3db9e002e8` writes a card for every run of M4.4
+(32 cards in `docs/model_cards/`, one file per source, model, missing reading and setting; for logistic regression
+the name carries `C` and, where it is not 300, the iteration limit). Each card gives the data hash, the settings, the
+versions, the validation measures and the training time. The card of each source's chosen model also gives the test
+measures of M4.5 and four charts: reliability, risk against coverage, the most frequent confusions (counts of label
+pairs only, never a case) and the learning curve.
+
+### Learning curves (validation top-1, the chosen model trained on a share of the training groups)
+
+| Source | 10 % | 25 % | 50 % | 100 % |
+|---|---|---|---|---|
+| archive 12 (logistic regression) | 80.42 % | 84.94 % | 85.66 % | 86.45 % |
+| archive 14 (gradient-boosted trees) | 3.12 % | 3.68 % | 3.24 % | 3.64 % |
+| archive 15, simulated (gradient-boosted trees) | 99.63 % | 99.65 % | 99.67 % | 99.70 % |
+| archive 16 (logistic regression, the tested C 3 run) | 75.08 % | 81.55 % | 83.97 % | 85.09 % |
+
+On archives 12 and 16 the curve flattens: doubling the training cases from 50 % to 100 % adds less than one and a half
+points. More cases of the same kind would not bring these sources near 96 % (the ceiling, M4.4, says the same). The
+100 % point is the run itself; the others are fitted with the run's own settings and kept, point by point, in
+`data/derived/m4_5/learning-curve-<run>.json` (outside Git).
+
+### The promotion decision
+
+A model may become a candidate for the product only if all of these hold. Otherwise the card says
+"not a candidate" and lists the reasons:
+
+- it beats always naming the most common label on the same test cases, with the intervals apart;
+- it was tested on independent data;
+- a safety measure exists for it;
+- its cases are not simulated.
+
+| Source | Beats the most common label on test | Decision | Reasons |
+|---|---|---|---|
+| archive 12 | yes | not a candidate | no independent test set (E35); no urgency labels |
+| archive 14 | no | not a candidate | intervals overlap; no independent test set; no urgency labels |
+| archive 15 | yes | not a candidate | no independent test set; no urgency labels; simulated cases (E55) |
+| archive 16 | yes | not a candidate | no independent test set; no urgency labels |
+
+No model is promoted. None of these results is a clinical result, and no score is a probability of a disease.
+
+### The figures for the README and for articles
+
+`python -m feeltriva_training.figures` writes `docs/images/m4/` from the run records and the reports (measures only,
+never a case). `(cd apps/web && pnpm figures:png ../../docs/images/m4)` then draws a PNG of each with the Chrome of the
+browser tests. The folder holds:
+
+- `validation-top1-by-model` (each model's best run per source);
+- `test-top1-with-intervals` (the chosen model against the most common label, 95 % intervals);
+- `training-time`;
+- per source: `reliability`, `risk-coverage`, `confusions` and `learning-curve`;
+- `summary` (the table of M4.5).
+
+Each figure exists as SVG and as PNG and carries the footer "measures only, no case · not a clinical result".
