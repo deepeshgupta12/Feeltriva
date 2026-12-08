@@ -55,6 +55,7 @@ command output, not estimated.
 | BUG-044 | C4 to C7, C8; found in M6.4a2 | A deletion on Cassandra could be answered "not found" (404) although it was made. When the node does not answer the deletion's conditional write in time, the store has to find out whether it was applied. It asked for the receipt at once, before the node had finished the write, took "not there yet" for "not made", tried again, and after three tries said there was nothing to delete. The node finished the first write moments later. Seen once, in the browser test of M6.4a2 against a service in token mode: `DELETE` answered 404, and the node afterwards held only the receipt of that very request, written about six seconds after the request began, with the earlier request's retry key still in place. Nothing that should be gone stayed: the conversation was deleted. Wrong were the answer, and what the deletion tidies afterwards (the list entry and the earlier retry keys, neither of which holds content; both expire by themselves). A change and a start already asked the node to settle first; the deletion did not. Not reproduced by repetition (75 deletions on freshly connected stores and 72 rounds over six freshly started services all went well): it needs a node that is slow at that moment | Fixed in the commit after `5a1ec76`: after an unanswered deletion the store lets the node settle the write and then looks for the receipt of this very request; a try that finds the conversation gone and its own receipt there reports the deletion as made and tidies; after three tries it asks once more. Four tests on the node with a connection that does not answer deletions: the write finished when the node is asked to settle, finished by itself a moment later, never finished (reported as not made, nothing gone), and a deletion made by another request. The first two fail on the code before the fix |
 | BUG-045 | M4.1 | Six of the ten new tests of M4.1 read two supplied files that are not in Git: the confusion matrix and the model's parameters, numpy files, kept out of Git as every model file is (`.gitignore`: `*.npy`, `*.npz`). They are on the development machine, where the tests passed, and not in a copy of the repository made from Git alone, where the tests stopped with "No such file". Found by CI: run 46816179431 of `9f33200` failed in the SQLite step with 408 passed and 6 errors; the later steps (the suite on PostgreSQL and Cassandra, the restore drill, the identity provider) did not run. No fault in the product's code: the service, the stores and the comparison itself were not touched by it. The entry of M4.1 said "CI installs from nothing and is not affected"; that was said of the installation only and was not checked for the files | Fixed in the commit after `9f33200`: the tests compare a folder of supplied results built for the test, with the eleven files that are in Git copied and the two model files invented in the shape the supplied script writes them; the real two are compared by the re-run test, which needs the archives. A new test fails on the development machine if these tests come to lean on a file that is not in Git. The command says in words when a supplied file is not there, and does not call that "reproduced". Before the push the default suite was run in a copy holding only what is in Git: the old code gives CI's result exactly (408 passed, 6 errors), the new code 415 passed and no error |
 | BUG-046 | M6.4a1 (the test), seen after M4.3 | A test of the identity provider failed in CI now and then: `test_the_service_reads_a_real_token_of_the_provider` asked Zitadel for a token for a machine account at once after making its secret, and Zitadel sometimes answered 400. CI run 47287844628 of the documents-only commit `eaa8ffd` failed so; the runs before and after passed. The failure was not noticed for three days: that commit's CI run was not checked. Reproduced here: of 20 machine accounts, 2 were refused at once with `Errors.User.Machine.Secret.NotExisting` and given a token 0.25 s later. Zitadel stores a new secret before it can read it back. A fault of the test's helper, not of the service | Fixed in the commit after `551951c`: the helper waits up to 5 s while Zitadel answers exactly that error, and otherwise reports Zitadel's own reason (it reported only "400 Bad Request" before). The identity tests passed three times in a row here. From now on every pushed commit's CI run is checked, documents-only ones too |
+| BUG-047 | M4.4 | The gradient-boosted trees of M4.4 diverged on archive 15: validation top-1 23.30 % where logistic regression reached 99.69 % on the same features. On a sample of 20,000 training cases the same setting without a penalty on the leaf values (`l2_regularization` 0, scikit-learn's default) climbed to 99.7 % training accuracy and then fell to 56 % at learning rate 0.05 (round 50); filling unknown cells with -1 or using 64-bit numbers did not prevent it. Archive 15's cases are almost perfectly separable: as a model becomes sure, the curvature of the loss goes to zero and an unpenalised leaf value grows without bound | Fixed in M4.4: `l2_regularization` 1.0 in the trees' settings; on the same sample both learning rates then reach 99.6 to 99.7 % on validation without a fall. The setting is part of a run's identity, so the diverged run cannot pass for a new one; it and archive 14's two tree runs under the old setting were moved to `superseded/` beside the runs and are not chosen or carded. Every tree run was made again |
 
 ## Entries
 
@@ -8924,3 +8925,50 @@ reason in the failure. `TEST_IDENTITY_URL=… uv run pytest tests/identity`: 9 p
 
 **What changes in the process.** Every pushed commit's CI run is checked before the report, documents-only commits
 included.
+
+### M4.4 completed — All sources trained; BUG-047; the ceiling (2026-12-07 to 2026-12-08)
+
+**The owner's instruction (2026-12-07):** "Do the complete M4 on this system only, use multi threading as I have
+freed the memory now". On 2026-12-08, after the first results: "thses numbers are very less, we need to reach
+till 96%".
+
+**Memory, measured before starting.** 8 GB; Docker's virtual machine 7.2 GB, VS Code about 5.6 GB, Firefox about
+2.3 GB; swap 12.7 of 13.3 GB in use; macOS's own memory-pressure level 2 ("warning"). The guard was changed from
+"free swap below 400 MB" (stricter than the system: macOS grows its swap files while disk is free) to macOS's
+critical level (4) or less than 5 GB of disk. It stopped four runs over the two days at the critical level; each was
+run again alone, except archive 16's logistic regression with missing cells read as unknown, stopped twice and not
+run here.
+
+**Threads.** The trees (OpenMP) and logistic regression (the math library) use every core by themselves (measured
+200 to 400 % CPU). The nearest profile, single-threaded before, now compares four blocks of cases side by side;
+archive 14's results were the same afterwards ("the same as before"). One source and model per process, one at a
+time, in a queue script of its own (the guard's pattern had matched the queue's own command line).
+
+**Changes to the code** (each with impact analysis; all LOW, the new modules have no callers outside their tests):
+models of logistic regression and the trees are kept as model files (`data/derived/m4_4/models/`, outside Git);
+a model can be fitted on part of the training rows (learning curves), never on other rows; settings can be
+overridden for a search (`--lr-c`, `--lr-max-iter`), and the effective settings are the run's identity; the trees
+get `l2_regularization` 1.0 (BUG-047); `feeltriva_training.ceiling`.
+
+**BUG-047** (see the index): the trees diverged on archive 15. Probed on 20,000 cases: unknown cells as -1 and
+64-bit numbers diverged too; early stopping did not stop; an L2 penalty on the leaf values ended it (99.6 to 99.7 %
+at both learning rates). Archive 15's trees then reached 99.70 % on validation (they had 23.30 %).
+
+**A mistake of mine in the order of work.** A probe of the trees ran beside archive 12's logistic regression and
+together they reached the critical level; the guard stopped the training. Probes and training are not run side by
+side any more.
+
+**The 96 % target.** Measured instead of tuned blindly: with these features the best possible first-choice accuracy
+is 91.58 % on archive 12 and 89.44 % on archive 16 (identical profiles with different labels; counted without the
+test partitions). A first count in a scratch script had included the test partitions' labels; no model was fitted,
+measured or tuned on them, and the committed command leaves them out (E143). Logistic regression's `C` from 0.3 to
+10 changed validation by at most 0.15 points. Right among the first three is about 96 % on both.
+
+**Convergence.** Archive 16's logistic regression did not converge within 300 iterations at C 1, 3 and 10; this was
+seen in the run records only after archive 16's test partition had been read for the C 3 run. With up to 1,000
+iterations it converged at 473 and reached 85.19 % on validation (85.09 % before). Convergence is checked before a
+model is chosen from now on (E143).
+
+**Tests actually run.** Unit tests of features and models (8), ceiling (2); every repeat of a run with the same
+identity gave the same metrics; the full suites, one run for M4.4, M4.5 and M4.6 together, are at the end of the M4.6 entry.
+

@@ -169,27 +169,82 @@ this comparison would not show it. Nothing here is a clinical result.
 - Archive 11 is in no partition; archive 12's list file is left out as the same cases as its matrix.
 - The test partition has not been read by any model.
 
-## M4.4 — The first models (in progress, 2026-12-07)
+## M4.4 — The first models (2026-12-07 to 2026-12-08)
 
-`python -m feeltriva_training.train --views data/derived/m4_3/e192bc3db9e002e8`, seed 42, fitted on the training
-partition and measured on the validation partition. Run records in `data/derived/m4_4/` (outside Git).
+`python -m feeltriva_training.train --views data/derived/m4_3/e192bc3db9e002e8`, seed 42, one source and one model per
+process on this machine (8 GB of memory), fitted on the training partition and measured on the validation
+partition. Run records and model files in `data/derived/m4_4/` (outside Git). Every run, as recorded:
 
-| Source | Model | Validation top-1 | Top-3 | Macro F1 |
-|---|---|---|---|---|
-| archive 14 (30 labels, 2,529 validation cases) | most common label | 3.28 % | — | 0.002 |
-| | nearest profile | 3.48 % | — | 0.035 |
-| | logistic regression | 3.01 % | 9.53 % | 0.025 |
-| | gradient-boosted trees | 3.32 % | 9.89 % | 0.032 |
-| archive 15 (49 labels, 52,536 validation cases; simulated) | most common label | 7.40 % | — | 0.003 |
-| | nearest profile | 63.28 % | — | 0.594 |
+| Source | Model | Missing cells read | Settings | Validation top-1 | Top-3 | Macro F1 | Seconds |
+|---|---|---|---|---|---|---|---|
+| archive 12 | most common label | as recorded |  | 0.46 % | — | 0.000 | 0 |
+| archive 12 | nearest profile | as recorded |  | 71.47 % | — | 0.645 | 96 |
+| archive 12 | logistic regression | as recorded | C=0.3, 185 of 300 iterations | 86.45 % | 96.16 % | 0.838 | 366 |
+| archive 12 | logistic regression | as recorded | C=1, 280 of 300 iterations | 86.45 % | 96.12 % | 0.840 | 392 |
+| archive 12 | logistic regression | as recorded | C=3, 195 of 300 iterations | 86.43 % | 96.11 % | 0.838 | 281 |
+| archive 12 | logistic regression | as recorded | C=10, 231 of 300 iterations | 86.43 % | 96.08 % | 0.839 | 395 |
+| archive 12 | gradient-boosted trees | as recorded | L2 1.0 | 84.88 % | 95.17 % | 0.804 | 9614 |
+| archive 12 | most common label | unknown |  | 0.46 % | — | 0.000 | 0 |
+| archive 12 | nearest profile | unknown |  | 0.25 % | — | 0.000 | 71 |
+| archive 12 | logistic regression | unknown | C=1, 283 of 300 iterations | 85.62 % | 95.63 % | 0.770 | 1661 |
+| archive 14 | most common label | as recorded |  | 3.28 % | — | 0.002 | 0 |
+| archive 14 | nearest profile | as recorded |  | 3.48 % | — | 0.035 | 0 |
+| archive 14 | logistic regression | as recorded | C=1, 4 of 300 iterations | 3.01 % | 9.53 % | 0.025 | 0 |
+| archive 14 | gradient-boosted trees | as recorded | L2 1.0 | 3.64 % | 10.48 % | 0.036 | 32 |
+| archive 14 | most common label | unknown |  | 3.28 % | — | 0.002 | 0 |
+| archive 14 | nearest profile | unknown |  | 3.08 % | — | 0.006 | 0 |
+| archive 14 | logistic regression | unknown | C=1, 60 of 300 iterations | 3.08 % | 9.57 % | 0.027 | 1 |
+| archive 14 | gradient-boosted trees | unknown | L2 1.0 | 3.64 % | 10.48 % | 0.036 | 28 |
+| archive 15 | most common label | as recorded |  | 7.40 % | — | 0.003 | 0 |
+| archive 15 | nearest profile | as recorded |  | 63.28 % | — | 0.594 | 1517 |
+| archive 15 | logistic regression | as recorded | C=1, 84 of 300 iterations | 99.69 % | 100.00 % | 0.997 | 104 |
+| archive 15 | gradient-boosted trees | as recorded | L2 1.0 | 99.70 % | 100.00 % | 0.997 | 1326 |
+| archive 16 | most common label | as recorded |  | 0.12 % | — | 0.000 | 0 |
+| archive 16 | nearest profile | as recorded |  | 51.03 % | — | 0.413 | 68 |
+| archive 16 | logistic regression | as recorded | C=0.3, 234 of 300 iterations | 84.97 % | 95.67 % | 0.782 | 450 |
+| archive 16 | logistic regression | as recorded | C=1, 300 of 300 iterations (not converged) | 85.06 % | 95.91 % | 0.785 | 650 |
+| archive 16 | logistic regression | as recorded | C=3, 300 of 300 iterations (not converged) | 85.09 % | 95.78 % | 0.790 | 605 |
+| archive 16 | logistic regression | as recorded | C=3, 473 of 1000 iterations | 85.19 % | 95.95 % | 0.791 | 937 |
+| archive 16 | logistic regression | as recorded | C=10, 300 of 300 iterations (not converged) | 84.94 % | 95.69 % | 0.785 | 640 |
+| archive 16 | gradient-boosted trees | as recorded | L2 1.0 | 82.80 % | 94.49 % | 0.742 | 11115 |
+| archive 16 | most common label | unknown |  | 0.12 % | — | 0.000 | 0 |
+| archive 16 | nearest profile | unknown |  | 0.00 % | — | 0.000 | 33 |
 
-- **Archive 14: every model is at chance.** With 30 labels, one in 30 is 3.3 %. Its 28 listed symptoms, age
-  and gender say nothing measurable about its labels. Read with missing cells as unknown (D-Z1), the trees give
-  the same numbers, logistic regression 3.08 % and the nearest profile 3.08 %. Archive 14 is not refused by its
-  card, but no model learns from it; M4.6 records the decision.
-- **Archive 15** (simulated cases, E55): the nearest training profile names the right condition for 63 % of the
-  validation cases where always naming the most common one does for 7 %. These are results on simulated cases.
-- **Not yet trained:** logistic regression and the trees on archive 15, and all four models on archives 12 and
-  16. They need more memory than this machine has free: it has 8 GB, Docker may take 6.8 GB of it, and about
-  14 GB of swap was already in use by other programs; each attempt was stopped by a guard when free swap fell
-  below 400 MB. Where they are run is the owner's decision.
+What the runs show:
+
+- **Archive 15 (simulated, E55):** logistic regression 99.69 % and the trees 99.70 % on validation. The publisher's
+  simulator draws a case's answers from its condition, so the cases are almost perfectly separable.
+- **Archive 12:** logistic regression 86.45 % (top-3 96.12 %), the trees 84.88 %, the nearest profile 71.47 %, always
+  the most common of its 710 labels 0.46 %. The penalty `C` from 0.3 to 10 changes nothing that matters (86.43 to
+  86.45 %).
+- **Archive 16:** logistic regression 85.06 to 85.19 % (top-3 about 96 %), the trees 82.80 %, the nearest profile
+  51.03 %, the most common of 803 labels 0.12 %. Its logistic regression did not converge within 300 iterations at
+  C 1, 3 and 10; with up to 1,000 it converged at 473 and gained a tenth of a point (85.19 %).
+- **Archive 14:** every model at chance (30 labels, 3.0 to 3.6 %).
+- **Missing cells read as "unknown" (D-Z1):** the trees give the same results (archive 14), logistic regression a
+  little less (archive 12: 85.62 % against 86.45 %), the nearest profile loses its meaning (nothing known to compare
+  but "present"). Archive 16's logistic regression in this reading did not fit in memory here (stopped twice).
+- **The trees' first setting diverged** (BUG-047): without a penalty on the leaf values they fell to 23.30 % on
+  archive 15. With `l2_regularization` 1.0 every tree result above was made again.
+
+### How high can first-choice accuracy go on these features? (the ceiling)
+
+`python -m feeltriva_training.ceiling` counts, on the training, validation and calibration partitions (not the test
+partition), the cases that share exactly what a model sees (items, conflicts, answers, age, demographic value) but
+carry different labels. A model that sees only that can name one label per profile, so at best it is right for each
+profile's most common label:
+
+| Source | Ceiling (train, validation, calibration) | Profiles with more than one label |
+|---|---|---|
+| archive 12 | 91.58 % | 10768 (34094 cases) |
+| archive 14 | 99.98 % | 5 (10 cases) |
+| archive 15 | 100.00 % | 0 (0 cases) |
+| archive 16 | 89.44 % | 10966 (28275 cases) |
+
+So on archives 12 and 16 **no model can reach 96 % first-choice accuracy with these features**: the best possible
+is 91.58 % and 89.44 %, and logistic regression reaches about 94 % and 95 % of that. Right among the first three is
+already about 96 % on both. The ceiling rises only if fewer identical profiles carry different labels, for example
+where two labels name one condition, which is a reviewer's decision (M2.18), not a modelling step. Archive 14 has a
+ceiling near 100 % (almost every profile is unique) and still no model learns from it: its items and its labels are
+not related in a way any of these models can find.
+

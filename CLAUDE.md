@@ -180,6 +180,7 @@ uv run python -m feeltriva_training.eligibility                 # M4.2: the data
 uv run python -m feeltriva_training.archive11                   # M4.2: the anomalies of the archive-11 baseline and its labels, measured (needs archives 11, 12, 16; about 3 minutes; writes data/derived/m4_2/)
 uv run python -m feeltriva_training.model_views                 # M4.3: the model views of the eligible sources and their split, as Parquet and a manifest in data/derived/m4_3/<hash>/ (reads PostgreSQL with MIGRATION_DATABASE_URL; about 25 minutes)
 uv run python -m feeltriva_training.train --views data/derived/m4_3/<manifest>   # M4.4: the four first models per eligible source, fitted on train and measured on validation; every run recorded in data/derived/m4_4/ (--sources, --models, --missing unknown; archives 12, 15, 16 take hours and several GB: run one source and model per process on this machine)
+uv run python -m feeltriva_training.ceiling --views data/derived/m4_3/<manifest>  # M4.4: the highest first-choice accuracy any model can reach per source with these features (no test partition read)
 uv run python -m feeltriva_mcp.remote                          # the product's MCP tools over HTTP on 127.0.0.1:8100/mcp (stateless; a token is accepted only when it was issued for this server; with Zitadel the three MCP_AUTH_ settings the set-up prints (M6.4a5); `dev:<name>` tokens with the development sign-in)
 ```
 

@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 import numpy as np
+import pyarrow as pa
 import pyarrow.compute as pc
 import pyarrow.parquet as pq
 
@@ -87,15 +88,30 @@ class SourceData:
         )
 
 
-def load_source(folder: Path, source: str, partitions: Iterable[str] = ("train", "validation")) -> SourceData:
+def load_source(
+    folder: Path,
+    source: str,
+    partitions: Iterable[str] = ("train", "validation"),
+    extra_cases: set[str] | None = None,
+) -> SourceData:
     """Reads one source's cases of the given partitions and their observations. The test partition is not read
-    unless it is asked for."""
+    unless it is asked for. `extra_cases` adds cases that are in no partition (M4.3 left them out), by identifier;
+    their partition reads `left out`, so that no partition's rows include them."""
     wanted = sorted(set(partitions))
+    fields = ["case_id", "source", "labels", "partition", "age_value", "demographic_value"]
     cases = pq.read_table(
-        folder / "model_cases.parquet",
-        columns=["case_id", "source", "labels", "partition", "age_value", "demographic_value"],
-        filters=[("source", "=", source), ("partition", "in", wanted)],
-    ).sort_by("case_id")
+        folder / "model_cases.parquet", columns=fields, filters=[("source", "=", source), ("partition", "in", wanted)]
+    )
+    if extra_cases:
+        left = pq.read_table(folder / "model_cases.parquet", columns=fields, filters=[("source", "=", source)])
+        left = left.filter(
+            pc.and_(pc.is_null(left["partition"]), pc.is_in(left["case_id"], value_set=pa.array(sorted(extra_cases))))
+        )
+        left = left.set_column(
+            left.schema.get_field_index("partition"), "partition", pa.array(["left out"] * len(left))
+        )
+        cases = pa.concat_tables([cases, left.cast(cases.schema)])
+    cases = cases.sort_by("case_id")
     case_ids = cases["case_id"]
     columns = [c for c in pq.read_table(folder / "model_columns.parquet").to_pylist() if c["source"] == source]
     missing_means = {c["item"]: c["missing_row_means"] for c in columns if c["kind"] != "answer" and c["item"]}
