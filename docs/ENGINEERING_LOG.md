@@ -8972,3 +8972,19 @@ model is chosen from now on (E143).
 **Tests actually run.** Unit tests of features and models (8), ceiling (2); every repeat of a run with the same
 identity gave the same metrics; the full suites, one run for M4.4, M4.5 and M4.6 together, are at the end of the M4.6 entry.
 
+### M4.5 — Each source's chosen model, calibrated and tested once
+
+**Built.** `feeltriva_training/measures.py` (pure measures) and `feeltriva_training/evaluate.py` (choose on
+validation, reproduce, calibrate and freeze, read the test partition once through a ledger, measure, report).
+Decision E141. Tests (6) on invented model views in a temporary folder; the real test partitions were read only for
+the final evaluation, once each.
+
+**Found while running it.** Archive 15's evaluation stopped at the reproduction check: the loaded trees gave the
+recorded measures except the log loss, which differed in the 17th significant digit (the scores were normalised a
+second time). The test partition had not been read (the ledger holds no entry for that attempt). Reproduction now
+compares whole numbers and accuracies exactly and other numbers within 1e-9, as M4.1 did; a test shows a real
+difference still stops it.
+
+**Results** (`docs/MODEL_RECORDS.md`, M4.5): test top-1 87.13 % (archive 12), 84.90 % (16), 99.73 % (15,
+simulated), 3.61 % (14, chance). Ledger: archive 14 on 2026-12-07, archives 12, 16 and 15 on 2026-12-08.
+

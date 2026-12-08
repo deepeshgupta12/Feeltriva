@@ -248,3 +248,26 @@ where two labels name one condition, which is a reviewer's decision (M2.18), not
 ceiling near 100 % (almost every profile is unique) and still no model learns from it: its items and its labels are
 not related in a way any of these models can find.
 
+## M4.5 — Each source's chosen model, calibrated and tested once (2026-12-07 to 2026-12-08)
+
+`python -m feeltriva_training.evaluate --views data/derived/m4_3/e192bc3db9e002e8`. Chosen on validation top-1; the
+choice and the calibration (temperature, abstention threshold) written down before the test partition was read; each
+test partition read once (ledger `data/derived/m4_5/test_reads.jsonl`). Reports in `data/derived/m4_5/`.
+
+| Source | Chosen on validation | Test cases | Test top-1 (95 % interval) | Top-3 | Macro F1 | Rare labels | Most common label | ECE | Temperature |
+|---|---|---|---|---|---|---|---|---|---|
+| archive 12 | logistic regression | 36687 | 87.13 % (86.66 % to 87.58 %) | 96.29 % | 0.843 | 80.68 % | 0.43 % | 0.93 % | 0.94 |
+| archive 14 | gradient-boosted trees | 3742 | 3.61 % (3.02 % to 4.20 %) | 10.66 % | 0.036 | 3.48 % | 3.21 % | 0.31 % | 8.00 |
+| archive 15 | gradient-boosted trees | 100939 | 99.73 % (99.70 % to 99.76 %) | 100.00 % | 0.997 | 96.90 % | 7.33 % | 0.05 % | 1.12 |
+| archive 16 | logistic regression | 27330 | 84.90 % (84.04 % to 85.75 %) | 95.58 % | 0.750 | 36.88 % | 0.58 % | 1.44 % | 1.00 |
+
+- 95 % intervals by resampling whole groups of identical profiles. ECE: expected calibration error after the
+  temperature fitted on the calibration partition.
+- Archive 15: its 33,590 published test cases whose profile is also in training, reported apart as contaminated:
+  99.74 %.
+- Archive 16's tested model is the C 3 run that had not converged (85.09 % on validation). The converged run (85.19 %
+  on validation) was made after the test read and is not tested: the test partition is read once.
+- Not measurable here, and reported as unavailable: leave-one-source-out (no two independent sources share items),
+  urgency (no urgency labels), an external population (the owner's case set is not supplied).
+- Archive 14: 3.61 % against 3.21 % for always the most common label, intervals overlapping: no better than chance.
+
