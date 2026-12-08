@@ -9049,3 +9049,25 @@ and the plots row to Partial.
 | `tests/ingestion/test_objectstore.py` with `TEST_OBJECT_STORAGE_ENDPOINT` against the real store | 6 passed |
 | CI's command `uv run pytest -m "not archives"` in a copy holding only what Git will hold (installed offline) | 465 passed, 124 skipped, no error |
 | The PNGs looked at by eye after the last drawing: validation by model, test with intervals, reliability (archive 12), learning curve (archive 16) | as described above |
+
+**Committed, pushed and indexed (M4.4, M4.5, M4.6).** Three commits, one per sub-step, pushed together:
+
+- `9f8ad5e`: M4.4 completed;
+- `ef80353`: M4.5;
+- `467c1a1`: M4.6.
+
+The documents were split so that each commit holds its own sub-step's part.
+
+- `detect_changes` before the commits: LOW, no affected flow. The changed symbols were all in `train.py`,
+  `features.py` and the documents. It also listed `apps/web/README.md`, which has no difference from `086c7dd`
+  (the known line-range effect, dismissed after `git diff`).
+- GitHub runs CI for the last commit of a push only, so each earlier commit was checked here in a copy holding that
+  commit alone (ruff, mypy, CI's test command, installed offline):
+  - `9f8ad5e`: 453 passed, 124 skipped;
+  - `ef80353`: 459 passed, 124 skipped;
+  - `467c1a1` (above): 465 passed.
+- CI run 48045537053 on `467c1a1`: both jobs passed (backend with the PostgreSQL and Cassandra suites; web).
+- A Dependabot run on the same push (48045657894) failed, as one did on `551951c`: it cannot raise `minimatch`,
+  which the lint plugin `eslint-plugin-jsx-a11y` pulls in at 3.1.5, to the fixed 11.0.10. It is a development tool
+  only, not part of the built app. Not changed in M4.
+- GitNexus index at `467c1a1` (`gitnexus status`: up-to-date).
