@@ -33,3 +33,28 @@ def test_a_profile_is_what_the_models_see_conflicts_answers_age_and_sex_included
     )
     assert len(set(profiles(data))) == 4  # a conflict, an answer and another sex each make another profile
     assert ceiling(data)["ceiling_first_choice"] == 1.0
+
+
+def test_labels_read_as_their_conditions_after_a_merge_raise_the_ceiling_and_the_pairs_are_listed():
+    from feeltriva_training.ceiling import collisions
+
+    data = SourceData.from_records(
+        "archive 12",
+        labels=["Flu", "Flu", "Influenza", "Cold", "Measles"],
+        partitions=["train"] * 5,
+        values=[{"cough": "present"}] * 4 + [{"rash": "present"}],
+        missing_means={"cough": "no", "rash": "no"},
+    )
+    # The profile "cough" holds Flu twice, Influenza and Cold once: Flu is named, two cases are lost.
+    before = collisions(data)
+    assert before["ceiling_first_choice_after_reviewed_merges"] == 3 / 5
+    assert before["pairs_most_cases_lost"] == [
+        {"labels": ["Cold", "Flu"], "cases": 1},
+        {"labels": ["Flu", "Influenza"], "cases": 1},
+    ]
+    assert before["profiles_with_more_than_one_label_by_number_of_items"] == {"1": 1}
+    # Reviewed as two names of one condition, Flu and Influenza count as one: only Cold is lost.
+    after = collisions(data, {"Flu": "d.flu", "Influenza": "d.flu"})
+    assert after["labels"] == 4 and after["conditions_after_reviewed_merges"] == 3
+    assert after["ceiling_first_choice_after_reviewed_merges"] == 4 / 5
+    assert after["pairs_most_cases_lost"] == before["pairs_most_cases_lost"]  # the labels themselves are not changed

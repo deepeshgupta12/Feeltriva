@@ -9071,3 +9071,41 @@ The documents were split so that each commit holds its own sub-step's part.
   which the lint plugin `eslint-plugin-jsx-a11y` pulls in at 3.1.5, to the fixed 11.0.10. It is a development tool
   only, not part of the built app. Not changed in M4.
 - GitNexus index at `467c1a1` (`gitnexus status`: up-to-date).
+
+### M4.7 — Merged labels and the 96 % target, measured
+
+**The owner's answer (2026-12-08)** to the open decision "whether labels should be merged" was "Yes please". The
+owner added: "Actually the failures should not come as we have sufficient data to resolve this".
+
+**Built.** `feeltriva_training.ceiling --merges` reads each label as its condition after the reviewed merges
+(`diseases.redirected_to`, followed to the condition kept) and lists the label pairs that share every recorded
+detail. It counts only the training, validation and calibration cases. New functions `collisions` and
+`reviewed_conditions` sit at the end of `ceiling.py`, and `main` gets the switch. Plan row M4.7 and decision E144 are
+added.
+
+**Impact analysis.** `main` (ceiling.py): LOW, no callers. `profiles`: LOW, called by `ceiling` and `main` in the same
+file only.
+
+**Found.**
+- The model views of M4.3 carry the source's label text. The merges of M2.18 were therefore not in the M4 labels.
+- Read as conditions, nothing changes that matters:
+  - archive 12: 711 labels, 711 conditions;
+  - archive 16: 813 labels, 811 conditions;
+  - the ceilings stay 91.58 % and 89.44 %.
+- The pairs that share profiles are different conditions. Merging the 15 largest would add 0.74 and 0.95 points.
+- Nothing was merged and no model was retrained (E141, E144).
+
+**A bug of the new code, found by its test.** Two pairs with the same count came out in insertion order, so a run
+could list them differently. Ties are now broken by name, both when the profile's label is picked and when the pairs
+are listed.
+
+**Tests actually run (2026-12-08):**
+
+| Check | Result |
+|---|---|
+| `ruff check .`, `mypy packages services pipelines` | clean; no issues in 107 files |
+| `tests/unit/test_ceiling.py` | 3 passed |
+| `tests/postgres/test_ceiling_merges.py` on PostgreSQL (a merge chain followed to the condition kept; test labels not read) | 1 passed |
+| Whole suite on SQLite | 475 passed, 127 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 601 passed, 1 skipped (by design on PostgreSQL) in 7 min 35 s; full output saved |
+| The command on the real data, `ceiling --merges` | the figures above; 1.0 GB of memory at most |

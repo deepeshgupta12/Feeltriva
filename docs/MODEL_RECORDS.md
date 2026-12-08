@@ -326,3 +326,42 @@ browser tests. The folder holds:
 - `summary` (the table of M4.5).
 
 Each figure exists as SVG and as PNG and carries the footer "measures only, no case · not a clinical result".
+
+## M4.7 — Merged labels and the 96 % target, measured (2026-12-08)
+
+The owner answered "Yes please" to merging labels and said the failures should not come, because the data suffice.
+`python -m feeltriva_training.ceiling --views data/derived/m4_3/e192bc3db9e002e8 --merges` reads each label as its
+condition after the reviewed merges (M2.18) and lists the label pairs that share every recorded detail. It counts the
+training, validation and calibration cases only, never the test cases.
+
+| Source | Labels | Conditions after the reviewed merges | Ceiling, labels | Ceiling, conditions | Cases no model can get right first |
+|---|---|---|---|---|---|
+| archive 12 | 711 | 711 | 91.58 % | 91.58 % | 17,711 of 210,258 |
+| archive 14 | 30 | 30 | 99.98 % | 99.98 % | 5 |
+| archive 15 | 49 | 49 | 100.00 % | 100.00 % | 0 |
+| archive 16 | 813 | 811 | 89.44 % | 89.44 % | 17,252 of 163,342 |
+
+The pairs that cost the most cases (archive 12; archive 16 has the same ones):
+
+| Pair | Cases (archive 12) |
+|---|---|
+| infectious gastroenteritis / noninfectious gastroenteritis | 190 |
+| bladder disorder / temporary or benign blood in urine | 119 |
+| gum disease / tooth disorder | 117 |
+| kidney stone / pyelonephritis | 112 |
+| psychotic disorder / schizophrenia | 108 |
+
+What this shows:
+
+- **The approved merges have already been applied.** They are two names for one condition, and they change nothing
+  that matters here.
+- **The pairs that share profiles are different conditions,** or a condition and a wider group it belongs to. They are
+  not two names for one condition. Merging them would let a model name one condition for another and count that as
+  right. Even merging the 15 largest pairs would add only 0.74 points (archive 12) and 0.95 points (archive 16).
+- **The lost cases are spread out,** over 10,768 and 10,966 profiles, most of them with 3 to 6 recorded symptoms. More
+  rows of the same kind do not separate them: the details that would are not recorded in these files.
+- **About 96 % is what the product's answer reaches.** The product shows up to three possible explanations (FR08), and
+  the right condition is among the first three in 96.29 % (archive 12) and 95.58 % (archive 16) of the test cases.
+  In a conversation, the product separates such conditions by asking further reviewed questions (FR06).
+- **Nothing was merged and no model was retrained.** A model trained on merged labels cannot be tested on the test
+  partitions again (E141). Its test is the owner's external case set (E35, M6.2), which has not been supplied yet.
