@@ -21,22 +21,22 @@ Status words:
 
 ## Summary
 
-Last updated after step M4 (2026-12-08).
+Last updated after sub-step M5.1 (2026-12-08).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
 | Functional requirements | 7 | 11 | 0 | 0 | 0 |
 | Data | 51 | 8 | 1 | 0 | 0 |
-| Architecture | 15 | 15 | 4 | 0 | 0 |
+| Architecture | 16 | 14 | 4 | 0 | 0 |
 | Model training and testing | 16 | 5 | 1 | 2 | 1 |
 | Test and evaluation layers | 2 | 7 | 2 | 0 | 0 |
 | Contracts and repository | 10 | 7 | 3 | 0 | 0 |
 | Backlog milestones | 3 | 1 | 5 | 0 | 0 |
 | Frontend prompt | 10 | 5 | 0 | 0 | 0 |
 | Other requirements | 1 | 2 | 3 | 2 | 3 |
-| **Total** | **115** | **61** | **19** | **4** | **4** |
+| **Total** | **116** | **60** | **19** | **4** | **4** |
 
-Of 203 traced requirements, 115 are done and 4 were closed by an owner decision. The counts were taken from the rows after step M4 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
+Of 203 traced requirements, 116 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.1 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
 
 ## 1. Functional requirements (`docs/01` §2)
 
@@ -153,7 +153,7 @@ Of 203 traced requirements, 115 are done and 4 were closed by an owner decision.
 | A4 | PostgreSQL + **pgvector** + **full-text search** | Partial | PostgreSQL in use; full-text search vectors now populated for the narrative chunks (M1.10). Vector extension not enabled; no embeddings | M1.10; M5.2 |
 | A5 | Private object storage with versioning and encrypted backups | Partial | Private, versioned S3-compatible bucket running in the local stack and holding the six archives (versitygw, decision E48). No backups and no encryption at rest configured | M1.12; M0.10, M6.4 |
 | A6 | Redis + worker queue for ingestion, embeddings, training, reports | Missing | Redis defined, never started; loaders run as commands | L7 |
-| A7 | Provider-neutral AI gateway, Anthropic adapter first | Partial | Interface and mock only | M5.1 |
+| A7 | Provider-neutral AI gateway, Anthropic adapter first | Done | `Extractor` and `Explainer` interfaces; the mock and the Anthropic adapter (M5.1), the latter refused unless its four settings are given | M5.1 |
 | A8 | ML: scikit-learn and gradient boosting for validated experiments | Done | scikit-learn 1.9.1 (logistic regression, histogram gradient boosting), pinned in the `training` group (M4.4) | M4.4 |
 | A9 | Data pipeline with Parquet, validation contracts, versioned manifests | Done | Streaming loaders and manifest checks (M1); Parquet model views and a split manifest named by its content hash (M4.3) | M1; M4.3 |
 | A10 | Experiment tracking (MLflow or equivalent) | Partial | Every run recorded as a file (run identity, data hash, source, model, settings, seed, library versions, features, time, validation metrics) and a line of `runs.jsonl`; a repeat with the same identity must give the same metrics (M4.4). Not a tracking server | M4.4, L7 |
@@ -176,7 +176,7 @@ Of 203 traced requirements, 115 are done and 4 were closed by an owner decision.
 | S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Done | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Since M6.4a5 with the stack's identity provider: the metadata names it, the audience is the MCP project, the scopes follow from the role in that project, a token issued for the API is refused at the MCP server and the MCP token at the API (tests with the running provider, and a real browser) | M3.11; M6.4a5 |
 | S3 | Tool arguments untrusted; no SQL, shell or URL fetch | Done | | M3.5 |
 | S4 | Encrypt transport, database storage, raw data, backups | Partial | Free text encrypted before storage. No TLS, disk or backup encryption (deployment) | M3.3; M0.10, M6.4 |
-| S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No provider is called. Terms not documented | M5.1 |
+| S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No tracing exists; the adapter refuses without `LLM_DATA_TERMS_RECORD`, the owner's record of the terms review (M5.1). The review itself is not recorded yet | M5.1 |
 | S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. The separate consent is recorded with each session, off unless given, and stays optional by the owner's decision (M3.16, E115). Nothing reads it yet | M3.16; L1 |
 | S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Partial | 30 days, decided by the owner (E33) and stated in the terms. Built for the store in use (PostgreSQL): the running service deletes what is older, once a day, and a test holds 31 days against 29.9; backup files of conversation tables in the backup folder go with them (M3.16, M3.16b). The receipt wording is honest. Since C8 and C9 the conversation is on Cassandra, which removes it 30 days after its start by itself, with its own copies of removed tables; the service's daily run takes the conversation's number off audit records older than 30 days. Not done: backups held outside the backup folder or by a hosting provider; a copy of the node's files taken by hand (the backup command of C11) | M3.16, M3.16b; C8, C9; C11, M6.4 |
 | S8 | Prompt injection cannot override rules or expose another session | Missing | No LLM in the loop yet; no fixtures | M5.4 |
@@ -245,8 +245,8 @@ Of 203 traced requirements, 115 are done and 4 were closed by an owner decision.
 | MCP2 | Remote deployments: sessions bound to callers, token audience validated | Partial | Built in M3.11: the caller is the token's subject, and a token is accepted only for this server's address. Not deployed; no identity provider | M3.11; M6.4a |
 | RULE1 | Declarative AST: AND/OR, presence, numeric comparison, missingness; validated; three-valued | Done | | M3.1 |
 | RULE2 | Actions escalate, clarify, exclude from scope, continue; human-approved priority | Partial | `clarify` and `continue` are defined but unused; rules live in a bundle file, not `clinical_rules` | M3.1; M2.5 |
-| LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` exists without context; `explain` does not exist | M5.1 |
-| LLM2 | Extraction returns spans, concept IDs, polarity, time, experiencer, qualifiers, uncertainty | Partial | No time or qualifiers | M5.1 |
+| LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` without conversation context; `explain` exists in the adapter (M5.1) and is not yet called by the service | M5.1, M5.3 |
+| LLM2 | Extraction returns spans, concept IDs, polarity, time, experiencer, qualifiers, uncertainty | Partial | The Anthropic adapter returns all of them (M5.1); the service stores span, concept, presence and experiencer, not yet time and qualifiers (they need encryption) | M5.1 |
 | LLM3 | Explanation cannot add a diagnosis, medication or lower urgency | Missing | | M5.3 |
 | CI1 | Lint/types → unit → migrations on disposable PostgreSQL → contract diff → ownership/version tests → UI tests → eval smoke → dependency/secret scanning | Partial | No evaluation smoke suite; browser tests not in CI | M0.8; M5.6 |
 | CI2 | On model release: full frozen evaluation suite and clinical checklist | Missing | | L8 |

@@ -1,13 +1,16 @@
-"""Provider boundary for structured extraction. Only a deterministic mock is implemented.
+"""Provider boundary for structured extraction and explanation.
 
-No external model provider is called. A real adapter must implement `Extractor`, return
-exact text spans and concept IDs from the supplied vocabulary, and raise `ExtractionError`
-on timeout, malformed output or refusal (which the service turns into an incomplete state).
+`MockExtractor` is deterministic and calls nothing. `anthropic_provider.AnthropicProvider` (M5.1) calls a real
+model and is refused unless credentials, `ALLOW_EXTERNAL_HEALTH_DATA_PROCESSING` and a record of the provider's data
+terms are all set. Every adapter returns exact text spans and concept IDs from the supplied vocabulary, and raises
+`ExtractionError` or `ExplanationError` on timeout, malformed output or refusal (which the service turns into an
+incomplete state).
 """
 
 from __future__ import annotations
 
 import re
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Protocol
 
@@ -30,6 +33,8 @@ class ExtractedObservation:
     text: str
     presence: str  # present | absent | uncertain
     experiencer: str = "self"
+    time: str | None = None  # when, in the person's words ("since Monday"); None when not said (M5.1)
+    qualifiers: tuple[str, ...] = ()  # how, in the person's words ("sharp", "at night") (M5.1)
 
 
 @dataclass(frozen=True)
@@ -90,3 +95,34 @@ class UnavailableExtractor:
 
     def extract(self, message: str, vocabulary: list[VocabularyTerm]) -> ExtractionResult:
         raise ExtractionError("extraction provider is not available")
+
+
+# ---- explanation (M5.1) ---------------------------------------------------------------------------------------
+class ExplanationError(RuntimeError):
+    pass
+
+
+@dataclass(frozen=True)
+class EvidenceItem:
+    """A reviewed piece of evidence an explanation may cite, by its ID."""
+
+    evidence_id: str
+    text: str
+
+
+@dataclass(frozen=True)
+class ExplainedSentence:
+    text: str
+    evidence_ids: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class ExplanationResult:
+    sentences: tuple[ExplainedSentence, ...]
+    explainer_version: str
+
+
+class Explainer(Protocol):
+    version: str
+
+    def explain(self, assessment: Mapping[str, object], evidence: Sequence[EvidenceItem]) -> ExplanationResult: ...

@@ -80,7 +80,14 @@ class Settings(BaseSettings):
     cassandra_password: str = ""
     cassandra_migration_username: str = ""
     cassandra_migration_password: str = ""
-    llm_provider: Literal["mock"] = "mock"
+    llm_provider: Literal["mock", "anthropic"] = "mock"
+    # The Anthropic provider (M5.1) is refused at start unless all four are set: the key, the model,
+    # ALLOW_EXTERNAL_HEALTH_DATA_PROCESSING and the record of the owner's review of the provider's data terms.
+    llm_model_id: str = ""
+    llm_api_key: str = ""
+    llm_data_terms_record: str = ""
+    llm_timeout_seconds: float = 20.0
+    llm_max_retries: int = 2
     embedding_provider: Literal["mock"] = "mock"
     rule_bundle_path: str = ""
     allow_external_health_data_processing: bool = False

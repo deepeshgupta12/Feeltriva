@@ -9109,3 +9109,68 @@ are listed.
 | Whole suite on SQLite | 475 passed, 127 skipped |
 | Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 601 passed, 1 skipped (by design on PostgreSQL) in 7 min 35 s; full output saved |
 | The command on the real data, `ceiling --merges` | the figures above; 1.0 GB of memory at most |
+
+### M5.1 — The Anthropic adapter for extraction and explanation
+
+**The owner's instruction (2026-12-08):** "Proceed with this along with the next step/sub step".
+
+**Outside request, said before it was made.** `uv add anthropic` downloaded four packages from PyPI:
+`anthropic` 2.18.0, `docstring-parser` 0.18.0, `jiter` 0.19.0 and `sniffio` 1.3.1. `anthropic` is pinned in
+`pyproject.toml` (`==2.18.0`); all four are in `uv.lock`. No request was sent to Anthropic's API: every test uses a
+stand-in client.
+
+**Impact analysis.**
+- `Settings`: **HIGH**, 18 direct users (every module that reads settings). This was reported to the owner in the
+  turn's message before the edit. New settings were added with defaults, and `llm_provider` was widened to accept
+  `anthropic` while keeping the default `mock`. No existing setting changed, so none of the 18 users behaves
+  differently; both suites confirm it. The provider setting is read in one place only, the container.
+- `build_container`: LOW, 2 direct callers.
+- `load_release` (container): LOW.
+- `ExtractedObservation`: LOW, 3 direct users; two fields were added with defaults.
+
+**Built.**
+- `feeltriva_llm/anthropic_provider.py`: `AnthropicProvider` implements `Extractor` and the new `Explainer`.
+- `feeltriva_llm/__init__.py` gets `EvidenceItem`, `ExplainedSentence`, `ExplanationResult`, `Explainer` and
+  `ExplanationError`.
+- `ExtractedObservation` gets `time` and `qualifiers`.
+- The settings get `llm_model_id`, `llm_api_key`, `llm_data_terms_record`, `llm_timeout_seconds` and
+  `llm_max_retries`.
+- `container.build_extractor` chooses the extractor at start; chosen but not allowed, the service does not start.
+- Decision E145.
+
+The SDK's signatures were read from the installed 2.18.0 before writing:
+- `beta.messages.create` takes `output_config` (effort, JSON-schema format), `fallbacks="default"` and
+  `betas=["server-side-fallback-2026-07-01"]`;
+- `stop_reason` includes `refusal`;
+- `APITimeoutError` is a kind of `APIConnectionError`;
+- the client takes `timeout` in seconds and `max_retries`.
+
+**Also corrected.**
+- The plan's row M6.4a still said "Not started", although its five parts M6.4a1 – M6.4a5 are done.
+- The traceability summary was recounted after the changed rows (A7 Done; LLM1, LLM2 and S5 Partial with what is
+  now built): 116 done of 203.
+
+**Not done here.**
+- Time and qualifiers are extracted but not stored: they are the person's words and would need the same encryption
+  as the raw phrase.
+- `extract` takes no conversation context yet.
+- The service does not call `explain` yet (M5.3, M5.7).
+- The provider is not switched on: there is no key, and the owner has not recorded a review of the provider's data
+  terms.
+
+**Tests actually run (2026-12-08):**
+
+| Check | Result |
+|---|---|
+| `ruff check .`, `mypy packages services pipelines` | clean; no issues in 108 files |
+| `tests/unit/test_llm_anthropic.py`: refused without each setting and no client made; spans computed from the quote; ten kinds of failure; the explanation's checks | 17 passed |
+| `tests/api/test_llm_provider.py`: through the running service, a good answer stored; timeout, refusal and malformed output give 503 and save nothing; the service does not start when not allowed | 5 passed on SQLite; with the unit tests, 22 passed on PostgreSQL with Cassandra |
+| Whole suite on SQLite | 497 passed, 127 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 623 passed, 1 skipped (by design on PostgreSQL) in 8 min 32 s; full output saved |
+| `uv lock --check` | consistent (85 packages) |
+
+`detect_changes` before the commit: HIGH, as the impact analysis said (`Settings`, `build_container`). The 10
+affected flows all pass through `build_container` at start, where only the choice of extractor changed and the
+default is still the mock. The settings next to the added lines, and `ExtractionResult`, are listed as touched
+without any change (checked against `git diff`). `apps/web/README.md` is listed with no change, the known
+line-range effect.

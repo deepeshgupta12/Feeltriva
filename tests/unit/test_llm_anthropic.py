@@ -1,0 +1,172 @@
+"""M5.1: the Anthropic adapter, with a stand-in client. Nothing is sent anywhere.
+
+Checked: refused without each of its four settings, and then no client is made; a good answer becomes observations
+whose spans are computed from the person's own words; a timeout, an error of the provider, a refusal, a cut-off
+answer, malformed JSON, a quote not in the message and an item not in the vocabulary each raise the error the service
+turns into an incomplete state; the explanation cites only the evidence it was given and names no code.
+"""
+
+from __future__ import annotations
+
+import json
+from types import SimpleNamespace
+
+import anthropic
+import httpx2
+import pytest
+from feeltriva_llm import EvidenceItem, ExplanationError, ExtractionError, VocabularyTerm
+from feeltriva_llm import anthropic_provider as ap
+
+VOCAB = [VocabularyTerm("fx.alpha", ("alpha",)), VocabularyTerm("fx.beta", ("beta", "b-sign"))]
+ALLOWED = ap.ProviderConfig(
+    api_key="test-key", model="claude-opus-5-5", allow_external_health_data=True, data_terms_record="test record"
+)
+REQUEST = httpx2.Request("POST", "https://api.anthropic.com/v1/messages")
+
+
+class Client:
+    """Stands in for `anthropic.Anthropic`: gives back one prepared outcome and keeps what was asked."""
+
+    def __init__(self, outcome):
+        self.calls: list[dict] = []
+
+        def create(**kwargs):
+            self.calls.append(kwargs)
+            if isinstance(outcome, BaseException):
+                raise outcome
+            return outcome
+
+        self.beta = SimpleNamespace(messages=SimpleNamespace(create=create))
+
+
+def answer(payload, stop="end_turn"):
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    return SimpleNamespace(
+        content=[SimpleNamespace(type="text", text=text)],
+        stop_reason=stop,
+        stop_details=None,
+        model="claude-opus-5-5",
+        _request_id="req_test",
+    )
+
+
+def observation(quote, occurrence=1, feature="fx.alpha", presence="present", **extra):
+    return {
+        "quote": quote,
+        "occurrence": occurrence,
+        "feature_id": feature,
+        "presence": presence,
+        "experiencer": extra.get("experiencer", "self"),
+        "time": extra.get("time"),
+        "qualifiers": extra.get("qualifiers", []),
+    }
+
+
+@pytest.mark.parametrize(
+    ("change", "named"),
+    [
+        ({"allow_external_health_data": False}, "ALLOW_EXTERNAL_HEALTH_DATA_PROCESSING"),
+        ({"api_key": ""}, "LLM_API_KEY"),
+        ({"model": ""}, "LLM_MODEL_ID"),
+        ({"data_terms_record": "  "}, "LLM_DATA_TERMS_RECORD"),
+    ],
+)
+def test_refused_without_any_of_its_settings_and_then_no_client_is_made(monkeypatch, change, named):
+    def no_client(*args, **kwargs):
+        raise AssertionError("a client was made although the provider is not allowed")
+
+    monkeypatch.setattr(anthropic, "Anthropic", no_client)
+    config = ap.ProviderConfig(**{**ALLOWED.__dict__, **change})
+    with pytest.raises(ap.ProviderNotAllowed, match=named):
+        ap.AnthropicProvider(config)
+
+
+def test_a_good_answer_becomes_observations_with_spans_taken_from_the_message():
+    message = "I had beta yesterday, no alpha, and maybe beta again since Monday"
+    client = Client(
+        answer(
+            {
+                "observations": [
+                    observation("beta", occurrence=2, feature="fx.beta", presence="uncertain", time="since Monday"),
+                    observation("alpha", presence="absent"),
+                    observation("my sister has a rash", feature=None, experiencer="other", qualifiers=["itchy"]),
+                ]
+            }
+        )
+    )
+    # The third quote is not in the message: the whole answer is refused, nothing is half-used.
+    with pytest.raises(ExtractionError, match="not in the message"):
+        ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB)
+
+    client = Client(
+        answer(
+            {
+                "observations": [
+                    observation("beta", occurrence=2, feature="fx.beta", presence="uncertain", time="since Monday"),
+                    observation("alpha", presence="absent", qualifiers=["sharp"]),
+                ]
+            }
+        )
+    )
+    result = ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB)
+    first, second = result.observations  # in the order they stand in the message
+    assert (first.feature_id, first.presence, message[first.start : first.end]) == ("fx.alpha", "absent", "alpha")
+    assert first.qualifiers == ("sharp",) and first.time is None
+    assert (second.feature_id, second.presence, second.time) == ("fx.beta", "uncertain", "since Monday")
+    assert second.start == message.index("beta", message.index("beta") + 1)  # the second "beta", as quoted
+    assert result.extractor_version == "anthropic:claude-opus-5-5"
+    asked = client.calls[0]
+    assert asked["model"] == "claude-opus-5-5" and asked["output_config"]["format"]["type"] == "json_schema"
+    assert asked["fallbacks"] == "default" and asked["betas"] == [ap.FALLBACK_BETA]
+    assert f"<message>{message}</message>" in asked["messages"][0]["content"]
+
+
+def test_an_answer_with_no_observation_keeps_the_whole_message_as_one_unmapped_detail():
+    message = "  something else entirely  "
+    result = ap.AnthropicProvider(ALLOWED, client=Client(answer({"observations": []}))).extract(message, VOCAB)
+    (only,) = result.observations
+    assert (only.feature_id, only.presence, message[only.start : only.end]) == (None, "uncertain", message.strip())
+
+
+@pytest.mark.parametrize(
+    ("outcome", "reason"),
+    [
+        (anthropic.APITimeoutError(request=REQUEST), "in time"),
+        (anthropic.APIConnectionError(request=REQUEST), "could not be reached"),
+        (
+            anthropic.InternalServerError("down", response=httpx2.Response(500, request=REQUEST), body=None),
+            "status 500",
+        ),
+        (answer({"observations": []}, stop="refusal"), "declined"),
+        (answer('{"observations": [', stop="max_tokens"), "ended early"),
+        (answer("not json at all"), "not JSON"),
+        (answer({"something": "else"}), "no list of observations"),
+        (answer({"observations": [observation("alpha", feature="fx.unknown")]}), "not in the vocabulary"),
+        (answer({"observations": [observation("alpha", presence="maybe")]}), "allowed values"),
+        (answer({"observations": [observation("alpha", occurrence=2)]}), "not in the message"),
+    ],
+)
+def test_every_failure_raises_the_error_the_service_turns_into_an_incomplete_state(outcome, reason):
+    with pytest.raises(ExtractionError, match=reason):
+        ap.AnthropicProvider(ALLOWED, client=Client(outcome)).extract("I have alpha", VOCAB)
+
+
+EVIDENCE = [EvidenceItem("ev-1", "Alpha is often seen with beta."), EvidenceItem("ev-2", "Rest is advised.")]
+
+
+def test_an_explanation_cites_only_the_evidence_it_was_given_and_names_no_code():
+    good = {"sentences": [{"text": "Alpha often comes with beta.", "evidence_ids": ["ev-1"]}]}
+    result = ap.AnthropicProvider(ALLOWED, client=Client(answer(good))).explain({"next_step": "rest"}, EVIDENCE)
+    assert [(s.text, s.evidence_ids) for s in result.sentences] == [("Alpha often comes with beta.", ("ev-1",))]
+    for bad, reason in [
+        ({"sentences": [{"text": "Something.", "evidence_ids": ["ev-9"]}]}, "not given"),
+        ({"sentences": [{"text": "Something.", "evidence_ids": []}]}, "cites no evidence"),
+        ({"sentences": [{"text": "This is HP:0001945.", "evidence_ids": ["ev-1"]}]}, "code"),
+        ({"sentences": []}, "empty"),
+    ]:
+        with pytest.raises(ExplanationError, match=reason):
+            ap.AnthropicProvider(ALLOWED, client=Client(answer(bad))).explain({}, EVIDENCE)
+    with pytest.raises(ExplanationError, match="declined"):
+        ap.AnthropicProvider(ALLOWED, client=Client(answer(good, stop="refusal"))).explain({}, EVIDENCE)
+    with pytest.raises(ExplanationError, match="no reviewed evidence"):
+        ap.AnthropicProvider(ALLOWED, client=Client(answer(good))).explain({}, [])

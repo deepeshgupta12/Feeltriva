@@ -6,7 +6,7 @@ from weakref import WeakKeyDictionary
 
 from feeltriva_clinical import ReleaseBundle, load_bundle, load_fixture_bundle
 from feeltriva_inference import BundleCandidateProvider
-from feeltriva_llm import MockExtractor
+from feeltriva_llm import Extractor, MockExtractor
 from feeltriva_retrieval import BundleEvidenceProvider
 
 from .auth import Authenticator
@@ -66,7 +66,7 @@ def build_container(settings: Settings, db: Database | None = None) -> Container
         settings=settings,
         cipher=cipher,
         bundle=bundle,
-        extractor=MockExtractor(),
+        extractor=build_extractor(settings),
         candidates=BundleCandidateProvider(bundle, clinical_mode=clinical),
         evidence=BundleEvidenceProvider(bundle, clinical_mode=clinical),
     )
@@ -110,3 +110,20 @@ def conversation_store(settings: Settings, db: Database, cipher: FieldCipher) ->
     if where not in _ON_CASSANDRA:
         _ON_CASSANDRA[where] = CassandraConversationStore.later(settings, cipher)
     return _ON_CASSANDRA[where]
+
+
+def build_extractor(settings: Settings) -> Extractor:
+    """The mock unless the Anthropic provider is chosen; chosen but not allowed, the service does not start (M5.1)."""
+    if settings.llm_provider == "mock":
+        return MockExtractor()
+    from feeltriva_llm.anthropic_provider import AnthropicProvider, ProviderConfig
+
+    config = ProviderConfig(
+        api_key=settings.llm_api_key,
+        model=settings.llm_model_id,
+        allow_external_health_data=settings.allow_external_health_data_processing,
+        data_terms_record=settings.llm_data_terms_record,
+        timeout_seconds=settings.llm_timeout_seconds,
+        max_retries=settings.llm_max_retries,
+    )
+    return AnthropicProvider(config)  # raises ProviderNotAllowed (a RuntimeError) when a setting is missing
