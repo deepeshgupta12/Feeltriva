@@ -12,7 +12,7 @@ import hashlib
 import math
 import re
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -106,13 +106,18 @@ class Voyage:
         transport: httpx.BaseTransport | None = None,
         *,
         batch: int = 128,  # texts per embedding request; lower it for an account with a low limit per minute
+        max_chars: int | None = None,  # characters per embedding request, to keep within a limit of tokens a minute
+        pause: float = 0.0,  # seconds from one request to the next, to keep within a limit of requests a minute
         sleep: Callable[[float], None] = time.sleep,
+        clock: Callable[[], float] = time.monotonic,
     ) -> None:
         check_allowed(config)
         self.model = config.embedding_model
         self.rerank_model = config.rerank_model
         self.requests = 0
-        self._batch, self._sleep = batch, sleep
+        self._batch, self._max_chars, self._pause = batch, max_chars, pause
+        self._sleep, self._clock = sleep, clock
+        self._last: float | None = None  # when the last request was sent
         self._http = httpx.Client(
             base_url=self.URL,
             headers={"Authorization": f"Bearer {config.api_key}"},
@@ -122,8 +127,7 @@ class Voyage:
 
     def embed(self, texts: Sequence[str], kind: Kind) -> list[list[float]]:
         vectors: list[list[float]] = []
-        for start in range(0, len(texts), self._batch):
-            batch = list(texts[start : start + self._batch])
+        for batch in self._batches(texts):
             body = {"input": batch, "model": self.model, "input_type": kind, "output_dimension": DIMENSION}
             data = self._post("/embeddings", body)
             try:
@@ -147,10 +151,25 @@ class Voyage:
             raise RetrievalUnavailable("Voyage did not score every document")
         return [by_index[i] for i in range(len(documents))]
 
+    def _batches(self, texts: Sequence[str]) -> Iterator[list[str]]:
+        batch: list[str] = []
+        size = 0
+        for text in texts:
+            if batch and (len(batch) == self._batch or (self._max_chars and size + len(text) > self._max_chars)):
+                yield batch
+                batch, size = [], 0
+            batch.append(text)
+            size += len(text)
+        if batch:
+            yield batch
+
     def _post(self, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
         for attempt in range(self.TRIES):
             if attempt:
                 self._sleep(2.0 ** (attempt - 1))
+            if self._last is not None and (wait := self._pause - (self._clock() - self._last)) > 0:
+                self._sleep(wait)
+            self._last = self._clock()
             self.requests += 1
             try:
                 response = self._http.post(path, json=body)

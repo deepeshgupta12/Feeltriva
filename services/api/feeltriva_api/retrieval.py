@@ -284,7 +284,9 @@ def search(
     return SearchResult(release, embedder.model, passages, tuple(linked))
 
 
-def providers(settings: Settings, online: bool, batch: int = 128) -> tuple[Embedder, Reranker]:
+def providers(
+    settings: Settings, online: bool, batch: int = 128, max_chars: int | None = None, pause: float = 0.0
+) -> tuple[Embedder, Reranker]:
     """The mock, or Voyage when it is configured and the command was run with --online (E98)."""
     if settings.embedding_provider == "mock":
         return MockEmbedder(), MockReranker()
@@ -299,6 +301,8 @@ def providers(settings: Settings, online: bool, batch: int = 128) -> tuple[Embed
             data_terms_record=settings.embedding_data_terms_record,
         ),
         batch=batch,
+        max_chars=max_chars,
+        pause=pause,
     )
     return voyage, voyage
 
@@ -309,6 +313,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     index = sub.add_parser("index")
     index.add_argument("--online", action="store_true")
     index.add_argument("--batch", type=int, default=128, help="texts per request to Voyage (lower for a low limit)")
+    index.add_argument("--max-chars", type=int, help="characters per request to Voyage, for a limit of tokens a minute")
+    index.add_argument("--pause", type=float, default=0.0, help="seconds between requests, for a limit a minute")
     find = sub.add_parser("search")
     find.add_argument("query")
     find.add_argument("--age", type=int)
@@ -316,7 +322,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     find.add_argument("--online", action="store_true")
     args = parser.parse_args(argv)
     settings = Settings()
-    embedder, reranker = providers(settings, args.online, getattr(args, "batch", 128))
+    embedder, reranker = providers(
+        settings,
+        args.online,
+        getattr(args, "batch", 128),
+        getattr(args, "max_chars", None),
+        getattr(args, "pause", 0.0),
+    )
     try:
         if args.command == "index":
             url = os.environ.get("MIGRATION_DATABASE_URL") or settings.database_url

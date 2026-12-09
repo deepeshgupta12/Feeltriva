@@ -9316,3 +9316,19 @@ Anthropic while the provider is on.
 three insertions in `assess_session` and the new method at the end (checked against `git diff`); `ProviderNotAllowed`
 is listed beside the changed instructions with no change, and `apps/web/README.md` with none (the known effect).
 
+### M5.2 follow-up 2 — Pacing for an account without a payment method
+
+**What the owner showed (2026-12-09).** Voyage's dashboard for the account: no payment method, so every model is
+limited to 3 requests and 10,000 tokens a minute. The owner asked to run the index accordingly.
+
+**Changed.** `Voyage` takes `pause` (seconds from one request to the next) and `max_chars` (characters per
+embedding request); `retrieval index --pause S --max-chars N`. Impact: `Voyage` LOW, `build_index`/`main` LOW (the
+command only). The test of both was written first and seen failing.
+
+**Tests actually run:** unit 18 passed; ruff and mypy clean (111 files); SQLite 534 passed, 128 skipped; PostgreSQL
+with the archives, the object store, Cassandra and the identity provider 661 passed, 1 skipped (by design) in
+7 min 31 s. `detect_changes`: the adapter and the command, as intended.
+
+**The run that follows**, on the owner's instruction: `retrieval index --online --pause 21 --max-chars 10000`
+(at most 3 requests a minute; about 2,500 to 2,900 tokens a request at 3.5 to 4 characters a token).
+

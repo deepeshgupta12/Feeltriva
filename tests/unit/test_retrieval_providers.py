@@ -129,3 +129,26 @@ def test_the_number_of_texts_per_request_can_be_lowered():
 
     p.Voyage(ALLOWED, transport=httpx.MockTransport(answer), batch=8).embed([str(i) for i in range(20)], "document")
     assert sizes == [8, 8, 4]
+
+
+def test_requests_are_paced_and_batches_capped_by_characters_for_a_low_limit():
+    """3 requests and 10,000 tokens a minute (an account without a payment method): a pause between requests and
+    batches capped by characters keep within both."""
+    sizes, waits, now = [], [], [100.0]
+
+    def answer(request):
+        n = len(json.loads(request.content)["input"])
+        sizes.append(n)
+        now[0] += 1.0  # each request takes a second
+        return httpx.Response(200, json={"data": [{"index": i, "embedding": [0.0] * p.DIMENSION} for i in range(n)]})
+
+    def sleep(seconds):
+        waits.append(seconds)
+        now[0] += seconds
+
+    voyage = p.Voyage(
+        ALLOWED, transport=httpx.MockTransport(answer), max_chars=25, pause=21.0, sleep=sleep, clock=lambda: now[0]
+    )
+    voyage.embed(["x" * 10] * 5, "document")
+    assert sizes == [2, 2, 1]  # 10 + 10 fits in 25 characters, a third does not
+    assert waits == [20.0, 20.0]  # 21 seconds from one request to the next
