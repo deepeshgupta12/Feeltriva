@@ -87,6 +87,18 @@ rather than replaces tests. Preserve these instructions if indexing generates fi
 - **Commit messages name no assistant and carry no co-author line** (owner's instruction, 2026-11-27). The same
   holds for pull-request text and for any list of contributors or authors. Commits made before that day are left as
   they are; history is not rewritten without the owner's word.
+- **Four coding principles** (owner's instruction, 2026-12-09; from the guidelines of `multica-ai/andrej-karpathy-skills`).
+  They hold for every sub-step from now on, beside the process above:
+  1. *Think before coding.* State assumptions. When a requirement can be read two ways, name both and ask; do not
+     pick silently. Say when a simpler approach exists. When something is unclear, stop and ask.
+  2. *Simplicity first.* The least code that does what the plan row asks. No feature, option, abstraction or
+     error handling that nothing needs. If it could be much shorter, make it shorter.
+  3. *Surgical changes.* Touch only what the sub-step needs; match the existing style; do not improve, reformat or
+     refactor neighbouring code. Remove only what your own change made unused; mention other dead code.
+  4. *Goal-driven.* Turn the sub-step into checks first (a test that fails before and passes after), state the
+     plan as steps each with its check, and loop until every check passes.
+  A review of the code written before this date against these principles is to be done once the product works
+  (owner, 2026-12-09); until then old code is not changed for this reason alone.
 
 ### GitNexus impact analysis before ANY code change (mandatory)
 
