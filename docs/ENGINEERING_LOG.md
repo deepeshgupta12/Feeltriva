@@ -56,6 +56,7 @@ command output, not estimated.
 | BUG-045 | M4.1 | Six of the ten new tests of M4.1 read two supplied files that are not in Git: the confusion matrix and the model's parameters, numpy files, kept out of Git as every model file is (`.gitignore`: `*.npy`, `*.npz`). They are on the development machine, where the tests passed, and not in a copy of the repository made from Git alone, where the tests stopped with "No such file". Found by CI: run 46816179431 of `9f33200` failed in the SQLite step with 408 passed and 6 errors; the later steps (the suite on PostgreSQL and Cassandra, the restore drill, the identity provider) did not run. No fault in the product's code: the service, the stores and the comparison itself were not touched by it. The entry of M4.1 said "CI installs from nothing and is not affected"; that was said of the installation only and was not checked for the files | Fixed in the commit after `9f33200`: the tests compare a folder of supplied results built for the test, with the eleven files that are in Git copied and the two model files invented in the shape the supplied script writes them; the real two are compared by the re-run test, which needs the archives. A new test fails on the development machine if these tests come to lean on a file that is not in Git. The command says in words when a supplied file is not there, and does not call that "reproduced". Before the push the default suite was run in a copy holding only what is in Git: the old code gives CI's result exactly (408 passed, 6 errors), the new code 415 passed and no error |
 | BUG-046 | M6.4a1 (the test), seen after M4.3 | A test of the identity provider failed in CI now and then: `test_the_service_reads_a_real_token_of_the_provider` asked Zitadel for a token for a machine account at once after making its secret, and Zitadel sometimes answered 400. CI run 47287844628 of the documents-only commit `eaa8ffd` failed so; the runs before and after passed. The failure was not noticed for three days: that commit's CI run was not checked. Reproduced here: of 20 machine accounts, 2 were refused at once with `Errors.User.Machine.Secret.NotExisting` and given a token 0.25 s later. Zitadel stores a new secret before it can read it back. A fault of the test's helper, not of the service | Fixed in the commit after `551951c`: the helper waits up to 5 s while Zitadel answers exactly that error, and otherwise reports Zitadel's own reason (it reported only "400 Bad Request" before). The identity tests passed three times in a row here. From now on every pushed commit's CI run is checked, documents-only ones too |
 | BUG-047 | M4.4 | The gradient-boosted trees of M4.4 diverged on archive 15: validation top-1 23.30 % where logistic regression reached 99.69 % on the same features. On a sample of 20,000 training cases the same setting without a penalty on the leaf values (`l2_regularization` 0, scikit-learn's default) climbed to 99.7 % training accuracy and then fell to 56 % at learning rate 0.05 (round 50); filling unknown cells with -1 or using 64-bit numbers did not prevent it. Archive 15's cases are almost perfectly separable: as a model becomes sure, the curvature of the loss goes to zero and an unpenalised leaf value grows without bound | Fixed in M4.4: `l2_regularization` 1.0 in the trees' settings; on the same sample both learning rates then reach 99.6 to 99.7 % on validation without a fall. The setting is part of a run's identity, so the diverged run cannot pass for a new one; it and archive 14's two tree runs under the old setting were moved to `superseded/` beside the runs and are not chosen or carded. Every tree run was made again |
+| BUG-048 | M5.2 | The paced Voyage index run sent about 14 requests, then could not store what came back: the command read `MIGRATION_DATABASE_URL` from the environment only and fell back to the application's read-only login | Fixed: the address comes from the settings as in the other commands, and the index checks that it can write before anything is sent |
 
 ## Entries
 
@@ -9331,4 +9332,26 @@ with the archives, the object store, Cassandra and the identity provider 661 pas
 
 **The run that follows**, on the owner's instruction: `retrieval index --online --pause 21 --max-chars 10000`
 (at most 3 requests a minute; about 2,500 to 2,900 tokens a request at 3.5 to 4 characters a token).
+
+### BUG-048 — The Voyage index could not store what Voyage returned
+
+**What happened (2026-12-09, 11:33 to 11:38).** The paced run (`--pause 21 --max-chars 10000`) sent its first group:
+Voyage answered every request, and storing the first 128 vectors failed with "permission denied for table
+retrieval_index". About 14 requests were sent; the exact number was printed but cut from the saved output by the
+`tail` that followed the command, so it is estimated from the 4 min 48 s at 21 s a request. Nothing was stored.
+
+**Cause.** `retrieval index` read `MIGRATION_DATABASE_URL` from the environment only, and without it used
+`DATABASE_URL`, the application's login, which may only read the index (migration 0025). The other commands read it
+from the settings, which read `.env`. The M5.2 run with the mock worked only because the variable had been exported
+in the same command.
+
+**Fix.** The address is read from the settings (`settings.migration_database_url or settings.database_url`), and
+`build_index` checks `has_table_privilege('retrieval_index', 'INSERT')` before anything is embedded, so a run that
+cannot store sends nothing. The test (written first, seen failing) runs the index with the application's login and
+an embedder that fails if it is asked anything. The command was then run with the mock and nothing exported: it found
+the owner's login.
+
+**Tests actually run:** PostgreSQL retrieval tests 2 passed; ruff, mypy clean; SQLite 534 passed, 129 skipped;
+PostgreSQL with the archives, the object store, Cassandra and the identity provider 662 passed, 1 skipped (by design)
+in 7 min 38 s. `detect_changes`: `build_index` and `main` of the command only.
 

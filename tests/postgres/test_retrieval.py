@@ -134,3 +134,15 @@ def test_search_finds_gold_passages_of_the_current_release_and_nothing_unapprove
                 {"r": release, "c": chunk["rash"], "v": "[" + ",".join(["0.1"] * 512) + "]"},
             )
     owner.dispose()
+
+
+def test_the_index_is_refused_before_anything_is_embedded_when_it_cannot_be_stored(db):
+    """BUG-048: run with the application's login, the index sent its texts to Voyage and only then found it could not
+    store what came back. Now nothing is embedded unless the table can be written."""
+
+    class Refuse(MockEmbedder):
+        def embed(self, texts, kind):
+            raise AssertionError("texts were embedded although they cannot be stored")
+
+    with pytest.raises(PermissionError, match="cannot write"):
+        retrieval.build_index(db.engine, Refuse(), "any-release")

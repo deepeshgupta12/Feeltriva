@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
@@ -113,6 +112,9 @@ _IN_RELEASE = """
 
 def build_index(engine: Engine, embedder: Embedder, release: str) -> dict[str, int]:
     """Embed the passages of the release not yet embedded by this model, and write the release's corpus file."""
+    with engine.connect() as cx:  # before anything is sent to a provider (BUG-048)
+        if not cx.scalar(text("SELECT has_table_privilege('retrieval_index', 'INSERT')")):
+            raise PermissionError("this database login cannot write the index: it needs MIGRATION_DATABASE_URL")
     with engine.begin() as cx:
         rows = cx.execute(text(_IN_RELEASE + " ORDER BY c.chunk_id"), {"release": release}).all()
         done = set(
@@ -331,7 +333,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     try:
         if args.command == "index":
-            url = os.environ.get("MIGRATION_DATABASE_URL") or settings.database_url
+            url = settings.migration_database_url or settings.database_url  # as the other commands (BUG-048)
             engine = create_engine(url)
             with engine.connect() as cx:
                 release = current_release(cx)
