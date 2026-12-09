@@ -9449,3 +9449,29 @@ kept. Impact: `AnthropicProvider` and `Voyage` LOW (earlier today).
 SQLite 558 passed, 129 skipped; PostgreSQL with the archives, the object store, Cassandra and the identity provider
 686 passed, 1 skipped (by design) in 7 min 58 s. `detect_changes`: the two adapters and the harness's `main`.
 
+### M5.5, part 2 — The run on the real models, and the report
+
+**Run.** 2026-12-09, 14:50:38 to 15:43:35, `evaluations.language --online --prices
+data/derived/evaluations/prices_2026-12-09.json`, on the owner's answer "Yes, run it when ready (Recommended)" (E150),
+after the Voyage index was complete (3,528 passages, 412 requests, 11:53 to 14:34). Report:
+`docs/evaluations/M5_5_language_and_search.md`; the whole run in `data/derived/evaluations/m5_5_20261209T101334Z.json`
+(outside Git).
+
+**Requests sent, counted by the run:** Anthropic 76 (56 extraction answered; 5 extraction and 15 explanation refused);
+Voyage 144 (72 embeddings, 72 rerankings), all answered. Today's Voyage requests in all: 10 + about 14 (BUG-048) + 412
++ 144 = about 580.
+
+**What went wrong.** The owner's Anthropic credits ran out during the extraction (the owner saw it in the console):
+request 57 onward was refused. The run counted those as failures and carried on; the measures of the report are of
+the answered requests. The assistant's estimate of the cost before the run was too low: it took 25,000 to 35,000 input
+tokens a request, the run measured about 48,400 (2,711,917 in 56 requests, $10.96 at $4 per million input tokens).
+The harness wrote nothing until it ended and printed no progress, so the owner's question during the run could only
+be answered from the process and its connections; M5.6 will write stage by stage.
+
+**Measured** (see the report): extraction on 56 messages, items 90.5 % precision and recall, presence, experiencer
+100 %, time recall 94.4 %; six of the seven differences are more specific published names than the gold set accepts,
+one is a miss (the itching of "an itchy rash"); search with Voyage right condition first 40.3 %, among five 68.1 %,
+nDCG@10 0.248, against 13.9 %, 30.6 %, 0.083 for the mock; extraction 2.1 s median, 4.1 s at the 95th percentile.
+
+**Still to run when credits are added:** the 5 extraction messages refused and the 15 explanations (groundedness).
+
