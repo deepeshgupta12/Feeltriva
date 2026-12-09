@@ -321,7 +321,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         report["explanations"] = run_explanations(
             provider, [c for c in chosen if c["evidence"]], symptoms=symptoms, conditions=conditions
         )
-        explanation_calls = provider.calls[len(extraction_calls) :]  # type: ignore[attr-defined]
+        explanation_calls = list(provider.calls)[len(extraction_calls) :]  # type: ignore[attr-defined]
         price = (prices or {}).get("per_million_tokens", {})
         report["requests"] = {
             "anthropic_extraction": cost(extraction_calls, price.get(model)),

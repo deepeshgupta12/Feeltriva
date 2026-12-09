@@ -12,6 +12,7 @@ import hashlib
 import math
 import re
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
@@ -19,6 +20,7 @@ from typing import Any, Literal
 import httpx
 
 DIMENSION = 1024  # fixed: the index column is vector(1024)
+KEPT_CALLS = 10_000  # the latest requests kept for a measurement; a service runs for long (BUG-049)
 Kind = Literal["query", "document"]
 _WORD = re.compile(r"[a-z0-9]+")
 
@@ -118,7 +120,7 @@ class Voyage:
         self._batch, self._max_chars, self._pause = batch, max_chars, pause
         self._sleep, self._clock = sleep, clock
         self._last: float | None = None  # when the last request was sent
-        self.calls: list[dict[str, Any]] = []  # tokens and seconds of each answered request (M5.5); never any text
+        self.calls: deque[dict[str, Any]] = deque(maxlen=KEPT_CALLS)  # tokens, seconds; never any text (M5.5)
         self._http = httpx.Client(
             base_url=self.URL,
             headers={"Authorization": f"Bearer {config.api_key}"},

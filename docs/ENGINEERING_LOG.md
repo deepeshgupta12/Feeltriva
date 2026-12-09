@@ -57,6 +57,7 @@ command output, not estimated.
 | BUG-046 | M6.4a1 (the test), seen after M4.3 | A test of the identity provider failed in CI now and then: `test_the_service_reads_a_real_token_of_the_provider` asked Zitadel for a token for a machine account at once after making its secret, and Zitadel sometimes answered 400. CI run 47287844628 of the documents-only commit `eaa8ffd` failed so; the runs before and after passed. The failure was not noticed for three days: that commit's CI run was not checked. Reproduced here: of 20 machine accounts, 2 were refused at once with `Errors.User.Machine.Secret.NotExisting` and given a token 0.25 s later. Zitadel stores a new secret before it can read it back. A fault of the test's helper, not of the service | Fixed in the commit after `551951c`: the helper waits up to 5 s while Zitadel answers exactly that error, and otherwise reports Zitadel's own reason (it reported only "400 Bad Request" before). The identity tests passed three times in a row here. From now on every pushed commit's CI run is checked, documents-only ones too |
 | BUG-047 | M4.4 | The gradient-boosted trees of M4.4 diverged on archive 15: validation top-1 23.30 % where logistic regression reached 99.69 % on the same features. On a sample of 20,000 training cases the same setting without a penalty on the leaf values (`l2_regularization` 0, scikit-learn's default) climbed to 99.7 % training accuracy and then fell to 56 % at learning rate 0.05 (round 50); filling unknown cells with -1 or using 64-bit numbers did not prevent it. Archive 15's cases are almost perfectly separable: as a model becomes sure, the curvature of the loss goes to zero and an unpenalised leaf value grows without bound | Fixed in M4.4: `l2_regularization` 1.0 in the trees' settings; on the same sample both learning rates then reach 99.6 to 99.7 % on validation without a fall. The setting is part of a run's identity, so the diverged run cannot pass for a new one; it and archive 14's two tree runs under the old setting were moved to `superseded/` beside the runs and are not chosen or carded. Every tree run was made again |
 | BUG-048 | M5.2 | The paced Voyage index run sent about 14 requests, then could not store what came back: the command read `MIGRATION_DATABASE_URL` from the environment only and fell back to the application's read-only login | Fixed: the address comes from the settings as in the other commands, and the index checks that it can write before anything is sent |
+| BUG-049 | M5.5 | The record of requests added to both adapters (tokens and seconds, for the measurements) grew by one entry with every request for as long as the service ran | Fixed before the service was restarted on it: only the latest 10,000 requests are kept |
 
 ## Entries
 
@@ -9433,4 +9434,18 @@ keyspace, in a run of 11 min 41 s instead of 7 to 8 with the Voyage index and an
 passed on their own (32 s), the node reported Normal, and the run again in full gave 684 passed, 1 skipped (by design)
 in 9 min 20 s; full output of both saved. Not a fault of this change; noted as a timing limit of the node under load.
 `detect_changes`: the two adapters and the records, low risk.
+
+### BUG-049 — The record of requests had no bound
+
+**Found** by reading the change of M5.5 part 1 (`02521fc`) after it was pushed: a running service keeps one provider
+for its life, and `calls` was a list that got one entry for every request. The service had not been restarted on that
+commit, so no running process was affected.
+
+**Fix.** `calls` keeps the latest `KEPT_CALLS` = 10,000 requests (a `deque` with a maximum length) in both adapters;
+the measurement reads a run of a few hundred. Tests written first and seen failing: after 10,005 requests, 10,000 are
+kept. Impact: `AnthropicProvider` and `Voyage` LOW (earlier today).
+
+**Tests actually run:** the adapter, harness and service tests touched 56 passed; ruff, mypy clean (114 files);
+SQLite 558 passed, 129 skipped; PostgreSQL with the archives, the object store, Cassandra and the identity provider
+686 passed, 1 skipped (by design) in 7 min 58 s. `detect_changes`: the two adapters and the harness's `main`.
 

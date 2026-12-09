@@ -164,3 +164,13 @@ def test_each_voyage_request_records_its_tokens_and_seconds():
     voyage.embed(["text"], "query")
     (call,) = voyage.calls
     assert (call["endpoint"], call["tokens"]) == ("/embeddings", 42) and call["seconds"] >= 0  # priced per endpoint
+
+
+def test_the_record_of_voyage_requests_is_bounded():
+    def answer(request):
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.0] * p.DIMENSION}]})
+
+    voyage = p.Voyage(ALLOWED, transport=httpx.MockTransport(answer))
+    for _ in range(p.KEPT_CALLS + 5):
+        voyage.embed(["text"], "query")
+    assert len(voyage.calls) == p.KEPT_CALLS

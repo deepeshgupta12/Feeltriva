@@ -180,3 +180,11 @@ def test_each_request_records_its_tokens_and_seconds_for_the_measurements():
     provider.extract("I have alpha", VOCAB)
     (call,) = provider.calls
     assert (call["input_tokens"], call["output_tokens"]) == (1200, 80) and call["seconds"] >= 0
+
+
+def test_the_record_of_requests_is_bounded_in_a_long_running_service():
+    """A service keeps one provider for its life: the record keeps the latest requests only (BUG-049)."""
+    provider = ap.AnthropicProvider(ALLOWED, client=Client(answer({"observations": []})))
+    for _ in range(ap.KEPT_CALLS + 5):
+        provider.extract("I have alpha", VOCAB)
+    assert len(provider.calls) == ap.KEPT_CALLS

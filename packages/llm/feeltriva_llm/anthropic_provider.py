@@ -25,6 +25,7 @@ import json
 import logging
 import re
 import time
+from collections import deque
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
@@ -46,6 +47,7 @@ log = logging.getLogger("feeltriva.llm")
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 MAX_TOKENS = 16000
+KEPT_CALLS = 10_000  # the latest requests kept for a measurement; a service runs for long (BUG-049)
 PRESENCE = ("present", "absent", "uncertain")
 EXPERIENCER = ("self", "other")
 # A code of an outside vocabulary written as a prefix and a number ("HP:0001945", "MONDO:0005015"): never shown (E63).
@@ -159,7 +161,7 @@ class AnthropicProvider:
         check_allowed(config)  # before any client exists: refused, nothing is made and nothing is sent
         self._model = config.model
         self.version = f"anthropic:{config.model}"
-        self.calls: list[dict[str, Any]] = []  # tokens and seconds of each request (M5.5); never any text
+        self.calls: deque[dict[str, Any]] = deque(maxlen=KEPT_CALLS)  # tokens, seconds; never any text (M5.5)
         self._client = (
             client
             if client is not None
