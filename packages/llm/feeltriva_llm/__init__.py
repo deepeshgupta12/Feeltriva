@@ -126,3 +126,10 @@ class Explainer(Protocol):
     version: str
 
     def explain(self, assessment: Mapping[str, object], evidence: Sequence[EvidenceItem]) -> ExplanationResult: ...
+
+
+def stated_absent(message: str, end: int) -> bool:
+    """Whether the person's own words say "no" to what is quoted, ending at `end`: a negation in the quote or before
+    it in the same clause ("no fever", "I do not have fever"). A model may only mark a detail absent on such words; a
+    hidden instruction to mark everything absent cannot (M5.4, E149)."""
+    return _NEGATED.search(message[:end]) is not None

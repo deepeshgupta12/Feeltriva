@@ -37,11 +37,11 @@ class Writer:
         return ExplanationResult(tuple(ExplainedSentence(t, ids) for t, ids in self.outcome), "stand-in")
 
 
-def _served(settings, db, api: Api, writer: Writer | None) -> Api:
+def _served(settings, db, api: Api, writer: Writer | None, excerpt: str = EXCERPT) -> Api:
     container = build_container(settings, db)
     service = container.assessments
     bundle = service._bundle.model_copy(
-        update={"evidence": [e.model_copy(update={"excerpt": EXCERPT}) for e in service._bundle.evidence]}
+        update={"evidence": [e.model_copy(update={"excerpt": excerpt}) for e in service._bundle.evidence]}
     )
     service._evidence = BundleEvidenceProvider(bundle, clinical_mode=False)
     service._explainer = writer

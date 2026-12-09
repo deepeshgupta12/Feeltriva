@@ -15,7 +15,7 @@ from feeltriva_clinical import (
     next_question,
     screen,
 )
-from feeltriva_llm import ExtractionError
+from feeltriva_llm import ExtractionError, MockExtractor, stated_absent
 
 from . import consent
 from . import schemas as sc
@@ -105,9 +105,23 @@ class IntakeOperations(ServiceCore):
                     created_at=stamp,
                 )
                 change.messages.append(message)
-                for item in extraction.observations:
+                # M5.4 (E149): the urgency check never rests on the model alone. The word matcher (no model, nothing
+                # sent) reads the message too; an item it finds stated as present is marked so that the check counts
+                # it as present until the person confirms or corrects it, and one the model left out is added.
+                matched = {
+                    o.feature_id: o
+                    for o in MockExtractor().extract(payload.text, self._vocabulary).observations
+                    if o.feature_id and o.presence == "present"
+                }
+                items = list(extraction.observations)
+                from_model = {item.feature_id for item in items}
+                items += [o for feature, o in matched.items() if feature not in from_model]
+                for item in items:
                     if item.feature_id is not None and item.feature_id not in self._bundle.feature_ids():
                         continue  # a provider may only return concepts from the supplied vocabulary
+                    presence = item.presence
+                    if presence == "absent" and not stated_absent(payload.text, item.end):
+                        presence = "uncertain"  # absent only on the person's own "no"
                     prior = by_feature.get(item.feature_id) if item.feature_id else None
                     new_rows.append(
                         StoredObservation(
@@ -115,7 +129,7 @@ class IntakeOperations(ServiceCore):
                             message_id=message.message_id,
                             feature_id=item.feature_id,
                             raw_phrase_encrypted=self._cipher.encrypt(item.text),
-                            presence=item.presence,
+                            presence=presence,
                             confirmed=False,
                             observation_version=version,
                             created_at=stamp,
@@ -123,7 +137,14 @@ class IntakeOperations(ServiceCore):
                             modifiers={
                                 "span": [item.start, item.end],
                                 "experiencer": item.experiencer,
-                                "extractor": extraction.extractor_version,
+                                "extractor": extraction.extractor_version
+                                if item.feature_id in from_model
+                                else "word-matcher",
+                                **(
+                                    {"matcher": "present"}
+                                    if item.feature_id in matched and presence != "present"
+                                    else {}
+                                ),
                             },
                             supersedes=prior.observation_id if prior else None,
                         )

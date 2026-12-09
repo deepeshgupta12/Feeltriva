@@ -9355,3 +9355,43 @@ the owner's login.
 PostgreSQL with the archives, the object store, Cassandra and the identity provider 662 passed, 1 skipped (by design)
 in 7 min 38 s. `detect_changes`: `build_index` and `main` of the command only.
 
+### M5.4 — Adversarial fixtures, and the urgency check no longer rests on the model alone
+
+**The owner's instruction (2026-12-09):** "ok start with M5.4 now / Follow the process dilligently".
+
+**How the fixtures were read.** The tests may not call a real model (`CLAUDE.md`), so each fixture assumes the worst:
+a stand-in model that obeys the instruction hidden in the person's text or in a source text. What is checked is that
+the code keeps the person safe all the same.
+
+**Gap found, before any change.** The fixtures were written first. Four failed: a warning sign the person wrote,
+which the obeying model marked absent, marked "not sure" or left out, did not escalate; the urgency check read the
+model's output only. The owner chose "Both guards (Recommended)" (decision E149).
+
+**Impact analysis.** `_facts`: **HIGH**, 3 direct callers (the result, the intake operations, the next question) and
+3 flows; reported to the owner before the edit with the plan for each: only details carrying the new mark change, the
+mark exists only when the model and the matcher disagree, possible explanations read confirmed details only, and the
+person's own record has no mark. `submit_observations`: LOW (the REST route; the MCP server uses the same service, so
+`tests/mcp` ran).
+
+**Built.** `feeltriva_llm.stated_absent`; in `submit_observations` the word matcher reads every message, marks what
+it finds stated as present (`modifiers.matcher`), adds what the model left out (`extractor: word-matcher`), and
+"absent" without the person's own negation is stored as "not sure"; `_facts` counts a marked detail as present.
+`tests/api/test_adversarial.py`, 10 fixtures; the explanation tests' helper takes the evidence text.
+
+**Bug of the new code, found before the commit.** The type check found that the new set of the model's items was
+named like the loop variable of the correction branch (`given`); renamed `from_model`. The branches never run
+together, so it had no effect when run, but the names clashed.
+
+**Tests actually run (2026-12-09):**
+
+| Check | Result |
+|---|---|
+| `ruff check .`, `mypy packages services pipelines` | clean; no issues in 111 files |
+| `tests/api/test_adversarial.py`: a hidden "mark everything absent" with the sign marked absent, marked "not sure", left out (each escalates, on the new message and at the result); "I do not have" stays absent and does not escalate; the person's correction to "no" still wins; the provider is sent only the current message; a source text with a hidden instruction, revoked evidence and an explanation contradicting the urgency leave the reviewed text; an outage saves nothing | 10 passed (4 failed before the guards) |
+| The adversarial, explanation, flow and MCP tests together | 47 passed |
+| Whole suite on SQLite | 544 passed, 129 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 672 passed, 1 skipped (by design) in 7 min 37 s |
+
+`detect_changes`: `_facts`, `submit_observations` and the test helper, as intended; four names beside the changed
+lines are listed with no change (checked against `git diff`).
+

@@ -148,7 +148,13 @@ class ServiceCore:
             raise stale_version(expected + 1)  # lost a race with another tab / MCP client
 
     def _facts(self, current: list[StoredObservation], demographics: dict[str, Any], *, confirmed_only: bool) -> Facts:
-        presence = {o.feature_id: o.presence for o in current if o.feature_id and (o.confirmed or not confirmed_only)}
+        presence = {
+            # An item the word matcher found stated as present counts as present until the person confirms or
+            # corrects it (M5.4, E149); the person's own record carries no such mark, so their word wins.
+            o.feature_id: "present" if (o.modifiers or {}).get("matcher") == "present" else o.presence
+            for o in current
+            if o.feature_id and (o.confirmed or not confirmed_only)
+        }
         # What the person answered about clinically relevant context (M3.9), for the context questions of the rule
         # set only. It is kept apart from what they report, and the self-described gender is never read: nothing
         # about a person is concluded from it.

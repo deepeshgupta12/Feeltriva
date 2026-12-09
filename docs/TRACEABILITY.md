@@ -21,22 +21,22 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M5.3 (2026-12-09).
+Last updated after sub-step M5.4 (2026-12-09).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
 | Functional requirements | 7 | 11 | 0 | 0 | 0 |
 | Data | 52 | 8 | 0 | 0 | 0 |
-| Architecture | 19 | 12 | 3 | 0 | 0 |
+| Architecture | 20 | 12 | 2 | 0 | 0 |
 | Model training and testing | 16 | 5 | 1 | 2 | 1 |
 | Test and evaluation layers | 2 | 8 | 1 | 0 | 0 |
 | Contracts and repository | 10 | 8 | 2 | 0 | 0 |
 | Backlog milestones | 3 | 1 | 5 | 0 | 0 |
 | Frontend prompt | 10 | 5 | 0 | 0 | 0 |
 | Other requirements | 1 | 2 | 3 | 2 | 3 |
-| **Total** | **120** | **60** | **15** | **4** | **4** |
+| **Total** | **121** | **60** | **14** | **4** | **4** |
 
-Of 203 traced requirements, 120 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.3 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
+Of 203 traced requirements, 121 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.4 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
 
 ## 1. Functional requirements (`docs/01` §2)
 
@@ -179,7 +179,7 @@ Of 203 traced requirements, 120 are done and 4 were closed by an owner decision.
 | S5 | Provider tracing off by default; provider terms documented before sending health text | Partial | No tracing exists; the adapter refuses without `LLM_DATA_TERMS_RECORD`, the owner's record of the terms review (M5.1). The review itself is not recorded yet | M5.1 |
 | S6 | No training on assessment data without separate consent | Partial | Nothing is trained on. The separate consent is recorded with each session, off unless given, and stays optional by the owner's decision (M3.16, E115). Nothing reads it yet | M3.16; L1 |
 | S7 | Retention chosen and tested through backup expiry; no promise of instant erasure | Partial | 30 days, decided by the owner (E33) and stated in the terms. Built for the store in use (PostgreSQL): the running service deletes what is older, once a day, and a test holds 31 days against 29.9; backup files of conversation tables in the backup folder go with them (M3.16, M3.16b). The receipt wording is honest. Since C8 and C9 the conversation is on Cassandra, which removes it 30 days after its start by itself, with its own copies of removed tables; the service's daily run takes the conversation's number off audit records older than 30 days. Not done: backups held outside the backup folder or by a hosting provider; a copy of the node's files taken by hand (the backup command of C11) | M3.16, M3.16b; C8, C9; C11, M6.4 |
-| S8 | Prompt injection cannot override rules or expose another session | Missing | No LLM in the loop yet; no fixtures | M5.4 |
+| S8 | Prompt injection cannot override rules or expose another session | Done | Adversarial fixtures with a model that obeys the hidden instruction (M5.4, `tests/api/test_adversarial.py`): a warning sign the person wrote still escalates (the word matcher backs up the urgency check; "absent" only on the person's own "no", E149); a provider is sent only the current message; an explanation led astray by a source text, revoked evidence or a contradiction leaves the reviewed text (M5.3) | M5.4 |
 | S9 | Incident response and access audit trails | Partial | Audit events exist. No incident plan | **M6.6 new** |
 
 ## 4. Model training and testing (`docs/01` §7, `docs/02`)
@@ -224,7 +224,7 @@ Of 203 traced requirements, 120 are done and 4 were closed by an owner decision.
 | RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Partial | Gold passages, retired, pending and expired passages and an incompatible age tested in M5.2. Since M5.3: an explanation contradicting the urgency, a citation not given and a claim its citation does not support. Contradicting evidence items told apart: missing | M5 |
 | API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Done | Rate limit tests since M3.13; transport auth tests since M3.11 (11 tests over a real local socket) | M3.11, M3.13 |
 | Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices: the owner reported them fine on 2026-12-09 (E147) | M3.14, M3.15, M3.15a |
-| Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test. Retention and deletion have tests since M3.16 and M3.16b | M5.4, C8 |
+| Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection in the person's text and in source text tested since M5.4; export scope tested. Retention and deletion have tests since M3.16 and M3.16b. Not tested: SSRF, secret leakage | M5.4, C8 |
 | Operations | Provider outage, queue failure, restore, model rollback, kill switch, stale index, migration rollback | Partial | All except provider outage and migration rollback | M6.4, M6.5, L9 |
 | Harness | pytest, contract tests, Playwright, redacted evaluation harness | Partial | `evaluations/` is empty | **M5.6 new** |
 
