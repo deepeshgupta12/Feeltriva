@@ -68,6 +68,31 @@ def test_extraction_is_scored_and_a_failure_counts_against_it():
     assert run["failures"] == ["c"] and run["scores"]["time"]["recall"] == 1.0
 
 
+def test_a_resumed_run_scores_the_cases_already_answered_with_the_new_ones():
+    cases = [
+        {"id": "a", "text": "I have a cough", "items": [ev_item(["cough"])]},
+        {"id": "c", "text": "a rash", "items": [ev_item(["rash"])]},
+    ]
+    earlier = {
+        "scores": {},
+        "failures": ["c"],
+        "cases": [
+            {
+                "id": "a",
+                "category": None,
+                "gold": cases[0]["items"],
+                "predicted": [ev_item(["cough"]) | {"name": "cough"}],
+            },
+            {"id": "c", "category": None, "gold": cases[1]["items"], "predicted": []},
+        ],
+    }
+    reader = Reader({"a rash": [("rash", "f3", "present", None)]})
+    run = ev.run_extraction(reader, cases, VOCAB, NAMES, earlier=earlier)
+    assert len(reader.calls) == 1  # only the case that had failed is sent again
+    assert run["scores"]["items"]["tp"] == 2 and run["failures"] == []
+    assert [c["id"] for c in run["cases"]] == ["a", "c"]
+
+
 def ev_item(names, presence="present", experiencer="self", time=False):
     return {"names": names, "presence": presence, "experiencer": experiencer, "time": time}
 

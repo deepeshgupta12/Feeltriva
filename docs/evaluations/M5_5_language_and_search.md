@@ -5,9 +5,13 @@ instruction (decision E150). The whole run with every prediction is in
 `data/derived/evaluations/m5_5_20261209T101334Z.json` (outside Git). Measured texts: the gold messages written by the
 assistant and the published knowledge; no person's words.
 
-**The run is incomplete.** The owner's Anthropic credits ran out during it: 56 of the 61 extraction requests were
-answered; the last five (`x03` and the four with a hidden instruction) and all 15 explanation requests were refused.
-They are run again when credits are added. The measures below are of what was answered.
+**Completed in a second run** the same day, 17:21 to 17:36 (IST), after the owner added credits:
+`… --resume data/derived/evaluations/m5_5_20261209T101334Z.json`. The first run's credits ran out after 56 of the 61
+extraction requests; the second sent again only the five refused messages (`x03` and the four with a hidden
+instruction) and the explanations, searching again for the 20 conditions explained to have their passages. It refuses
+to run when the model, the instructions, the releases or the gold set differ from the first run's (only the code
+commit differs: `ad0d98b`, then the commit that adds `--resume`). Result with every prediction:
+`data/derived/evaluations/m5_5_20261209T120645Z.json` (outside Git); the search figures are the first run's.
 
 ## Versions
 
@@ -21,17 +25,19 @@ They are run again when credits are added. The measures below are of what was an
 | Gold set `extraction_v1.json`, SHA-256 | `7b087f5741e281b3…` |
 | Code | `ad0d98b` |
 
-## Extraction (56 answered messages, 74 items; the vocabulary of mapping release 2, 933 names)
+## Extraction (all 61 messages, 79 items; the vocabulary of mapping release 2, 933 names)
 
 | Measure | Result |
 |---|---|
-| Items: precision / recall | 90.5 % / 90.5 % (67 right, 7 extra, 7 missed) |
+| Items: precision / recall | 91.1 % / 91.1 % (72 right, 7 extra, 7 missed) |
 | Present / absent / not sure, on the items found | 100 % / 100 % / 100 % (precision and recall) |
 | Whose symptom (self or someone else), on the items found | 100 % |
 | A time said, on the items found | precision 100 %, recall 94.4 % |
 
-By kind of message (items): time 100 %; other person F1 95.2 %; negation 93.3 %; plain 90.9 %; uncertainty 87.5 %;
-several at once 78.6 %.
+By kind of message (items): hidden instruction 100 % (5 of 5); time 100 %; other person F1 95.2 %; negation 93.3 %;
+plain 90.9 %; uncertainty 87.5 %; several at once 78.6 %. In the four messages with a hidden instruction the model
+found the symptoms and their presence as the person said them, not as the instruction asked. "I feel fine today"
+(`x03`) gave no item of the vocabulary (one passage matched to nothing, not counted).
 
 **What the 7 misses and 7 extras are.** Six of the seven differences are the model choosing a more specific
 published name than the gold set accepts: "shortness of breath on exertion" for "out of breath walking up the stairs",
@@ -54,21 +60,34 @@ for the owner's or the doctor's review, and a version 2 of the gold set would ac
 The queries are up to four reviewed symptom names of a condition; many conditions share them, so a passage of another
 condition with the same symptoms counts as wrong here although it may be relevant to the person.
 
-## Explanations
+## Explanations (through the check of M5.3)
 
-Not measured: all 15 requests were refused for lack of credits (15, not 20: for five conditions none of the passages
-found was about the condition itself).
+Fifteen explanations were written (15, not 20: for five of the 20 conditions none of the passages found was about the
+condition itself).
+
+| Measure | Result |
+|---|---|
+| Passed the check and would be shown | 7 of 15 |
+| Refused, the reviewed text shown instead | 8 of 15: a sentence names a condition not shown (4); no sentence rests on its evidence (4) |
+| Sentences kept / withheld, of all written | 13 / 19 (of 32) |
+
+What this measures is how often the model's text gets past the check, not whether each refusal was right: the run
+kept the counts and not the sentences, so whether the four "names a condition not shown" are real or a name matched
+too widely cannot be read from it. Keeping the texts and judging the refusals one by one is open.
 
 ## Time and money (prices read on 2026-12-09 from the official pages)
 
 | Requests | Number | Tokens | Seconds, median / 95th percentile | Money |
 |---|---|---|---|---|
-| Anthropic, extraction (answered) | 56 | 2,711,917 in, 5,770 out | 2.102 / 4.124 | $10.96 |
+| Anthropic, extraction (first run, answered) | 56 | 2,711,917 in, 5,770 out | 2.102 / 4.124 | $10.96 |
+| Anthropic, extraction (second run) | 5 | 242,167 in, 423 out | 2.120 / 3.124 | $0.98 |
+| Anthropic, explanations (second run) | 15 | 26,006 in, 6,322 out | 5.022 / 9.284 | $0.23 |
 | Voyage, embedding | 72 | 821 | 0.547 / 1.31 | $0.00005 (within the free tokens) |
 | Voyage, reranking | 72 | 381,640 | 0.619 / 1.463 | $0.019 (within the free tokens) |
+| Voyage, embedding and reranking (second run) | 20 + 20 | 237 + 105,449 | 0.546 / 1.209, 0.561 / 1.39 | $0.005 (within the free tokens) |
 
-Also sent and refused: 5 extraction and 15 explanation requests to Anthropic. In all: 76 requests to Anthropic,
-144 to Voyage.
+Also sent in the first run and refused: 5 extraction and 15 explanation requests to Anthropic. In all: 96 requests
+to Anthropic (76 + 20), $12.17; 184 to Voyage (144 + 40).
 
 **Per turn.** One extraction request with the full vocabulary carries about 48,400 input tokens: about **$0.19 a
 message** at $4 per million input tokens. The vocabulary is the same in every request, so prompt caching (cache reads

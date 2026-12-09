@@ -2,6 +2,7 @@
 
     uv run python -m evaluations.language                       # search with the mock only; sends nothing
     uv run python -m evaluations.language --online --prices F   # also the real models; every request counted
+    ... --online --prices F --resume RUN                        # only what an earlier run's provider refused
 
 Measured:
 - extraction (the Anthropic adapter, as the service calls it) on `gold/extraction_v1.json`, with the vocabulary of the
@@ -46,10 +47,19 @@ def load_gold(path: Path = GOLD) -> dict[str, Any]:
 
 # ---- extraction ----------------------------------------------------------------------------------------------------
 def run_extraction(
-    extractor: Any, cases: Sequence[dict[str, Any]], vocabulary: list[VocabularyTerm], names: dict[str, str]
+    extractor: Any,
+    cases: Sequence[dict[str, Any]],
+    vocabulary: list[VocabularyTerm],
+    names: dict[str, str],
+    earlier: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
+    """With `earlier` (the extraction of an earlier run), only the cases that failed there are sent again."""
+    answered = {} if earlier is None else {c["id"]: c for c in earlier["cases"] if c["id"] not in earlier["failures"]}
     scored, failures = [], []
     for case in cases:
+        if case["id"] in answered:
+            scored.append(answered[case["id"]])
+            continue
         try:
             result = extractor.extract(case["text"], vocabulary)
             predicted = [
@@ -247,7 +257,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="evaluations.language", description=__doc__.split("\n")[0])
     parser.add_argument("--online", action="store_true", help="also measure the real models (sends requests)")
     parser.add_argument("--prices", type=Path, help="JSON: per model, prices per million tokens, with the source")
+    parser.add_argument(
+        "--resume",
+        type=Path,
+        help="an earlier online run: send again only its failed extractions, and the explanations",
+    )
     args = parser.parse_args(argv)
+    if args.resume and not args.online:
+        parser.error("--resume needs --online")
+    earlier = json.loads(args.resume.read_text()) if args.resume else None
     settings = Settings()
     prices = json.loads(args.prices.read_text()) if args.prices else None
     engine = create_engine(settings.database_url)
@@ -297,7 +315,15 @@ def main(argv: Sequence[str] | None = None) -> int:
         provider = build_extractor(settings)
         voyage, reranker = retrieval.providers(settings, True, max_chars=10000, pause=21.0)
         model, embedding, rerank = settings.llm_model_id, settings.embedding_model_id, settings.rerank_model_id
-        report["extraction"] = run_extraction(provider, gold["cases"], vocabulary, names)
+        if earlier is not None:
+            now = versions(model=model, embedding=embedding, rerank=rerank, mapping=mapping, knowledge=release)
+            differ = sorted(k for k in now if k != "commit" and now[k] != earlier["versions"].get(k))
+            if differ:
+                raise SystemExit(f"the earlier run measured something else ({', '.join(differ)}): run it whole")
+            report["resumed_from"] = {"file": args.resume.name, "requests": earlier["requests"]}
+        report["extraction"] = run_extraction(
+            provider, gold["cases"], vocabulary, names, earlier=earlier["extraction"] if earlier else None
+        )
         extraction_calls = list(provider.calls)  # type: ignore[attr-defined]
         with engine.connect() as cx:
             online_queries = search_queries(cx, release, embedding)
@@ -309,7 +335,12 @@ def main(argv: Sequence[str] | None = None) -> int:
             best[query] = [(p.chunk_id, p.text, p.condition_id) for p in result.passages]
             return [p.condition_id for p in result.passages]
 
-        report["search_online"] = run_search(online_queries, found)
+        if earlier is None:
+            report["search_online"] = run_search(online_queries, found)
+        else:  # measured already; searched again only for the passages the explanations are written from
+            report["search_online"] = earlier["search_online"]
+            for q in online_queries[:EXPLAINED]:
+                found(q["query"])
         chosen = [  # the three best passages found about the condition itself
             {
                 "condition": q["condition"],

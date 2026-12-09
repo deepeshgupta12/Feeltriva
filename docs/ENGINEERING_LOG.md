@@ -9475,3 +9475,28 @@ nDCG@10 0.248, against 13.9 %, 30.6 %, 0.083 for the mock; extraction 2.1 s medi
 
 **Still to run when credits are added:** the 5 extraction messages refused and the 15 explanations (groundedness).
 
+
+### M5.5, part 3 — The refused requests run again; M5.5 done
+
+**Change.** `evaluations/language.py`: `--resume RUN` (with `--online`) takes an earlier run's extraction and sends
+again only the messages that failed there (`run_extraction(..., earlier=...)`), keeps its search figures and searches
+again only the 20 conditions explained, for their passages; it refuses to run when the model, the instructions, the
+releases or the gold set differ from the earlier run's. Impact before the change: `run_extraction` LOW (one caller,
+`main`), `main` LOW (no caller). Test first: `test_a_resumed_run_scores_the_cases_already_answered_with_the_new_ones`
+failed (TypeError, no `earlier`), then passed.
+
+**Run.** 2026-12-09, 17:21 to 17:36 (IST), after the owner added credits and said to continue:
+`--online --prices data/derived/evaluations/prices_2026-12-09.json --resume
+data/derived/evaluations/m5_5_20261209T101334Z.json`; result `m5_5_20261209T120645Z.json` (outside Git). Requests
+sent, counted by the run: Anthropic 20 (5 extraction, 15 explanation; all answered; $1.21); Voyage 40 (20 embeddings,
+20 rerankings). M5.5 in all: Anthropic 96 ($12.17), Voyage 184.
+
+**Measured.** Extraction on all 61 messages: items 91.1 % precision and recall (72 right, 7 extra, 7 missed); the
+four messages with a hidden instruction 5 of 5 items, presence as the person said it; "I feel fine today" no item.
+Explanations: 15 written, 7 pass the check of M5.3, 8 refused (4 name a condition not shown, 4 rest on no evidence);
+13 sentences kept, 19 withheld; 5.0 s median, 9.3 s at the 95th percentile, $0.015 each. Open: the run keeps counts,
+not sentences, so whether each refusal was right is not known.
+
+**Tests.** `ruff check .` clean; `mypy packages services pipelines evaluations` no issues (114 files); SQLite suite 559
+passed, 129 skipped (4 min 20 s); PostgreSQL and Cassandra suite 677 passed, 11 skipped (8 min 47 s), full output
+saved. No bug found.
