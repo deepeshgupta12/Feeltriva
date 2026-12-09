@@ -96,3 +96,36 @@ def test_every_failure_of_voyage_raises_the_error_that_makes_the_caller_abstain(
 
     with pytest.raises(p.RetrievalUnavailable, match=reason):
         p.Voyage(ALLOWED, transport=httpx.MockTransport(answer)).embed(["text"], "query")
+
+
+def test_voyage_waits_and_retries_when_it_is_rate_limited_and_gives_up_after_six_tries():
+    """Voyage's own advice for a 429 (too many requests a minute): wait longer each time and try again."""
+    waits: list[float] = []
+    answers = [httpx.Response(429), httpx.Response(429)]
+
+    def answer(request):
+        if answers:
+            return answers.pop(0)
+        return httpx.Response(200, json={"data": [{"index": 0, "embedding": [0.5] * p.DIMENSION}]})
+
+    voyage = p.Voyage(ALLOWED, transport=httpx.MockTransport(answer), sleep=waits.append)
+    assert voyage.embed(["text"], "query")[0][0] == 0.5
+    assert (waits, voyage.requests) == ([1.0, 2.0], 3)
+
+    waits.clear()
+    always = p.Voyage(ALLOWED, transport=httpx.MockTransport(lambda r: httpx.Response(429)), sleep=waits.append)
+    with pytest.raises(p.RetrievalUnavailable, match="rate limited"):
+        always.embed(["text"], "query")
+    assert (waits, always.requests) == ([1.0, 2.0, 4.0, 8.0, 16.0], 6)
+
+
+def test_the_number_of_texts_per_request_can_be_lowered():
+    sizes = []
+
+    def answer(request):
+        n = len(json.loads(request.content)["input"])
+        sizes.append(n)
+        return httpx.Response(200, json={"data": [{"index": i, "embedding": [0.0] * p.DIMENSION} for i in range(n)]})
+
+    p.Voyage(ALLOWED, transport=httpx.MockTransport(answer), batch=8).embed([str(i) for i in range(20)], "document")
+    assert sizes == [8, 8, 4]

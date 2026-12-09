@@ -284,7 +284,7 @@ def search(
     return SearchResult(release, embedder.model, passages, tuple(linked))
 
 
-def providers(settings: Settings, online: bool) -> tuple[Embedder, Reranker]:
+def providers(settings: Settings, online: bool, batch: int = 128) -> tuple[Embedder, Reranker]:
     """The mock, or Voyage when it is configured and the command was run with --online (E98)."""
     if settings.embedding_provider == "mock":
         return MockEmbedder(), MockReranker()
@@ -297,7 +297,8 @@ def providers(settings: Settings, online: bool) -> tuple[Embedder, Reranker]:
             rerank_model=settings.rerank_model_id,
             allow_external_health_data=settings.allow_external_health_data_processing,
             data_terms_record=settings.embedding_data_terms_record,
-        )
+        ),
+        batch=batch,
     )
     return voyage, voyage
 
@@ -307,6 +308,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
     index = sub.add_parser("index")
     index.add_argument("--online", action="store_true")
+    index.add_argument("--batch", type=int, default=128, help="texts per request to Voyage (lower for a low limit)")
     find = sub.add_parser("search")
     find.add_argument("query")
     find.add_argument("--age", type=int)
@@ -314,22 +316,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     find.add_argument("--online", action="store_true")
     args = parser.parse_args(argv)
     settings = Settings()
-    embedder, reranker = providers(settings, args.online)
-    if args.command == "index":
-        url = os.environ.get("MIGRATION_DATABASE_URL") or settings.database_url
-        engine = create_engine(url)
-        with engine.connect() as cx:
-            release = current_release(cx)
-        if release is None:
-            print("no knowledge release is current: nothing to index")
-            return 1
-        print(json.dumps({"release": release, "model": embedder.model, **build_index(engine, embedder, release)}))
-    else:
-        with create_engine(settings.database_url).connect() as cx:
-            result = search(cx, embedder, reranker, args.query, age_years=args.age, top=args.top)
-        print(json.dumps(asdict(result), indent=1, ensure_ascii=False))
-    if isinstance(embedder, Voyage):
-        print(f"requests sent to Voyage AI: {embedder.requests}", file=sys.stderr)
+    embedder, reranker = providers(settings, args.online, getattr(args, "batch", 128))
+    try:
+        if args.command == "index":
+            url = os.environ.get("MIGRATION_DATABASE_URL") or settings.database_url
+            engine = create_engine(url)
+            with engine.connect() as cx:
+                release = current_release(cx)
+            if release is None:
+                print("no knowledge release is current: nothing to index")
+                return 1
+            print(json.dumps({"release": release, "model": embedder.model, **build_index(engine, embedder, release)}))
+        else:
+            with create_engine(settings.database_url).connect() as cx:
+                result = search(cx, embedder, reranker, args.query, age_years=args.age, top=args.top)
+            print(json.dumps(asdict(result), indent=1, ensure_ascii=False))
+    finally:  # counted also when a run fails (E98)
+        if isinstance(embedder, Voyage):
+            print(f"requests sent to Voyage AI: {embedder.requests}", file=sys.stderr)
     return 0
 
 

@@ -11,7 +11,8 @@ from __future__ import annotations
 import hashlib
 import math
 import re
-from collections.abc import Sequence
+import time
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
@@ -97,13 +98,21 @@ class Voyage:
     """Embedding and reranking by Voyage AI. `requests` counts what was sent, for the report of a run."""
 
     URL = "https://api.voyageai.com/v1"
-    BATCH = 128  # texts per embedding request: well under 1,000 texts and 320K tokens for passages of 2,000 characters
+    TRIES = 6  # on 429 (too many requests a minute), Voyage's advice: wait 1, 2, 4 … seconds and try again
 
-    def __init__(self, config: VoyageConfig, transport: httpx.BaseTransport | None = None) -> None:
+    def __init__(
+        self,
+        config: VoyageConfig,
+        transport: httpx.BaseTransport | None = None,
+        *,
+        batch: int = 128,  # texts per embedding request; lower it for an account with a low limit per minute
+        sleep: Callable[[float], None] = time.sleep,
+    ) -> None:
         check_allowed(config)
         self.model = config.embedding_model
         self.rerank_model = config.rerank_model
         self.requests = 0
+        self._batch, self._sleep = batch, sleep
         self._http = httpx.Client(
             base_url=self.URL,
             headers={"Authorization": f"Bearer {config.api_key}"},
@@ -113,8 +122,8 @@ class Voyage:
 
     def embed(self, texts: Sequence[str], kind: Kind) -> list[list[float]]:
         vectors: list[list[float]] = []
-        for start in range(0, len(texts), self.BATCH):
-            batch = list(texts[start : start + self.BATCH])
+        for start in range(0, len(texts), self._batch):
+            batch = list(texts[start : start + self._batch])
             body = {"input": batch, "model": self.model, "input_type": kind, "output_dimension": DIMENSION}
             data = self._post("/embeddings", body)
             try:
@@ -139,13 +148,20 @@ class Voyage:
         return [by_index[i] for i in range(len(documents))]
 
     def _post(self, path: str, body: dict[str, Any]) -> list[dict[str, Any]]:
-        self.requests += 1
-        try:
-            response = self._http.post(path, json=body)
-        except httpx.TimeoutException as exc:
-            raise RetrievalUnavailable("Voyage did not answer in time") from exc
-        except httpx.HTTPError as exc:
-            raise RetrievalUnavailable("Voyage could not be reached") from exc
+        for attempt in range(self.TRIES):
+            if attempt:
+                self._sleep(2.0 ** (attempt - 1))
+            self.requests += 1
+            try:
+                response = self._http.post(path, json=body)
+            except httpx.TimeoutException as exc:
+                raise RetrievalUnavailable("Voyage did not answer in time") from exc
+            except httpx.HTTPError as exc:
+                raise RetrievalUnavailable("Voyage could not be reached") from exc
+            if response.status_code != 429:
+                break
+        else:
+            raise RetrievalUnavailable(f"Voyage rate limited every one of {self.TRIES} tries")
         if response.status_code != 200:
             raise RetrievalUnavailable(f"Voyage answered with status {response.status_code}")
         try:

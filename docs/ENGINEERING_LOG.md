@@ -9252,3 +9252,26 @@ terms. The service does not search yet (M5.3, M5.7). Search quality is measured 
 
 `detect_changes` before the commit: low risk, no affected flow. The settings next to the added lines are listed as
 touched with identical bodies, and `apps/web/README.md` with no change (checked against `git diff`).
+
+### M5.2 follow-up — Voyage refused the index run with 429; waiting and smaller batches
+
+**The run.** The owner set the Voyage key and asked for the index to be built ("Yes, run it now"). Requests sent to
+Voyage's API on 2026-12-09, all counted:
+- `retrieval index --online`, batches of 128 passages (about 35,000 tokens): 1 request, refused with 429;
+- one embedding of the word "test", to see whether the key and model work: 1 request, answered;
+- `retrieval index --online --batch 16`, with waiting: 8 requests; some answered, then six in a row refused although
+  the waits between them grew from 1 to 16 seconds. Nothing was stored: a passage is written in groups of 128.
+
+10 requests in all, no vector stored. Voyage's page of rate limits gives its limits from Tier 1, which needs a payment
+method (voyage-4: 8M tokens and 2,000 requests a minute); for an account without one it gives none. What was seen fits
+a limit of a few requests a minute. The owner's free tokens are a total, not a rate. The owner is asked how to go on.
+
+**Changed.** `Voyage` waits 1, 2, 4, 8, 16 seconds after a 429 and tries again, six tries in all (Voyage's advice:
+exponential backoff); `batch` sets the texts per request; `retrieval index --batch N`; the command prints the number of
+requests sent also when the run fails. Impact: `Voyage` LOW (no caller outside the new code), `build_index` LOW (the
+command). Two tests written first and seen failing, then passing.
+
+**Tests actually run:** unit 17 passed; ruff and mypy clean (110 files); whole suite on SQLite 514 passed, 128 skipped;
+on PostgreSQL with the archives, the object store, Cassandra and the identity provider 641 passed, 1 skipped (by
+design) in 7 min 54 s. `detect_changes`: the adapter, `providers` and the command's `main`, as intended.
+
