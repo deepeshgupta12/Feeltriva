@@ -61,7 +61,7 @@ jobs:
       - name: Lint
         run: uv run ruff check .
       - name: Type check
-        run: uv run mypy packages services pipelines
+        run: uv run mypy packages services pipelines evaluations
       - name: Tests on SQLite, with conversations kept in memory
         # Tests marked `archives` need the source ZIPs, which are never committed.
         run: uv run pytest -m "not archives"

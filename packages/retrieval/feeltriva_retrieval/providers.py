@@ -118,6 +118,7 @@ class Voyage:
         self._batch, self._max_chars, self._pause = batch, max_chars, pause
         self._sleep, self._clock = sleep, clock
         self._last: float | None = None  # when the last request was sent
+        self.calls: list[dict[str, Any]] = []  # tokens and seconds of each answered request (M5.5); never any text
         self._http = httpx.Client(
             base_url=self.URL,
             headers={"Authorization": f"Bearer {config.api_key}"},
@@ -169,7 +170,7 @@ class Voyage:
                 self._sleep(2.0 ** (attempt - 1))
             if self._last is not None and (wait := self._pause - (self._clock() - self._last)) > 0:
                 self._sleep(wait)
-            self._last = self._clock()
+            self._last = started = self._clock()
             self.requests += 1
             try:
                 response = self._http.post(path, json=body)
@@ -184,8 +185,16 @@ class Voyage:
         if response.status_code != 200:
             raise RetrievalUnavailable(f"Voyage answered with status {response.status_code}")
         try:
-            data = response.json()["data"]
-        except (ValueError, KeyError, TypeError) as exc:
+            body = response.json()
+            data = body["data"]
+            self.calls.append(
+                {
+                    "endpoint": path,
+                    "tokens": (body.get("usage") or {}).get("total_tokens"),
+                    "seconds": round(self._clock() - started, 3),
+                }
+            )
+        except (ValueError, KeyError, TypeError, AttributeError) as exc:
             raise RetrievalUnavailable("Voyage's answer is malformed") from exc
         if not isinstance(data, list):
             raise RetrievalUnavailable("Voyage's answer is malformed")

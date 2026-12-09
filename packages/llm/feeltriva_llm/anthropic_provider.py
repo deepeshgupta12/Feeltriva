@@ -159,6 +159,7 @@ class AnthropicProvider:
         check_allowed(config)  # before any client exists: refused, nothing is made and nothing is sent
         self._model = config.model
         self.version = f"anthropic:{config.model}"
+        self.calls: list[dict[str, Any]] = []  # tokens and seconds of each request (M5.5); never any text
         self._client = (
             client
             if client is not None
@@ -271,6 +272,14 @@ class AnthropicProvider:
         except anthropic.APIStatusError as exc:
             raise error(f"the provider answered with status {exc.status_code}") from exc
         stop = getattr(response, "stop_reason", None)
+        usage = getattr(response, "usage", None)
+        self.calls.append(
+            {
+                "input_tokens": getattr(usage, "input_tokens", None),
+                "output_tokens": getattr(usage, "output_tokens", None),
+                "seconds": round(time.monotonic() - started, 3),
+            }
+        )
         log.info(
             "provider request",
             extra={

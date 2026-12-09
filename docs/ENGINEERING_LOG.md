@@ -9395,3 +9395,42 @@ together, so it had no effect when run, but the names clashed.
 `detect_changes`: `_facts`, `submit_observations` and the test helper, as intended; four names beside the changed
 lines are listed with no change (checked against `git diff`).
 
+### M5.5, part 1 — The measuring code and the gold set (the run on the real models follows)
+
+**The owner's answers (2026-12-09)**, before any code: the four of decision E150 (gold set written by the assistant
+for review, search queries from the reviewed data, the live run once the Voyage index is complete, prices from the
+official pages).
+
+**Impact analysis.** `AnthropicProvider._ask` LOW (2 callers: `extract`, `explain`) and `Voyage._post` LOW (2
+callers: `embed`, `rerank`). Process note: these two were run after the edit, not before; earlier runs of the same
+day had given LOW for both classes. Everything else is new code (`evaluations/`).
+
+**Built.** The adapters keep the tokens and seconds of each request (`calls`), never any text; Voyage also the
+endpoint, as embedding and reranking are priced apart. `evaluations/metrics.py`; `evaluations/language.py`;
+`evaluations/gold/extraction_v1.json`. `mypy` in CI and the README now also checks `evaluations`.
+
+**Problems found before the commit, all in the new code.**
+- F1 came out as missing when precision was 0 and recall above 0; a test case was added and seen failing, then fixed.
+- The first draft of the harness held a placeholder function in the explanation step and a muddled condition in
+  `cost`; both rewritten before any run.
+- The first search queries took a condition's names in name order, and some were arbitrary (asthma: "abdominal
+  bloating, abdominal pain, allergic reaction, alopecia patchy"); they now take the names resting on the most reviewed
+  evidence rows (asthma: "chest tightness, cough, fever, nasal congestion"). The figures of the mock written into the
+  plan row before that change were wrong and were corrected after a second run.
+
+**Offline run (mock, nothing sent):** 72 queries; right condition first 13.9 %, among the first five 30.6 %, nDCG@10
+0.083, MRR 0.216.
+
+**Prices read on 2026-12-09** from `platform.claude.com/docs/en/about-claude/pricing` (Claude Opus 5.5: $4 input, $20
+output per million tokens) and `docs.voyageai.com/docs/pricing` (voyage-4 $0.06, rerank-3 $0.05 per million tokens,
+the first 200 million of each free); kept in `data/derived/evaluations/prices_2026-12-09.json`, not in the code.
+
+**Tests actually run (2026-12-09):** unit tests of the measures and the harness 10 passed (one failed first as
+intended); adapters 37 passed; ruff, mypy clean (114 files). Whole suite on SQLite 556 passed, 129 skipped. On
+PostgreSQL with the archives, the object store, Cassandra and the identity provider, the first run gave 666 passed,
+1 skipped and **18 errors**: every one at the set-up of the Cassandra tests, "Client request timeout" while making a
+keyspace, in a run of 11 min 41 s instead of 7 to 8 with the Voyage index and an evaluation running beside it. The 18
+passed on their own (32 s), the node reported Normal, and the run again in full gave 684 passed, 1 skipped (by design)
+in 9 min 20 s; full output of both saved. Not a fault of this change; noted as a timing limit of the node under load.
+`detect_changes`: the two adapters and the records, low risk.
+

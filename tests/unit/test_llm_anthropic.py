@@ -170,3 +170,13 @@ def test_an_explanation_cites_only_the_evidence_it_was_given_and_names_no_code()
         ap.AnthropicProvider(ALLOWED, client=Client(answer(good, stop="refusal"))).explain({}, EVIDENCE)
     with pytest.raises(ExplanationError, match="no reviewed evidence"):
         ap.AnthropicProvider(ALLOWED, client=Client(answer(good))).explain({}, [])
+
+
+def test_each_request_records_its_tokens_and_seconds_for_the_measurements():
+    """M5.5: what a request used, kept on the provider (never the text), for the cost and time of a turn."""
+    response = answer({"observations": [observation("alpha")]})
+    response.usage = SimpleNamespace(input_tokens=1200, output_tokens=80)
+    provider = ap.AnthropicProvider(ALLOWED, client=Client(response))
+    provider.extract("I have alpha", VOCAB)
+    (call,) = provider.calls
+    assert (call["input_tokens"], call["output_tokens"]) == (1200, 80) and call["seconds"] >= 0

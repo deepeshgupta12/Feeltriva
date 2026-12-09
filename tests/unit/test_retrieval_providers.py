@@ -152,3 +152,15 @@ def test_requests_are_paced_and_batches_capped_by_characters_for_a_low_limit():
     voyage.embed(["x" * 10] * 5, "document")
     assert sizes == [2, 2, 1]  # 10 + 10 fits in 25 characters, a third does not
     assert waits == [20.0, 20.0]  # 21 seconds from one request to the next
+
+
+def test_each_voyage_request_records_its_tokens_and_seconds():
+    def answer(request):
+        n = len(json.loads(request.content)["input"])
+        data = [{"index": i, "embedding": [0.0] * p.DIMENSION} for i in range(n)]
+        return httpx.Response(200, json={"data": data, "usage": {"total_tokens": 42}})
+
+    voyage = p.Voyage(ALLOWED, transport=httpx.MockTransport(answer))
+    voyage.embed(["text"], "query")
+    (call,) = voyage.calls
+    assert (call["endpoint"], call["tokens"]) == ("/embeddings", 42) and call["seconds"] >= 0  # priced per endpoint
