@@ -88,7 +88,13 @@ class Settings(BaseSettings):
     llm_data_terms_record: str = ""
     llm_timeout_seconds: float = 20.0
     llm_max_retries: int = 2
-    embedding_provider: Literal["mock"] = "mock"
+    # Search (M5.2). `voyage` is refused unless the key, both models, ALLOW_EXTERNAL_HEALTH_DATA_PROCESSING and the
+    # record of the owner's review of Voyage's data terms are all set; a command uses it only with --online (E98).
+    embedding_provider: Literal["mock", "voyage"] = "mock"
+    embedding_model_id: str = ""
+    embedding_api_key: str = ""
+    rerank_model_id: str = ""
+    embedding_data_terms_record: str = ""
     rule_bundle_path: str = ""
     allow_external_health_data_processing: bool = False
     raw_prompt_logging: bool = False

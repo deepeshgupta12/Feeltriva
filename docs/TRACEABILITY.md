@@ -21,22 +21,22 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M5.1 (2026-12-08).
+Last updated after sub-step M5.2 (2026-12-09).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
 | Functional requirements | 7 | 11 | 0 | 0 | 0 |
-| Data | 51 | 8 | 1 | 0 | 0 |
-| Architecture | 16 | 14 | 4 | 0 | 0 |
+| Data | 52 | 8 | 0 | 0 | 0 |
+| Architecture | 17 | 13 | 4 | 0 | 0 |
 | Model training and testing | 16 | 5 | 1 | 2 | 1 |
-| Test and evaluation layers | 2 | 7 | 2 | 0 | 0 |
+| Test and evaluation layers | 2 | 8 | 1 | 0 | 0 |
 | Contracts and repository | 10 | 7 | 3 | 0 | 0 |
 | Backlog milestones | 3 | 1 | 5 | 0 | 0 |
 | Frontend prompt | 10 | 5 | 0 | 0 | 0 |
 | Other requirements | 1 | 2 | 3 | 2 | 3 |
-| **Total** | **116** | **60** | **19** | **4** | **4** |
+| **Total** | **118** | **60** | **17** | **4** | **4** |
 
-Of 203 traced requirements, 116 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.1 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
+Of 203 traced requirements, 118 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.2 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
 
 ## 1. Functional requirements (`docs/01` §2)
 
@@ -58,7 +58,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | FR14 | MCP surface on the same service, no bypass of scope, safety or access control | Partial | Thirteen tools with parity tests, over stdio and over Streamable HTTP as an OAuth resource server (M3.11). No identity provider is connected, so no real client can use the remote transport yet | M3.5, M3.11; M6.4a |
 | States | `consent_pending → intake → clarifying → assessing → result_ready` plus urgent, out of scope, insufficient, unavailable, closed; version on every question and assessment | Done | Enforced in service and database check constraint | M3.3, M0.4 |
 | Attributes | Presence, onset, duration, location, severity, pattern, triggers, relieving factors | Partial | The contract carries all eight since M3.12; they are stored and shown. The web has no fields to enter location, pattern, triggers and relieving factors, and free text is not read for them | M3.12 |
-| Targets | WCAG 2.2 AA; rule evaluation p95 < 300 ms; turn p95 < 8 s at pilot load | Partial | WCAG 2.2 A and AA measured by machine on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a, `docs/ACCESSIBILITY_AUDIT.md`): 9 failures found and fixed, none left by measurement. The screen reader pass and real phone keyboards are not done. Rule evaluation and turn times are not measured | M3.15, M3.15a; M6.5 |
+| Targets | WCAG 2.2 AA; rule evaluation p95 < 300 ms; turn p95 < 8 s at pilot load | Partial | WCAG 2.2 A and AA measured by machine on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a, `docs/ACCESSIBILITY_AUDIT.md`): 9 failures found and fixed, none left by measurement. The screen reader pass and real phone keyboards: the owner reported them fine on 2026-12-09 (E147). Rule evaluation and turn times are not measured | M3.15, M3.15a; M6.5 |
 | Exclusions | No autonomous diagnosis, dosing, emergency monitoring, image interpretation, children, pregnancy-specific flows, impersonation, booking | Done | None of these exist; minors are routed out of scope | — |
 
 ## 2. Data (`docs/01` §3–4, `docs/04`, `docs/02` source audit)
@@ -139,7 +139,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | X3 | `reviewed_care_statements` | Done as a view (statements about treatment, management and prevention), beside `reviewed_condition_statements` with all statements of a condition, which the condition endpoint reads; no clinician has reviewed a statement, so both are empty | M2.2, M2.9 |
 | X4 | `model_cases` | Done | Parquet, one row per case of an eligible source, with its group and partition (M4.3, E138) | M4.3 |
 | X5 | `model_observations` (unknown is not false) | Done | Parquet: only what was recorded (present, conflicting, or an answer); a zero is not a row, and each column states what a missing row means and on what basis (M4.3, E138) | M1.8; M4.3 |
-| X6 | `retrieval_corpus` | Missing (chunks exist with full-text vectors; the approved-only export does not) | M1.10; M5.2 |
+| X6 | `retrieval_corpus` | Done: `data/derived/retrieval_corpus/<release>.jsonl`, written by the index of the current knowledge release (3,528 passages of release 1) | M1.10; M5.2 |
 | X7 | `session_summary` | Done | M3.3 |
 | X8 | No combined male/female prevalence export | Done (none exists) | — |
 
@@ -150,7 +150,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | A1 | Frontend: React + TypeScript, accessible primitives | Done | Built here, not by Lovable (E22) | M3.6 |
 | A2 | API: Python 3.12, FastAPI, Pydantic, SQLAlchemy, Alembic | Done | | M0, M3.3 |
 | A3 | Explicit state machine | Done | | M3.3 |
-| A4 | PostgreSQL + **pgvector** + **full-text search** | Partial | PostgreSQL in use; full-text search vectors now populated for the narrative chunks (M1.10). Vector extension not enabled; no embeddings | M1.10; M5.2 |
+| A4 | PostgreSQL + **pgvector** + **full-text search** | Done | Full-text vectors on the passages (M1.10); pgvector and `retrieval_index` (migration 0025), searched together (M5.2) | M1.10; M5.2 |
 | A5 | Private object storage with versioning and encrypted backups | Partial | Private, versioned S3-compatible bucket running in the local stack and holding the six archives (versitygw, decision E48). No backups and no encryption at rest configured | M1.12; M0.10, M6.4 |
 | A6 | Redis + worker queue for ingestion, embeddings, training, reports | Missing | Redis defined, never started; loaders run as commands | L7 |
 | A7 | Provider-neutral AI gateway, Anthropic adapter first | Done | `Extractor` and `Explainer` interfaces; the mock and the Anthropic adapter (M5.1), the latter refused unless its four settings are given | M5.1 |
@@ -171,7 +171,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | P8 | Pipeline 8: compose with cited evidence; validate every cited ID and scope | Partial | Citation existence validated; no composed explanation | M3.3; M5.1, M5.3 |
 | P9 | Pipeline 9: check no contradiction with urgency/action; fall back to reviewed template | Missing | No generated explanation yet, so nothing to check | M5.3 |
 | P10 | Pipeline 10: persist assessment version and redacted audit | Done | | M3.3 |
-| RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. No filters by approved release, no vectors, reranking, graph hop or claim validation | M1.10; M5.2, M5.3 |
+| RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. Since M5.2: filters by current release, review state, expiry, source and age range; full text and vectors fused; reranking; one bounded hop. No claim validation or abstention yet (M5.3) | M1.10; M5.2, M5.3 |
 | S1 | Ownership checks on every read, write, export | Done | The service takes the caller from the verified token only. Conversations are on Cassandra since C9, where the caller is the first part of every address and every statement names it (tested without a node and on the node); what PostgreSQL still holds about a caller, the audit record, is under forced row-level security; tested | M3.3, M0.4; C7, C9 |
 | S2 | Remote MCP: OAuth, audience validation, least-privilege scopes | Done | Built in M3.11: published resource metadata, audience validation (a token for another service is refused), a scope per tool, the token not kept. Since M6.4a5 with the stack's identity provider: the metadata names it, the audience is the MCP project, the scopes follow from the role in that project, a token issued for the API is refused at the MCP server and the MCP token at the API (tests with the running provider, and a real browser) | M3.11; M6.4a5 |
 | S3 | Tool arguments untrusted; no SQL, shell or URL fetch | Done | | M3.5 |
@@ -221,9 +221,9 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | ML | Split leakage, target leakage, train-only transforms, coverage, calibration isolation, OOD, partial observations, per-source and subgroup | Missing | All | M4 |
 | Rules | Approved fixtures, boundary ages, unknown inputs, contradictions, precedence, missing bundle | Partial | Clinician-approved fixtures | M3.1; M6.2 |
 | Conversation | Negation, temporality, experiencer, uncertainty, mixed complaints, repeats, unknowns, non-English, correction | Partial | Temporality, experiencer, non-English | M5.1, M5.5 |
-| RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Missing | All except citation existence | M5 |
+| RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Partial | Gold passages, retired, pending and expired passages and an incompatible age tested in M5.2. Contradiction and citation support missing | M5 |
 | API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Done | Rate limit tests since M3.13; transport auth tests since M3.11 (11 tests over a real local socket) | M3.11, M3.13 |
-| Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices are not done | M3.14, M3.15, M3.15a |
+| Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices: the owner reported them fine on 2026-12-09 (E147) | M3.14, M3.15, M3.15a |
 | Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test. Retention and deletion have tests since M3.16 and M3.16b | M5.4, C8 |
 | Operations | Provider outage, queue failure, restore, model rollback, kill switch, stale index, migration rollback | Partial | All except provider outage and migration rollback | M6.4, M6.5, L9 |
 | Harness | pytest, contract tests, Playwright, redacted evaluation harness | Partial | `evaluations/` is empty | **M5.6 new** |
@@ -257,7 +257,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 
 | Milestone | Acceptance | Status | Missing part | Sub-step |
 |---|---|---|---|---|
-| M0 | Clean checkout starts with documented commands; migrations up/down; contract references resolve; no secrets; clinical mode off | Done | Mock embedding adapter does not exist | M0; M5.2 |
+| M0 | Clean checkout starts with documented commands; migrations up/down; contract references resolve; no secrets; clinical mode off | Done | The mock embedding adapter exists since M5.2 | M0; M5.2 |
 | M1 | All 12 CSVs and 85 texts accounted for; counts and duplicate findings reproduce; reruns idempotent; archive-16 conflicts retained; archive-15 split recorded and flagged | Done | `uv run python -m feeltriva_ingestion completeness` checks four of the five criteria against the files and the audit (235 checks, 0 mismatches). Idempotent reruns cannot be checked by a read-only command; each loader's tests rerun it and expect no change | M1.1 – M1.13 |
 | M2 | Pending content cannot enter serving; every displayed claim has a source; conflicting records inspectable; releases can be rolled back | Partial | The four parts hold in the service: pending content cannot enter a release or the serving views (M2.2, M2.5, M2.9); a served statement keeps its source records (M2.9); repeated columns, conflicting links and the names without a link can be inspected and decided on screens (M2.4a to M2.4g); the three kinds of release are published, and rolled back by making an earlier one current (M2.5b, M2.5c2, M2.5c3). Not yet: the web page of a condition reads sample fixtures (M2.9a); publishing and rollback have no screen (M2.4h); nine review lists of the service have no screen (M2.4i). No knowledge release has been published, so nothing is served from reviewed knowledge: that waits for review decisions on about 52,800 pending rows, not for code After M2.19 most stored rows are approved by a list approval of the doctor named by the owner (E102); no version of a list was made from them, so serving is unchanged. Still open: the rows set aside, merging of item names (M2.20), the reviewer's own sign-in (M6.4a). After M2.20 every sub-step of M2 in the plan is done. Still open, and not sub-steps of the build: the rows left pending for a person (E102, E103, E105), and making new versions of the lists from what is approved, which is the owner's step. | M2.9a, M2.4h, M2.4i |
 | M3 | End-to-end without a paid provider; cross-session access fails; stale answers 409; errors never reassure; corrections invalidate; REST and MCP match | Done | Follow-on gaps listed under FR05, FR06, FR11, FR14 | M3.8 – M3.15 |
@@ -284,7 +284,7 @@ Of 203 traced requirements, 116 are done and 4 were closed by an owner decision.
 | 11 | Condition information page from reviewed content | Partial | The service answers from the reviewed serving views (`GET /v1/conditions/{disease_id}`, M2.2 and M2.9). In live mode the web page reads that route (M2.9a) and shows only what is published; today that is nothing, so it says that no reviewed information is available. The design demo shows labelled placeholders | M2.9a |
 | 12 | Reviewer console with real audit facts | Partial | In live mode the workspace shows the stored data and records notes and decisions through the service (M2.4a to M2.4d). The design demo (`pnpm dev`) still runs on fixtures, by design; its review screens use the same plain wording (M2.4g) | M2.4 |
 | 13 | Twenty components, state model, service interface, OpenAPI types, idempotency | Done | BUG-010 (latent) | M3.6; M3.14 |
-| 14 | Responsive 320 – 1440, 200 % zoom, keyboard, screen reader, focus restore | Partial | 320 px, text at 200 % and the keyboard path measured in M3.15 and M3.15a; focus restore in the walk-through. Browser zoom itself and the screen reader are not done | M3.14, M3.15, M3.15a |
+| 14 | Responsive 320 – 1440, 200 % zoom, keyboard, screen reader, focus restore | Partial | 320 px, text at 200 % and the keyboard path measured in M3.15 and M3.15a; focus restore in the walk-through. Browser zoom itself is not measured; the screen reader pass was reported fine by the owner (E147) | M3.14, M3.15, M3.15a |
 | 15 | Ten demo scenarios and README | Done | | M3.6 |
 
 ## 9. Other requirements (`docs/01` §10–11, `docs/05` decision register)

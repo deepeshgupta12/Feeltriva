@@ -9174,3 +9174,81 @@ affected flows all pass through `build_container` at start, where only the choic
 default is still the mock. The settings next to the added lines, and `ExtractionResult`, are listed as touched
 without any change (checked against `git diff`). `apps/web/README.md` is listed with no change, the known
 line-range effect.
+
+### Working agreement — the four coding principles (2026-12-09)
+
+The owner asked whether the code follows the guidelines of `multica-ai/andrej-karpathy-skills`. It had not: the
+guidelines were not installed and had not been read. The assistant read the repository's README (the four
+principles) and said where the code falls short: assumptions chosen silently (for M5.2 it was about to invent the
+format of the population and permission filters and to choose an embedding model alone), code beyond what was asked
+(M5.1 extracts time and qualifiers that nothing stores), long docstrings (about 10 % of the service's lines), and
+tests written after the code. The owner adopted the four principles (`CLAUDE.md`, commit `4053237`) and deferred a
+review of the older code until the product works.
+
+### M5.2 — Search over the approved knowledge
+
+**The owner's instruction (2026-12-09):** "Please proceed ahead, follow the process dilligently". The owner chose
+Voyage AI and answered three questions before any code was written (decision E146): publish both releases, voyage-4
+at 1024 dimensions, and no population restriction with the reasons recorded.
+
+**Found before coding.**
+- No knowledge release was published, although the owner believed everything was. Mapping release 1 holds 85
+  features and no condition, so a preview of knowledge release 1 held back every statement and evidence row. On
+  the owner's answer, mapping release 2 and knowledge release 1 were published (E146 (1)).
+- The owner's `.env` set `ALLOW_EXTERNAL_HEALTH_DATA_PROCESSING` twice (`true`, then `false`), so a restart with
+  `LLM_PROVIDER=anthropic` would have been refused; the owner was told and has since left one line, `true`.
+  `LLM_DATA_TERMS_RECORD` is still unset, so the Anthropic provider would still refuse to start.
+- Only reviewers could read `evidence_chunks` (migration 0018); a person's search could not. Migration 0025 lets
+  every transaction read the approved ones.
+- Voyage's package `voyageai` 0.6.1 was added and removed again in the same minute: it brought 31 packages,
+  among them `langsmith` (a tracing client) and `huggingface-hub`. Nothing of it is committed. The two endpoints are
+  called with `httpx` 0.28.1, already in the lock (now declared as a dependency; no new package).
+
+**Outside requests.** PyPI: the download of `voyageai` and its 31 packages, removed again. Voyage's documentation
+pages were read (embeddings, reranker, both API references) and PyPI's page of `voyageai`; GitHub's page of the
+guidelines. No request was sent to Voyage's or Anthropic's API.
+
+**Impact analysis.** `Settings`: **HIGH**, 18 direct users, reported to the owner before the edit. Five settings
+were added with defaults and `embedding_provider` was widened to accept `voyage`, default `mock`; nothing reads the
+new settings except the new command. `published_knowledge.publish`: used through the review path unchanged. No
+existing function was changed.
+
+**Built.**
+- Migration 0025: pgvector; `retrieval_index` (release, model, passage, `vector(1024)`); approved passages readable.
+- `feeltriva_retrieval.providers`: `MockEmbedder`, `MockReranker`, `Voyage` (refused before any client exists
+  unless five settings are set; counts its requests; every failure raises `RetrievalUnavailable`).
+- `feeltriva_api.retrieval`: `index` and `search` (see the plan row and E146), and the corpus file.
+
+**Problems found before the commit.**
+- The first PostgreSQL run failed: the test expected 5 passages in its release and found 80. A published release
+  holds every approved statement of the database, so the test database's other rows are in it. The test now
+  checks its own passages; the assumption was the assistant's.
+- Two invented passages scored the same for the gold query, so the gold passage was not first. The fixture was
+  ambiguous; one passage was reworded.
+- The first index of the real release took 82 s: the query read the release's whole content once per passage.
+  Reading it once brought it to 9.6 s.
+- Principle 4 was not followed in this sub-step: the code was written before its tests.
+
+**On the real data (mock embedding, nothing sent).** 3,528 passages of `knowledge-import-0.r1` indexed; corpus file
+3,528 lines. "chest pain and shortness of breath" finds heart failure, Ebola and pulmonary fibrosis passages;
+"itchy red patches on the skin" finds psoriasis. Seen in the hop: some feature names are question codes of the
+DDXPlus release ("e 148 are you feeling nauseous or"), and many links are "co_occurs_in_source_sample"; both are
+stored data, not changed here.
+
+**Not done here.** Voyage has not been called: there is no Voyage key and no record of the review of its data
+terms. The service does not search yet (M5.3, M5.7). Search quality is measured in M5.5.
+
+**Tests actually run (2026-12-09):**
+
+| Check | Result |
+|---|---|
+| `ruff check .`, `mypy packages services pipelines`, `uv lock --check` | clean; no issues in 110 files; 85 packages, none added |
+| `tests/unit/test_retrieval_providers.py`: the mock; Voyage refused without each of five settings and sends nothing; batches, order by index, endpoints and body; seven kinds of failure | 15 passed |
+| `tests/postgres/test_retrieval.py`, through the real review path and as the application's role: gold passages first for three queries; pending, retired (after indexing) and expired (after publishing) passages and passages outside the release never returned; the age range applied; the merged label read as the kept condition; the hop bounded and only reviewed rows of the release; another model's index refused; a 512-dimension vector refused; the corpus file | 1 passed (14 checks) |
+| Whole suite on SQLite | 512 passed, 128 skipped |
+| Whole suite on PostgreSQL with the archives, Cassandra and the identity provider | 638 passed, 2 skipped in 7 min 57 s; full output saved. One skip by design; the other was the object store, its variable not set: run on its own against the running store, 6 passed |
+| Migration 0025 on the development database; `retrieval index` on the real release (mock) | 3,528 passages embedded; second run embeds 0; 9.6 s |
+| `retrieval search` with `EMBEDDING_PROVIDER=voyage` without `--online`, and with it but without settings | refused with the message; refused naming the four missing settings; nothing sent |
+
+`detect_changes` before the commit: low risk, no affected flow. The settings next to the added lines are listed as
+touched with identical bodies, and `apps/web/README.md` with no change (checked against `git diff`).

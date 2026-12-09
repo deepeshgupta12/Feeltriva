@@ -111,6 +111,9 @@ axe-core marks some checks "needs review" instead of pass or fail. There were th
 
 ## Not done: needs a person
 
+**Reported by the owner on 2026-12-09:** "I checked this and it is fine" (decision E147). The owner did these
+passes; what was heard and seen was not written down. The steps below stay as the way to repeat them.
+
 These are the two parts of the plan row that a program cannot do. Until they are done, the audit is not
 complete.
 
