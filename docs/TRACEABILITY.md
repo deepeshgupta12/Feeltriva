@@ -21,22 +21,22 @@ Status words:
 
 ## Summary
 
-Last updated after sub-step M5.2 (2026-12-09).
+Last updated after sub-step M5.3 (2026-12-09).
 
 | Area | Done | Partial | Missing | External | Decided |
 |---|---:|---:|---:|---:|---:|
 | Functional requirements | 7 | 11 | 0 | 0 | 0 |
 | Data | 52 | 8 | 0 | 0 | 0 |
-| Architecture | 17 | 13 | 4 | 0 | 0 |
+| Architecture | 19 | 12 | 3 | 0 | 0 |
 | Model training and testing | 16 | 5 | 1 | 2 | 1 |
 | Test and evaluation layers | 2 | 8 | 1 | 0 | 0 |
-| Contracts and repository | 10 | 7 | 3 | 0 | 0 |
+| Contracts and repository | 10 | 8 | 2 | 0 | 0 |
 | Backlog milestones | 3 | 1 | 5 | 0 | 0 |
 | Frontend prompt | 10 | 5 | 0 | 0 | 0 |
 | Other requirements | 1 | 2 | 3 | 2 | 3 |
-| **Total** | **118** | **60** | **17** | **4** | **4** |
+| **Total** | **120** | **60** | **15** | **4** | **4** |
 
-Of 203 traced requirements, 118 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.2 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
+Of 203 traced requirements, 120 are done and 4 were closed by an owner decision. The counts were taken from the rows after M5.3 by the first word of each status ("Partial / External" counts as Partial); before that the table had not been recounted since an earlier sub-step and gave 91 done. (M1.13 completed two requirements and moved three data rows, T12, T14 and T16, from Done back to Partial: the completeness check showed that each still has work owned by a later sub-step.) The largest missing blocks are retrieval and language-model work (sections 3 and 5), and the knowledge-review steps that turn pending content into approved releases.
 
 ## 1. Functional requirements (`docs/01` §2)
 
@@ -168,8 +168,8 @@ Of 203 traced requirements, 118 are done and 4 were closed by an owner decision.
 | P5 | Pipeline 5: urgency and scope rules; urgent bypasses ranking | Done (fixture) | | M3.3 |
 | P6 | Pipeline 6: evidence and candidates only from approved releases | Partial | Enforced for clinical mode at load time. The serving bundle is assembled only from the current rule release, the current mapping release and the approved response texts, and at start the loaded bundle must be exactly that (M2.5f). It holds no candidates and no citations yet | M3.1, M2.5f; M2.9 |
 | P7 | Pipeline 7: rank and choose next question or abstain; scores internal | Partial | Rule match and fixed-priority questions | M4, M3.8 |
-| P8 | Pipeline 8: compose with cited evidence; validate every cited ID and scope | Partial | Citation existence validated; no composed explanation | M3.3; M5.1, M5.3 |
-| P9 | Pipeline 9: check no contradiction with urgency/action; fall back to reviewed template | Missing | No generated explanation yet, so nothing to check | M5.3 |
+| P8 | Pipeline 8: compose with cited evidence; validate every cited ID and scope | Done | Since M5.3 the model writes the explanation of each shown possibility from its reviewed evidence; a sentence is kept only when every ID it cites is one of that result's reviewed items and every symptom it names is named by them | M3.3; M5.1, M5.3 |
+| P9 | Pipeline 9: check no contradiction with urgency/action; fall back to reviewed template | Done | An explanation that speaks about urgency, names a condition not shown or names a code is refused, and the reviewed text is shown (M5.3) | M5.3 |
 | P10 | Pipeline 10: persist assessment version and redacted audit | Done | | M3.3 |
 | RAG | Chunking by clinical section, filters, hybrid retrieval, rerank, one bounded hop, claim-to-evidence IDs, abstain without context | Partial | Section-bounded chunks with offsets, disease IDs, source URL and parent-document link exist (M1.10), with a review-only full-text search. Since M5.2: filters by current release, review state, expiry, source and age range; full text and vectors fused; reranking; one bounded hop. No claim validation or abstention yet (M5.3) | M1.10; M5.2, M5.3 |
 | S1 | Ownership checks on every read, write, export | Done | The service takes the caller from the verified token only. Conversations are on Cassandra since C9, where the caller is the first part of every address and every statement names it (tested without a node and on the node); what PostgreSQL still holds about a caller, the audit record, is under forced row-level security; tested | M3.3, M0.4; C7, C9 |
@@ -221,7 +221,7 @@ Of 203 traced requirements, 118 are done and 4 were closed by an owner decision.
 | ML | Split leakage, target leakage, train-only transforms, coverage, calibration isolation, OOD, partial observations, per-source and subgroup | Missing | All | M4 |
 | Rules | Approved fixtures, boundary ages, unknown inputs, contradictions, precedence, missing bundle | Partial | Clinician-approved fixtures | M3.1; M6.2 |
 | Conversation | Negation, temporality, experiencer, uncertainty, mixed complaints, repeats, unknowns, non-English, correction | Partial | Temporality, experiencer, non-English | M5.1, M5.5 |
-| RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Partial | Gold passages, retired, pending and expired passages and an incompatible age tested in M5.2. Contradiction and citation support missing | M5 |
+| RAG | Gold passages, revoked evidence, incompatible populations, contradiction, citation existence and support | Partial | Gold passages, retired, pending and expired passages and an incompatible age tested in M5.2. Since M5.3: an explanation contradicting the urgency, a citation not given and a claim its citation does not support. Contradicting evidence items told apart: missing | M5 |
 | API/MCP | Owner isolation, malformed JSON, idempotency conflict, stale version, rate limit, timeout, tool parity, transport auth | Done | Rate limit tests since M3.13; transport auth tests since M3.11 (11 tests over a real local socket) | M3.11, M3.13 |
 | Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices: the owner reported them fine on 2026-12-09 (E147) | M3.14, M3.15, M3.15a |
 | Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection, export-scope test. Retention and deletion have tests since M3.16 and M3.16b | M5.4, C8 |
@@ -245,9 +245,9 @@ Of 203 traced requirements, 118 are done and 4 were closed by an owner decision.
 | MCP2 | Remote deployments: sessions bound to callers, token audience validated | Partial | Built in M3.11: the caller is the token's subject, and a token is accepted only for this server's address. Not deployed; no identity provider | M3.11; M6.4a |
 | RULE1 | Declarative AST: AND/OR, presence, numeric comparison, missingness; validated; three-valued | Done | | M3.1 |
 | RULE2 | Actions escalate, clarify, exclude from scope, continue; human-approved priority | Partial | `clarify` and `continue` are defined but unused; rules live in a bundle file, not `clinical_rules` | M3.1; M2.5 |
-| LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` without conversation context; `explain` exists in the adapter (M5.1) and is not yet called by the service | M5.1, M5.3 |
+| LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` without conversation context; `explain` is called by the service for each shown possibility (M5.3) | M5.1, M5.3 |
 | LLM2 | Extraction returns spans, concept IDs, polarity, time, experiencer, qualifiers, uncertainty | Partial | The Anthropic adapter returns all of them (M5.1); the service stores span, concept, presence and experiencer, not yet time and qualifiers (they need encryption) | M5.1 |
-| LLM3 | Explanation cannot add a diagnosis, medication or lower urgency | Missing | | M5.3 |
+| LLM3 | Explanation cannot add a diagnosis, medication or lower urgency | Partial | Checked by code: another condition and words that lower urgency (M5.3). A medicine is forbidden by the model's instructions only, until the medicines data come in (owner, 2026-12-09, E148) | M5.3; D-M1 |
 | CI1 | Lint/types → unit → migrations on disposable PostgreSQL → contract diff → ownership/version tests → UI tests → eval smoke → dependency/secret scanning | Partial | No evaluation smoke suite; browser tests not in CI | M0.8; M5.6 |
 | CI2 | On model release: full frozen evaluation suite and clinical checklist | Missing | | L8 |
 | DEP | Separate development, staging, production; kill switch; rollback; managed secrets; encrypted backups; restore drills | Missing | Development only | **M0.10 new**, M6.4 |

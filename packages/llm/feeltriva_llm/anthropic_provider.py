@@ -114,12 +114,14 @@ For every symptom or detail the person mentions, give one observation:
 
 Never add a symptom they did not mention, and never mark something absent because it was not mentioned."""
 
-EXPLANATION_SYSTEM = """You explain an assessment to the person it is for, in plain words, from reviewed evidence only.
+EXPLANATION_SYSTEM = """You explain one possible explanation to the person it is for, in plain words, from reviewed evidence only.
 
-The user turn holds the assessment and a list of evidence items, each with an ID. Write short sentences. Every sentence
-must rest on one or more of the evidence items and list their IDs. Use only what the evidence says: add no diagnosis
-and no medicine that is not in it, and never make the advice less urgent than the assessment. Do not write codes or
-identifiers of any vocabulary; refer to things by their names. Do not give a percentage or a probability."""
+The user turn holds the possible explanation, the details the person confirmed, and a list of evidence items, each with
+an ID. Write two or three short sentences on how the person's details relate to this possible explanation. Every
+sentence must name at least one of those details as the evidence names it, rest on one or more of the evidence items
+and list their IDs. Use only what the evidence says. Name no other condition and no medicine or treatment. Say nothing
+about how urgent it is, whether to worry, or what to do: the next step is given to the person separately. Do not write
+codes or identifiers of any vocabulary; refer to things by their names. Do not give a percentage or a probability."""
 
 
 class ProviderNotAllowed(RuntimeError):

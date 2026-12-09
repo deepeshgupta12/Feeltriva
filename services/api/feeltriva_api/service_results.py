@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 from feeltriva_clinical import (
@@ -11,6 +12,9 @@ from feeltriva_clinical import (
     next_question,
     screen,
 )
+from feeltriva_llm import EvidenceItem, ExplanationError
+from feeltriva_llm.grounding import GroundingCheck, check_explanation
+from feeltriva_retrieval import EvidenceRecord
 
 from . import schemas as sc
 from .auth import Principal
@@ -51,6 +55,7 @@ class ResultOperations(ServiceCore):
                     unknowns.append(f"Not sure: {feature.preferred_name}")
             candidates: list[sc.Candidate] = []
             evidence: list[sc.Evidence] = []
+            written: dict[str, int] = {}
             urgency = "not_assessed"
             screening = screen(self._bundle, all_facts)  # always first, on unconfirmed details too
             if screening.escalation:
@@ -112,6 +117,8 @@ class ResultOperations(ServiceCore):
                                     knowledge_release=r.knowledge_release,
                                 )
                             )
+                if candidates and self._explainer is not None:
+                    candidates, written = self._explained(candidates, found, current)
                 if withheld:
                     unknowns.append(
                         "A possible explanation was withheld because its supporting evidence is unavailable."
@@ -167,6 +174,7 @@ class ResultOperations(ServiceCore):
                 status=status,
                 urgency=urgency,
                 candidate_count=len(candidates),
+                **written,
             )
             return body
 
@@ -355,3 +363,49 @@ class ResultOperations(ServiceCore):
             return body
 
         return self._idempotent(principal, idempotency_key, "delete_session", session_id, None, fn)
+
+    def _explained(
+        self, candidates: list[sc.Candidate], found: dict[str, EvidenceRecord], current: list[StoredObservation]
+    ) -> tuple[list[sc.Candidate], dict[str, int]]:
+        """M5.3: each shown explanation written by the model from its reviewed evidence, and checked
+        (`feeltriva_llm.grounding`). One that fails the check, or cannot be written, keeps the reviewed text.
+        The model is sent the names of the confirmed details and the evidence, never the person's own words."""
+        explainer = self._explainer
+        assert explainer is not None
+        names = {f.feature_id: f.preferred_name for f in self._bundle.features}
+        symptoms = [name for f in self._bundle.features for name in (f.preferred_name, *f.aliases)]
+        shown = [c.name for c in candidates]
+        others = [c.name for c in self._bundle.candidates if c.name not in shown]
+
+        def write(candidate: sc.Candidate) -> GroundingCheck | None:
+            items = [EvidenceItem(e, found[e].excerpt) for e in candidate.evidence_ids]
+            details = sorted(
+                {
+                    names[o.feature_id]
+                    for o in current
+                    if o.observation_id in candidate.supporting_observation_ids and o.feature_id in names
+                }
+            )
+            try:
+                result = explainer.explain({"possible_explanation": candidate.name, "details": details}, items)
+            except ExplanationError:
+                return None  # an outage, a refusal or a malformed answer: the reviewed text stays
+            return check_explanation(
+                result,
+                {item.evidence_id: item.text for item in items},
+                symptoms=symptoms,
+                shown_conditions=shown,
+                other_conditions=others,
+            )
+
+        with ThreadPoolExecutor(max_workers=len(candidates)) as pool:
+            checks = list(pool.map(write, candidates))
+        kept = [
+            c.model_copy(update={"explanation": check.text}) if check is not None and check.text else c
+            for c, check in zip(candidates, checks, strict=True)
+        ]
+        return kept, {
+            "explanations_written": sum(1 for check in checks if check is not None and check.text),
+            "explanations_reviewed_text": sum(1 for check in checks if check is None or not check.text),
+            "sentences_withheld": sum(check.withheld for check in checks if check is not None),
+        }

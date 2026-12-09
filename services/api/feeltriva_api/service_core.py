@@ -22,7 +22,7 @@ from feeltriva_clinical import (
     screen,
 )
 from feeltriva_inference import CandidateProvider
-from feeltriva_llm import Extractor, VocabularyTerm
+from feeltriva_llm import Explainer, Extractor, VocabularyTerm
 from feeltriva_retrieval import EvidenceProvider
 
 from . import schemas as sc
@@ -73,11 +73,13 @@ class ServiceCore:
         candidates: CandidateProvider,
         evidence: EvidenceProvider,
         clock: Callable[[], datetime] | None = None,
+        explainer: Explainer | None = None,
     ) -> None:
         self._db, self._settings, self._cipher, self._bundle = db, settings, cipher, bundle
         self._store = store
         self._extractor, self._candidates, self._evidence = extractor, candidates, evidence
         self._now = clock or (lambda: datetime.now(UTC))
+        self._explainer = explainer  # M5.3: writes the explanation of a possible explanation; None with the mock
         self._vocabulary = [VocabularyTerm(f.feature_id, tuple(f.aliases)) for f in bundle.features]
 
     # ------------------------------------------------------------------ helpers

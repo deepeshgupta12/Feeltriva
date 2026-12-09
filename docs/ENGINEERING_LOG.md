@@ -9275,3 +9275,44 @@ command). Two tests written first and seen failing, then passing.
 on PostgreSQL with the archives, the object store, Cassandra and the identity provider 641 passed, 1 skipped (by
 design) in 7 min 54 s. `detect_changes`: the adapter, `providers` and the command's `main`, as intended.
 
+### M5.3 — Generated explanations, checked claim by claim
+
+**The owner's answers (2026-12-09)**, asked before any code: "Result explanations (Recommended)"; on the checks,
+"Follow the strict rules, but build the citation and condition checks now, we will do the medicine mapping later on
+afte the medicine data come sin" (decision E148). Also: "Nothing should be mock now": the running API uses Anthropic
+since its restart; tests keep stand-ins, as `CLAUDE.md` requires.
+
+**Impact analysis.** `ServiceCore` MEDIUM (6 direct: the service's operation classes, which inherit its constructor);
+an optional `explainer` with default `None` was added, so none changes. `assess_session` LOW (the REST route; the MCP
+server uses the same service from the container, so `tests/mcp` ran in the suites). `build_container` LOW.
+`AnthropicProvider` LOW (no caller resolved; the container imports it inside a function).
+
+**Built.** `feeltriva_llm/grounding.py` (`check_explanation`, the list `REASSURANCE`); the service's `_explained`
+(parallel, at most three requests, the reviewed text kept on any refusal of the check or `ExplanationError`); the
+audit of an assessment gets `explanations_written`, `explanations_reviewed_text`, `sentences_withheld`; the container
+passes the Anthropic provider as the writer; the model's instructions for explanations made strict.
+
+**Tests first.** The 13 unit tests of the check failed to load (no module) and 2 of the 6 service tests failed before
+the code; the other 4 passed already because nothing was written yet, and test the fallback now.
+
+**Bug of the new code, found before the commit.** The first draft of the condition check did nothing in one loop and
+would have let "viral meningitis" through beside a shown "meningitis". Rewritten: the longest name found counts.
+
+**Seen.** On the synthetic fixture rule set no written explanation can pass: its one evidence text names no symptom.
+The reviewed text is then shown, which is the intended outcome; each result with a possibility costs one request to
+Anthropic while the provider is on.
+
+**Tests actually run (2026-12-09):**
+
+| Check | Result |
+|---|---|
+| `ruff check .`, `mypy packages services pipelines` | clean; no issues in 111 files |
+| `tests/unit/test_grounding.py`: kept and joined; withheld for a symptom not in its evidence, a citation not given, no citation, no symptom; refused for another condition (also one containing the shown name), three ways of lowering urgency, a code; refused with nothing left; the shown condition may be named | 13 passed |
+| `tests/api/test_explanations.py`, through the service with a stand-in writer: a supported explanation replaces the reviewed text and the writer gets the evidence, not the person's words; another condition, urgency, no support and an outage keep the reviewed text and the result; mock gives no writer, the provider is the writer | 6 passed |
+| Whole suite on SQLite | 533 passed, 128 skipped |
+| Whole suite on PostgreSQL with the archives, the object store, Cassandra and the identity provider | 660 passed, 1 skipped (by design) in 7 min 30 s |
+
+`detect_changes`: HIGH through `build_container`, as the impact analysis said; the changed lines are the imports,
+three insertions in `assess_session` and the new method at the end (checked against `git diff`); `ProviderNotAllowed`
+is listed beside the changed instructions with no change, and `apps/web/README.md` with none (the known effect).
+

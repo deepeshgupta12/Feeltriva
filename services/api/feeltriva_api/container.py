@@ -2,11 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import cast
 from weakref import WeakKeyDictionary
 
 from feeltriva_clinical import ReleaseBundle, load_bundle, load_fixture_bundle
 from feeltriva_inference import BundleCandidateProvider
-from feeltriva_llm import Extractor, MockExtractor
+from feeltriva_llm import Explainer, Extractor, MockExtractor
 from feeltriva_retrieval import BundleEvidenceProvider
 
 from .auth import Authenticator
@@ -60,15 +61,18 @@ def build_container(settings: Settings, db: Database | None = None) -> Container
         verify_serving(db, bundle)
     cipher = FieldCipher(settings)
     conversations = conversation_store(settings, db, cipher)
+    extractor = build_extractor(settings)
     assessments = AssessmentService(
         db=db,
         store=conversations,
         settings=settings,
         cipher=cipher,
         bundle=bundle,
-        extractor=build_extractor(settings),
+        extractor=extractor,
         candidates=BundleCandidateProvider(bundle, clinical_mode=clinical),
         evidence=BundleEvidenceProvider(bundle, clinical_mode=clinical),
+        # The Anthropic provider also writes explanations (M5.3); the mock writes none.
+        explainer=cast(Explainer, extractor) if settings.llm_provider == "anthropic" else None,
     )
     return Container(
         settings,
