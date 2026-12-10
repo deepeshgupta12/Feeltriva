@@ -123,6 +123,22 @@ def test_explanations_go_through_the_check_of_m5_3():
     ]
     run = ev.run_explanations(Writer(), items, symptoms=["cough", "rash"], conditions=["d one", "d two", "d three"])
     assert (run["explanations"], run["refused"], run["sentences_kept"], run["sentences_withheld"]) == (2, 1, 1, 1)
+    assert run["written"] == [  # each kept, to judge each refusal by reading it
+        {
+            "condition": "d one",
+            "evidence": [["p1", "A cough is often seen."]],
+            "sentences": [{"text": "A cough is common here.", "evidence_ids": ["p1"]}],
+            "shown": "A cough is common here.",
+            "refused_because": None,
+        },
+        {
+            "condition": "d two",
+            "evidence": [["p2", "A rash."]],
+            "sentences": [{"text": "Nothing named.", "evidence_ids": ["p2"]}],
+            "shown": None,
+            "refused_because": "no sentence is supported by its evidence",
+        },
+    ]
 
 
 def test_costs_come_from_the_tokens_and_the_prices_given():

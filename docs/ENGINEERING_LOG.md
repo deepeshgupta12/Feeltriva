@@ -9500,3 +9500,24 @@ not sentences, so whether each refusal was right is not known.
 **Tests.** `ruff check .` clean; `mypy packages services pipelines evaluations` no issues (114 files); SQLite suite 559
 passed, 129 skipped (4 min 20 s); PostgreSQL and Cassandra suite 677 passed, 11 skipped (8 min 47 s), full output
 saved. No bug found.
+
+### M5.5, part 4 — The explanations kept and each refusal judged
+
+**Change.** `run_explanations` keeps, per explanation, the condition, its evidence, the sentences with their citations,
+the text that would be shown and the reason of a refusal (`written`). Impact before the change: `run_explanations` LOW
+(one caller, `main`). Test first: `test_explanations_go_through_the_check_of_m5_3` extended, failed (no `written`),
+then passed.
+
+**Run.** 2026-12-10, 08:54 to 09:10 (IST), on the owner's instruction ("First this"): `--online --prices … --resume
+data/derived/evaluations/m5_5_20261209T120645Z.json` (no failed extraction there, so none sent). Requests sent: Anthropic
+15 ($0.23), Voyage 40. M5.5 in all: Anthropic 111 ($12.40), Voyage 224.
+
+**Found.** 8 of 15 passed, 7 refused (part 3: 7 and 8; the model's text differs between runs). Each refusal read: 2
+rightly refused (the sentences use names for the person's details that the evidence does not use), 1 defensible
+("jaundice", named as absent from the evidence), 4 too strict: the condition names that refused them (depression,
+anxiety, cancer, obesity, hypertension) are named by the cited evidence itself as part of the condition shown. Left for
+the owner's decision (a safety rule, E148); the check is not changed.
+
+**Tests.** `ruff check .` clean; mypy no issues (114 files); `tests/unit/test_eval_language.py` and
+`test_eval_metrics.py` 11 passed; SQLite suite 559 passed, 129 skipped (4 min 18 s); PostgreSQL and Cassandra suite
+677 passed, 11 skipped (7 min 54 s), full output saved. No bug found.

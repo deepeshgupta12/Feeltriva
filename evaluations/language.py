@@ -173,6 +173,7 @@ def run_explanations(
 ) -> dict[str, Any]:
     refused = kept = withheld = failed = 0
     reasons: dict[str, int] = {}
+    written = []
     for item in items:
         evidence = [EvidenceItem(i, t) for i, t in item["evidence"]]
         try:
@@ -190,6 +191,15 @@ def run_explanations(
             other_conditions=[c for c in conditions if c != item["condition"]],
         )
         kept, withheld = kept + check.kept, withheld + check.withheld
+        written.append(
+            {
+                "condition": item["condition"],
+                "evidence": [list(e) for e in item["evidence"]],
+                "sentences": [{"text": s.text, "evidence_ids": list(s.evidence_ids)} for s in result.sentences],
+                "shown": check.text,
+                "refused_because": check.rejected,
+            }
+        )
         if check.rejected:
             refused += 1
             reasons[check.rejected] = reasons.get(check.rejected, 0) + 1
@@ -200,6 +210,7 @@ def run_explanations(
         "sentences_kept": kept,
         "sentences_withheld": withheld,
         "refused_because": reasons,
+        "written": written,
     }
 
 

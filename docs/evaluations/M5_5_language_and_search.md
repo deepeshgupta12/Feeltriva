@@ -71,9 +71,31 @@ condition itself).
 | Refused, the reviewed text shown instead | 8 of 15: a sentence names a condition not shown (4); no sentence rests on its evidence (4) |
 | Sentences kept / withheld, of all written | 13 / 19 (of 32) |
 
-What this measures is how often the model's text gets past the check, not whether each refusal was right: the run
-kept the counts and not the sentences, so whether the four "names a condition not shown" are real or a name matched
-too widely cannot be read from it. Keeping the texts and judging the refusals one by one is open.
+That run kept the counts and not the sentences. **A third run** (2026-12-10, 08:54 to 09:10 IST, on the owner's
+instruction; `--resume data/derived/evaluations/m5_5_20261209T120645Z.json`, no extraction sent again) wrote the same
+15 explanations again and kept each one with its evidence and the check's verdict
+(`data/derived/evaluations/m5_5_20261210T034039Z.json`, outside Git). The model does not write the same text twice:
+this time 8 passed and 7 were refused (5 name a condition not shown, 2 rest on no evidence); 16 sentences kept,
+13 withheld (of 29); 4.5 s median, 7.4 s at the 95th percentile.
+
+**Each refusal, read by the assistant:**
+
+| Condition explained | Why refused | Judgement |
+|---|---|---|
+| cerebral palsy | no sentence rests on its evidence | Right: the sentences call the person's details "blindness", "cramps and spasms" and "lack of growth" where the evidence says "vision problems", "spasticity" and "undernutrition" |
+| cirrhosis | no sentence rests on its evidence | Right: "abdominal distention" and "blood in your stool" are not in the evidence ("build-up of fluid", "may bleed") |
+| cervical cancer | names "jaundice" | Defensible: the sentence says the evidence does not mention jaundice; jaundice is in the list of conditions and not in the evidence |
+| bipolar disorder | names "depression", "anxiety" | Too strict: both are named by the cited evidence as part of the condition, not as another diagnosis |
+| breast cancer | names "cancer" | Too strict: "most breast lumps turn out not to be cancer" is the evidence's own sentence |
+| colorectal cancer | names "cancer" | Too strict: "cancer that develops in the colon or rectum", as the evidence says |
+| cushing syndrome | names "hypertension", "high blood pressure", "obesity", "depression", "anxiety" | Too strict: all are signs the cited evidence lists for the condition |
+
+So the check withholds what the evidence does not support, as meant, but four of the seven refusals come from general
+names in the list of conditions (depression, anxiety, cancer, obesity, hypertension) that the cited evidence itself
+uses to describe the condition shown. Whether a condition named by the cited evidence may be named in an explanation
+is a safety rule (E148) and is the owner's decision; the check is not changed here. In the explanations that passed,
+the sentences that say what the evidence does *not* mention were withheld, because they name details that are not in
+it.
 
 ## Time and money (prices read on 2026-12-09 from the official pages)
 
@@ -86,8 +108,11 @@ too widely cannot be read from it. Keeping the texts and judging the refusals on
 | Voyage, reranking | 72 | 381,640 | 0.619 / 1.463 | $0.019 (within the free tokens) |
 | Voyage, embedding and reranking (second run) | 20 + 20 | 237 + 105,449 | 0.546 / 1.209, 0.561 / 1.39 | $0.005 (within the free tokens) |
 
-Also sent in the first run and refused: 5 extraction and 15 explanation requests to Anthropic. In all: 96 requests
-to Anthropic (76 + 20), $12.17; 184 to Voyage (144 + 40).
+| Anthropic, explanations (third run) | 15 | 26,006 in, 6,174 out | 4.528 / 7.386 | $0.23 |
+| Voyage, embedding and reranking (third run) | 20 + 20 | 237 + 105,449 | 0.972 / 1.13, 0.494 / 1.26 | $0.005 (within the free tokens) |
+
+Also sent in the first run and refused: 5 extraction and 15 explanation requests to Anthropic. In all: 111 requests
+to Anthropic (76 + 20 + 15), $12.40; 224 to Voyage (144 + 40 + 40).
 
 **Per turn.** One extraction request with the full vocabulary carries about 48,400 input tokens: about **$0.19 a
 message** at $4 per million input tokens. The vocabulary is the same in every request, so prompt caching (cache reads
