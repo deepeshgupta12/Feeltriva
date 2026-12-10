@@ -9727,3 +9727,24 @@ crowded out by its own leftovers on the test database kept between runs). Fixed 
 
 **Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 604 passed, 129 skipped (3 min 57 s);
 PostgreSQL and Cassandra suite 722 passed, 11 skipped (10 min 7 s); full output saved.
+
+### M5.8c — The first result card named the closest match
+
+**Why.** The owner wants the end of the conversation to be clear about which possible explanation fits best; the handoff
+forbids "You have X" (docs/06, the possibility card) and a stated diagnosis. Proposed to the owner and accepted.
+
+**Impact.** `PossibilityCard`: no caller in the graph (TSX); by `grep` one, the result screen. **Change.**
+`PossibilityCard.closest` (the label "The closest match to what you described"; otherwise "Possible explanation"),
+set on the first card of `selection.shown`, which keeps the service's order. `scripts/smoke.mjs`: its three checks that
+no card is shown (urgent, insufficient, no result invented) look for either label, so a wrongly shown first card is still
+caught. **Test first.** `routes.test.tsx`: the first card carries the new label, exactly one card does, the others
+"Possible explanation"; failed, then passed. The test also keeps asserting no percentage, "you have", "likely" or
+"probab". **Not run:** `pnpm smoke` (it needs the design demo on 5173, where the sign-in mode is running for the owner).
+
+**Found.** Every card says "Sample · not a real condition", and the result screen is labelled sample throughout, whatever
+the service serves: right today (clinical mode off), wrong in clinical mode. Reported; the owner asked for it to be
+handled deeply: plan row M5.8d.
+
+**Checks.** Web: typecheck, lint, 233 tests, build; `node --check scripts/smoke.mjs`.
+Backend (unchanged by this step): ruff clean; SQLite suite 604 passed, 129 skipped; PostgreSQL and Cassandra suite 722
+passed, 11 skipped.

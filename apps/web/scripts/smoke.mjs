@@ -484,7 +484,7 @@ async function run() {
     await page.getByRole('heading', { level: 2, name: 'What to do next' }).waitFor();
     await expectAbsent(
       page,
-      page.getByText('Possible explanation', { exact: true }),
+      page.getByText(/^(Possible explanation|The closest match to what you described)$/),
       's3: no explanation cards in the urgent state',
     );
     await expectAbsent(
@@ -560,7 +560,11 @@ async function run() {
       page.getByRole('heading', { name: 'This is outside what Feeltriva can help with' }),
       's5: limitation screen',
     );
-    await expectAbsent(page, page.getByText('Possible explanation', { exact: true }), 's5: no explanation cards');
+    await expectAbsent(
+      page,
+      page.getByText(/^(Possible explanation|The closest match to what you described)$/),
+      's5: no explanation cards',
+    );
     await expectVisible(
       page,
       page.getByRole('link', { name: 'Prepare consultation summary' }),
@@ -579,7 +583,11 @@ async function run() {
       page.getByRole('heading', { name: 'We couldn’t complete this assessment' }),
       's6: unavailable message',
     );
-    await expectAbsent(page, page.getByText('Possible explanation', { exact: true }), 's6: no result invented');
+    await expectAbsent(
+      page,
+      page.getByText(/^(Possible explanation|The closest match to what you described)$/),
+      's6: no result invented',
+    );
     await expectVisible(
       page,
       page.getByRole('link', { name: 'View consultation summary' }),

@@ -81,7 +81,11 @@ describe('results screen', () => {
     const card = (await screen.findByRole('heading', { level: 3, name: 'Illustrative possibility A' })).closest(
       'article',
     )!;
-    expect(within(card).getByText('Possible explanation')).toBeInTheDocument();
+    // The first card, in the service's order, is named the closest match (M5.8c); the others stay possible.
+    expect(within(card).getByText('The closest match to what you described')).toBeInTheDocument();
+    const cards = screen.getAllByRole('article').filter((item) => within(item).queryByText('Details that fit'));
+    expect(screen.getAllByText('The closest match to what you described')).toHaveLength(1);
+    expect(screen.queryAllByText('Possible explanation')).toHaveLength(cards.length - 1);
     expect(within(card).getByText('Sample · not a real condition')).toBeInTheDocument();
     expect(within(card).getByRole('heading', { name: 'Details that fit' })).toBeInTheDocument();
     expect(within(card).getByRole('heading', { name: 'Details that need clarification' })).toBeInTheDocument();

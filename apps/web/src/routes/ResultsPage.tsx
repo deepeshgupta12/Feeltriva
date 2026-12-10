@@ -458,10 +458,11 @@ function ResultBody({
               These are possibilities to discuss with a health professional. They are not a diagnosis, and no likelihood
               is implied.
             </p>
-            {selection.shown.map((view) => (
+            {selection.shown.map((view, index) => (
               <PossibilityCard
                 key={view.candidate.disease_id}
                 view={view}
+                closest={index === 0}
                 stale={stale}
                 onViewEvidence={() => setEvidenceFor(view)}
               />
