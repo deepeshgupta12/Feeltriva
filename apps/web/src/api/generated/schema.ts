@@ -229,6 +229,8 @@ export interface components {
             saved?: boolean;
             /** @description The title the person gave the conversation, if any. */
             title?: string;
+            /** @description Given only in the answer to a message the person wrote: what the product understood, in words, for the person to check (M5.8). Absent in an urgent state. */
+            reply?: string;
         };
         Observation: {
             feature_id: string;

@@ -1742,6 +1742,10 @@
             "type": "string",
             "maxLength": 80,
             "description": "The title the person gave the conversation, if any."
+          },
+          "reply": {
+            "type": "string",
+            "description": "Given only in the answer to a message the person wrote: what the product understood, in words, for the person to check (M5.8). Absent in an urgent state."
           }
         },
         "required": [

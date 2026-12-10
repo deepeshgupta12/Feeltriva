@@ -188,3 +188,17 @@ def test_the_record_of_requests_is_bounded_in_a_long_running_service():
     for _ in range(ap.KEPT_CALLS + 5):
         provider.extract("I have alpha", VOCAB)
     assert len(provider.calls) == ap.KEPT_CALLS
+
+
+def test_the_reply_to_the_message_is_asked_for_and_given_back_as_written():
+    """M5.8 (E152): the reply is written in the request that reads the message; the service checks it."""
+    message = "I have beta"
+    reply = "Thank you for telling me about the beta. Is that right?"
+    client = Client(answer({"observations": [observation("beta", feature="fx.beta")], "reply": reply}))
+    result = ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB)
+    assert result.reply == reply
+    assert "reply" in ap.EXTRACTION_SCHEMA["required"] and "reply" in ap.EXTRACTION_SYSTEM
+    assert len(client.calls) == 1  # no second request
+    # An answer without a reply (or with one that is not text) gives none; the observations stand.
+    client = Client(answer({"observations": [observation("beta", feature="fx.beta")], "reply": 7}))
+    assert ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB).reply is None

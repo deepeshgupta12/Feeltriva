@@ -313,12 +313,14 @@ export class AssessmentController {
       this.patch({ draftText: '', conflict: null });
       this.applySession(next);
       const needsConfirmation = currentObservations(next).some((observation) => !observation.confirmed);
+      // The service's reply when it gives one (M5.8): what it understood, checked before it was sent.
       this.pushEntry(
         'assistant',
         'acknowledgement',
-        needsConfirmation
-          ? 'Thanks. Please check what I understood under “What you’ve shared” and correct anything that isn’t right.'
-          : 'Thanks. I’ve added that to what you’ve shared.',
+        next.reply ??
+          (needsConfirmation
+            ? 'Thanks. Please check what I understood under “What you’ve shared” and correct anything that isn’t right.'
+            : 'Thanks. I’ve added that to what you’ve shared.'),
       );
       accepted = true;
     } catch (error) {

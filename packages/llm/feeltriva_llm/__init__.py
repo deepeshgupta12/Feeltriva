@@ -41,6 +41,7 @@ class ExtractedObservation:
 class ExtractionResult:
     observations: tuple[ExtractedObservation, ...]
     extractor_version: str
+    reply: str | None = None  # M5.8: a reply to the person, as the model wrote it; checked before it is shown (E152)
 
 
 class Extractor(Protocol):

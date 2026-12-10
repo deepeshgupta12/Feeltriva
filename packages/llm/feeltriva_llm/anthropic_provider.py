@@ -74,9 +74,10 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
                 "required": ["quote", "occurrence", "feature_id", "presence", "experiencer", "time", "qualifiers"],
                 "additionalProperties": False,
             },
-        }
+        },
+        "reply": {"type": "string"},
     },
-    "required": ["observations"],
+    "required": ["observations", "reply"],
     "additionalProperties": False,
 }
 
@@ -114,7 +115,12 @@ For every symptom or detail the person mentions, give one observation:
 - time: when or how long, in their words, or null when they do not say;
 - qualifiers: how it is (for example "sharp", "at night"), in their words; an empty list when none.
 
-Never add a symptom they did not mention, and never mark something absent because it was not mentioned."""
+Never add a symptom they did not mention, and never mark something absent because it was not mentioned.
+
+Also write a reply to the person: two or three short, warm sentences in everyday words, as one person talking to
+another. Say back what you understood from this message only (what they have, what they do not have, what they are
+unsure of, and when, in their words) and ask them to check it. Name no illness or condition, give no advice, mention no
+medicine or treatment, and say nothing about how urgent it is or whether to worry. Do not ask about anything else."""
 
 EXPLANATION_SYSTEM = """You explain one possible explanation to the person it is for, in plain words, from reviewed evidence only.
 
@@ -186,7 +192,8 @@ class AnthropicProvider:
             start = message.find(stripped) if stripped else 0
             observations = [ExtractedObservation(None, start, start + len(stripped), stripped, "uncertain")]
         observations.sort(key=lambda o: o.start)
-        return ExtractionResult(tuple(observations), self.version)
+        reply = data.get("reply")
+        return ExtractionResult(tuple(observations), self.version, reply if isinstance(reply, str) else None)
 
     @staticmethod
     def _observation(item: Mapping[str, Any], message: str, known: set[str]) -> ExtractedObservation:

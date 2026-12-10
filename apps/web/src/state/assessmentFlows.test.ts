@@ -593,3 +593,29 @@ describe('the demo service and saved history', () => {
     });
   });
 });
+
+describe('the reply to a message (M5.8)', () => {
+  const acknowledgements = (controller: AssessmentController) =>
+    controller
+      .getSnapshot()
+      .transcript.filter((entry) => entry.kind === 'acknowledgement')
+      .map((entry) => entry.text);
+
+  it('shows the reply the service gives, in place of the fixed sentence', async () => {
+    const { controller, mock } = await start('normal');
+    const submit = mock.submitObservations.bind(mock);
+    mock.submitObservations = async (sessionId, input) => ({
+      ...(await submit(sessionId, input)),
+      reply: 'I understood a sample detail. Did I get that right?',
+    });
+    expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
+    expect(acknowledgements(controller)).toEqual(['I understood a sample detail. Did I get that right?']);
+  });
+
+  it('keeps the fixed sentence when the service gives no reply', async () => {
+    const { controller } = await startWithIntake('normal');
+    expect(acknowledgements(controller)).toEqual([
+      'Thanks. Please check what I understood under “What you’ve shared” and correct anything that isn’t right.',
+    ]);
+  });
+});

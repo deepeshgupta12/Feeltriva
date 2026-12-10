@@ -16,6 +16,7 @@ from feeltriva_clinical import (
     screen,
 )
 from feeltriva_llm import ExtractionError, MockExtractor, stated_absent
+from feeltriva_llm.grounding import check_reply, said_back
 
 from . import consent
 from . import schemas as sc
@@ -214,6 +215,30 @@ class IntakeOperations(ServiceCore):
                 session.state, self._facts(current, session.demographics, confirmed_only=False)
             )
             body = self._session_out(session, current)
+            replied = None
+            if payload.text is not None and session.state != "urgent_handoff":
+                # M5.8 (E152): the model's reply when it passes the check, else a sentence made from what was found.
+                # None in an urgent state: the reviewed urgent message stands alone. The reply is not stored apart
+                # from the encrypted answer kept for a retry.
+                found = [(f, row) for row in new_rows if row.feature_id and (f := self._bundle.feature(row.feature_id))]
+                checked = check_reply(
+                    extraction.reply,
+                    message=payload.text,
+                    found=[name for f, _ in found for name in (f.preferred_name, *f.aliases)],
+                    symptoms=[name for f in self._bundle.features for name in (f.preferred_name, *f.aliases)],
+                    conditions=[c.name for c in self._bundle.candidates],
+                )
+                body["reply"] = checked or said_back(
+                    [
+                        (
+                            f.preferred_name
+                            + (" (about someone else)" if (row.modifiers or {}).get("experiencer") == "other" else ""),
+                            row.presence,
+                        )
+                        for f, row in found
+                    ]
+                )
+                replied = "model" if checked else "made"
             self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
                 principal,
@@ -223,6 +248,7 @@ class IntakeOperations(ServiceCore):
                 count=len(new_rows),
                 mode="text" if payload.text is not None else "structured",
                 state=session.state,
+                reply=replied,
             )
             return body
 
