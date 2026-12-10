@@ -78,7 +78,7 @@ def question_order(bundle: ReleaseBundle, facts: Facts) -> list[RankedQuestion]:
     ]
     ranked = []
     for q in bundle.questions:
-        if facts.presence.get(q.feature_id) not in (None, "not_asked"):
+        if q.narrows or facts.presence.get(q.feature_id) not in (None, "not_asked"):
             continue
         if q.applicability is not None and evaluate(q.applicability, facts) is not True:
             continue
@@ -108,7 +108,49 @@ def question_order(bundle: ReleaseBundle, facts: Facts) -> list[RankedQuestion]:
     )
 
 
-def next_question(bundle: ReleaseBundle, facts: Facts) -> Question | None:
-    """The question to ask now, by the policy of `question_order`. One at a time; no repeats."""
+def next_question(bundle: ReleaseBundle, facts: Facts, asked: int = 0) -> Question | None:
+    """The question to ask now, by the policy of `question_order`; when none is left, a follow-up that narrows the
+    possible explanations (`follow_up`; `asked`: how many follow-ups were answered). One at a time; no repeats."""
     order = question_order(bundle, facts)
-    return order[0].question if order else None
+    return order[0].question if order else follow_up(bundle, facts, asked)
+
+
+MAX_FOLLOW_UPS = 10  # E154: at most this many follow-ups a conversation (a limit on the person's burden)
+SHOWN = 3  # possible explanations shown at most
+
+
+def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | None:
+    """The follow-up that narrows the possible explanations made from reviewed links (E153, E154), or None.
+
+    The leading conditions are those first in the order of E153: the most of their linked details present, then the
+    fewest said not to be there. Nothing is asked when none of what is known is linked to a condition, after
+    MAX_FOLLOW_UPS, or once at most SHOWN conditions lead and each has the details it needs. While the leaders lack
+    details, the detail linked to most of them is asked; once they have them, the one that splits them most evenly.
+    A detail already known is never asked again.
+    """
+    if asked >= MAX_FOLLOW_UPS:
+        return None
+    linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
+
+    def standing(features: set[str]) -> tuple[int, int]:
+        states = [facts.presence.get(f) for f in features]
+        return states.count("present"), -states.count("absent")
+
+    if not linked:
+        return None
+    best = max(standing(features) for _, features in linked)
+    if best[0] == 0:
+        return None
+    leaders = [(c, features) for c, features in linked if standing(features) == best]
+    enough = all(best[0] >= c.condition_ast["n"] for c, _ in leaders)
+    if enough and len(leaders) <= SHOWN:
+        return None
+    ranked = []
+    for q in bundle.questions:
+        if not q.narrows or facts.presence.get(q.feature_id) not in (None, "not_asked"):
+            continue
+        among = sum(q.feature_id in features for _, features in leaders)
+        if among == 0 or (enough and among == len(leaders)):
+            continue  # tells the leaders nothing apart, or helps none of them
+        ranked.append((abs(2 * among - len(leaders)) if enough else -among, q.question_id, q))
+    return min(ranked)[2] if ranked else None

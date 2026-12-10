@@ -66,6 +66,9 @@ class Question(_Strict):
     # sex-related factor, kept in the session's `clinically_relevant_context` apart from what they report and
     # apart from their self-described gender. Such a question is asked only when its rule says it applies.
     stores: Literal["observation", "context"] = "observation"
+    # E154: a follow-up made from the reviewed links of the knowledge release, asked only to narrow the possible
+    # explanations, after the reviewed questions (`engine.next_question`).
+    narrows: bool = False
     status: ReviewState = "pending"
 
 

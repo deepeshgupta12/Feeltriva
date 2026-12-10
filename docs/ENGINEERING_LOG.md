@@ -9598,3 +9598,36 @@ nothing of this is shown to anyone.
 
 **Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 576 passed, 129 skipped (4 min 13 s);
 PostgreSQL and Cassandra suite 694 passed, 11 skipped (7 min 50 s), the MCP tests among them; full output saved.
+
+### M5.7b — Follow-up questions that narrow the possible explanations
+
+**Why.** The owner: the person is to be asked several follow-ups to cross-check the symptoms. The question policy of M3.8
+was built, but the current rule release holds no questions, so the app went from the confirmation of details to the
+result. Decisions E154.
+
+**Impact.** `next_question`: no caller in the graph (it is imported through the package's `__init__`); by `grep` three in
+the service (`get_next_question`, `submit_answer`, `assess_session`) and the MCP tools through them. `question_order`:
+LOW (one caller). `Question`: LOW (4 direct callers; the new field has a default). **Lapse:** the three service methods
+were edited before their impact was run; run right after, all LOW (each one REST route, the MCP tools untraced; their
+signatures did not change).
+
+**Change.** `Question.narrows`; `engine.follow_up` and `MAX_FOLLOW_UPS = 10`, added at the end of the module;
+`question_order` leaves follow-ups out; `next_question(bundle, facts, asked=0)` falls back to a follow-up; the service
+counts the follow-ups answered (`ServiceCore._follow_ups_asked`); `serving_bundle._follow_ups` makes them.
+
+**Tests first.** `tests/unit/test_follow_ups.py` (6) failed at import, then passed; the bundle test of M5.7 extended
+(failed, then passed); `tests/api/test_link_candidates.py`: a follow-up asked through the service and its "no" narrowing
+the result. With the fixture bundle (no linked candidates) nothing changes: the existing flow tests pass unchanged.
+
+**On the real releases** (scratchpad, not `data/derived/`): 644 follow-ups, 750 conditions, passes the clinical-mode
+checks; the next question in about 6 ms. **Found:** for abdominal pain, diarrhea, vomiting and fever, and also for cough,
+fever, sore throat and runny nose, the same 38 conditions lead (gastritis, epilepsy, osteoarthritis, stroke, dementia, …),
+each linked to every common symptom, so the first follow-up is a rare detail ("portal hypertension signs rare",
+"hematuria"). Measured: archive 14 links each of its 30 conditions to all 28 of its symptoms; archive 11 links its typical
+condition to 144 of its 172. Without the links of the two: 747 conditions; leaders for the stomach complaints
+appendicitis, gastroenteritis, gastritis, diverticulitis and others, for the cold common cold alone, for chest pain,
+breathlessness and sweating myocardial infarction; first follow-up for the stomach complaints "burning abdominal pain".
+Asked again with these numbers, the owner kept the links (E154). Clinical mode stays off.
+
+**Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 583 passed, 129 skipped (4 min 1 s); PostgreSQL
+and Cassandra suite 701 passed, 11 skipped (8 min 58 s), the MCP tests among them; full output saved.

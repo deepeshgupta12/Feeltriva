@@ -248,7 +248,7 @@ class IntakeOperations(ServiceCore):
             question = self._bundle.question(payload.question_id)
             if question is None:
                 raise ApiError(422, "unknown_question", "This question is not part of the current question set.")
-            expected = next_question(self._bundle, facts)
+            expected = next_question(self._bundle, facts, self._follow_ups_asked(conversation))
             if expected is None or expected.question_id != question.question_id:
                 # An answer is only accepted for the question the server would ask right now.
                 raise ApiError(
@@ -343,7 +343,7 @@ class IntakeOperations(ServiceCore):
         screening = screen(self._bundle, facts)
         if session.state in PAUSED_STATES or screening.escalation or screening.scope_exclusion:
             return None  # routine questioning stops; never gate escalation on a questionnaire
-        question = next_question(self._bundle, facts)
+        question = next_question(self._bundle, facts, self._follow_ups_asked(conversation))
         if question is None:
             return None
         return sc.dump(

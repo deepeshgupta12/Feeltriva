@@ -12,7 +12,7 @@ from feeltriva_retrieval import BundleEvidenceProvider
 from starlette.testclient import TestClient
 
 from tests.api.test_flow import _to_result
-from tests.conftest import Api
+from tests.conftest import DEFAULT_ANSWERS, Api
 
 LINKED = CandidateDef(
     disease_id="fx.linked",
@@ -58,3 +58,48 @@ def test_fewer_details_give_the_not_enough_information_text(settings, db, api: A
     _, result = _to_result(served, text="I have alpha")  # beta yes, gamma answered as not there: two of three
     assert (result["status"], result["candidates"]) == ("insufficient_information", [])
     assert result["next_action"]["text"] == build_container(settings, db).bundle.templates.insufficient_information
+
+
+def _condition(disease_id: str, *features: str) -> CandidateDef:
+    return LINKED.model_copy(
+        update={
+            "disease_id": disease_id,
+            "name": disease_id,
+            "condition_ast": {"op": "at_least", "n": 3, "features": sorted(features)},
+        }
+    )
+
+
+def test_a_follow_up_narrows_the_possible_explanations(settings, db, api: Api):
+    """E154: four conditions lead with alpha, beta and gamma; epsilon is linked to two of them, so it is asked; a
+    "no" leaves the two without it in front."""
+    from feeltriva_clinical.bundle import Question
+
+    container = build_container(settings, db)
+    service = container.assessments
+    four = [
+        _condition("with epsilon one", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma", "fx.signal_epsilon"),
+        _condition("with epsilon two", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma", "fx.signal_epsilon"),
+        _condition("without one", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma"),
+        _condition("without two", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma"),
+    ]
+    follow_up = Question(
+        question_id="follow-up.fx.signal_epsilon",
+        feature_id="fx.signal_epsilon",
+        wording="Have you noticed epsilon?",
+        answer_schema={"type": "yes_no_unsure"},
+        narrows=True,
+        status="approved",
+    )
+    bundle = service._bundle.model_copy(
+        update={"candidates": four, "evidence": CITED, "questions": [*service._bundle.questions, follow_up]}
+    )
+    service._bundle = bundle
+    service._candidates = BundleCandidateProvider(bundle, clinical_mode=True)
+    service._evidence = BundleEvidenceProvider(bundle, clinical_mode=True)
+    served = Api(TestClient(create_app(settings, container), raise_server_exceptions=False), subject=api.subject)
+    answers = {**DEFAULT_ANSWERS, "follow-up.fx.signal_epsilon": "no"}
+    session, result = _to_result(served, text="I have alpha and gamma", answers=answers)
+    asked = [o for o in session["observations"] if o["feature_id"] == "fx.signal_epsilon"]
+    assert [o["presence"] for o in asked] == ["absent"]  # it was asked, and the answer is kept
+    assert [c["name"] for c in result["candidates"]] == ["without one", "without two", "with epsilon one"]

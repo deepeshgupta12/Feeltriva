@@ -240,3 +240,7 @@ class ServiceCore:
     def _title(self, session: StoredSession) -> str | None:
         """The title the person gave a conversation, or none. It is their own text and is stored encrypted."""
         return self._cipher.decrypt(session.title_encrypted) if session.title_encrypted else None
+
+    def _follow_ups_asked(self, conversation: Conversation) -> int:
+        """How many follow-ups that narrow the possible explanations were answered in this conversation (E154)."""
+        return sum(1 for a in conversation.answers if (q := self._bundle.question(a.question_id)) and q.narrows)

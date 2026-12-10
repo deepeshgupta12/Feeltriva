@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import re
 from collections import defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
@@ -122,6 +123,7 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         if knowledge is not None
         else ([], [])
     )
+    questions += _follow_ups(candidates, features, {question.feature_id for question in questions})
     bundle = ReleaseBundle(
         bundle_id=rule.bundle_id,
         rules_version=rule.release_id,
@@ -336,6 +338,31 @@ def _possible_explanations(
             )
         )
     return candidates, evidence
+
+
+QUESTION_STUB = re.compile(r"^e \d+ ")  # a questionnaire code kept as a name ("e 148 are you feeling nauseous or")
+WHY_ASKED = "This question helps tell apart the conditions your details could fit."
+
+
+def _follow_ups(candidates: list[CandidateDef], features: list[Feature], asked: set[str]) -> list[Question]:
+    """E154: a yes / no / not-sure follow-up for each symptom linked to a possible explanation that no reviewed
+    question asks about already, worded from its name; asked only to narrow the possible explanations. A name that
+    is a questionnaire code cannot be asked in words and is left out."""
+    linked = {feature for candidate in candidates for feature in candidate.condition_ast["features"]}
+    return [
+        Question(
+            question_id=f"follow-up.{feature.feature_id}",
+            feature_id=feature.feature_id,
+            wording=f"Have you noticed {feature.preferred_name}?",
+            answer_schema={"type": "yes_no_unsure", "help_text": WHY_ASKED},
+            narrows=True,
+            status="approved",
+        )
+        for feature in sorted(features, key=lambda f: f.feature_id)
+        if feature.feature_id in linked
+        and feature.feature_id not in asked
+        and not QUESTION_STUB.match(feature.preferred_name)
+    ]
 
 
 if __name__ == "__main__":

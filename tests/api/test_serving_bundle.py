@@ -509,6 +509,11 @@ def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_rel
     assert bundle.candidates[1].link_sources["feat_coat"] == ["src3"]
     assert "listed as symptoms" in cited["dis_b.links"].excerpt
     assert described_bundle["candidates"] == 2 and described_bundle["evidence"] == 4
+    # E154: a follow-up for each symptom linked to a possible explanation, asked only to narrow them down.
+    assert [(q.question_id, q.wording, q.answer_schema["type"], q.narrows, q.status) for q in bundle.questions] == [
+        (f"follow-up.feat_{name}", f"Have you noticed {name}?", "yes_no_unsure", True, "approved")
+        for name in ("coat", "glove", "hat", "scarf")
+    ]
     # Served as assembled: it passes the clinical-mode checks and is what the current releases give.
     validate_bundle(bundle, clinical_mode=True)
     serving_bundle.verify_serving(db, bundle)

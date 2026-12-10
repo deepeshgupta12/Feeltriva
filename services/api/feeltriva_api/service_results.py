@@ -68,7 +68,7 @@ class ResultOperations(ServiceCore):
             elif any(o.feature_id and not o.confirmed for o in current):
                 status, state = "needs_clarification", "clarifying"
                 next_action = sc.NextAction(type="ask_question", text=templates.confirm_details)
-            elif (question := next_question(self._bundle, all_facts)) is not None:
+            elif (question := next_question(self._bundle, all_facts, self._follow_ups_asked(conversation))) is not None:
                 status, state = "needs_clarification", "clarifying"
                 next_action = sc.NextAction(
                     type="ask_question", text=question.wording, question_id=question.question_id

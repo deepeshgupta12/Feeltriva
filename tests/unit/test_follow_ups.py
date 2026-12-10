@@ -1,0 +1,83 @@
+"""Follow-up questions that narrow the possible explanations (decision E154). Invented details and conditions."""
+
+from __future__ import annotations
+
+from feeltriva_clinical.bundle import CandidateDef, Question
+from feeltriva_clinical.engine import MAX_FOLLOW_UPS, next_question, question_order
+from feeltriva_clinical.rules import Facts
+
+
+def _condition(disease_id, *features):
+    return CandidateDef(
+        disease_id=disease_id,
+        name=disease_id,
+        explanation="Invented.",
+        condition_ast={"op": "at_least", "n": 3, "features": sorted(features)},
+        evidence_ids=[f"{disease_id}.text"],
+        status="approved",
+    )
+
+
+def _follow_up(feature):
+    return Question(
+        question_id=f"follow-up.{feature}",
+        feature_id=feature,
+        wording=f"Have you noticed {feature}?",
+        answer_schema={"type": "yes_no_unsure"},
+        narrows=True,
+        status="approved",
+    )
+
+
+class Bundle:
+    def __init__(self, candidates, questions):
+        self.candidates, self.questions, self.rules = candidates, questions, []
+
+
+FOUR = [
+    _condition("A", "a", "b", "c", "d"),
+    _condition("B", "a", "b", "c", "e"),
+    _condition("C", "a", "b", "c", "f"),
+    _condition("D", "a", "b", "c", "d"),
+]
+ASKABLE = [_follow_up(f) for f in "abcdefg"]
+THREE = {"a": "present", "b": "present", "c": "present"}
+
+
+def test_the_detail_that_splits_the_leading_conditions_most_evenly_is_asked():
+    bundle = Bundle(FOUR, ASKABLE)
+    # Four conditions lead with three details each; d is linked to two of them, e and f to one each.
+    assert next_question(bundle, Facts(THREE)).question_id == "follow-up.d"  # type: ignore[arg-type,union-attr]
+
+
+def test_a_no_pushes_down_the_conditions_linked_to_it_and_then_the_questions_stop():
+    bundle = Bundle(FOUR, ASKABLE)
+    # d is not there: B and C lead, two conditions with three details each: narrowed, nothing more is asked.
+    assert next_question(bundle, Facts({**THREE, "d": "absent"})) is None  # type: ignore[arg-type]
+
+
+def test_a_yes_narrows_too():
+    bundle = Bundle(FOUR, ASKABLE)
+    assert next_question(bundle, Facts({**THREE, "d": "present"})) is None  # type: ignore[arg-type]
+
+
+def test_while_the_leaders_have_too_few_details_a_detail_they_share_is_asked():
+    bundle = Bundle(FOUR[:2], ASKABLE)
+    # One detail known: A and B lead with one each; asking what splits them is no use yet, so a shared one is asked.
+    assert next_question(bundle, Facts({"a": "present"})).question_id == "follow-up.b"  # type: ignore[arg-type,union-attr]
+
+
+def test_nothing_is_asked_after_the_limit_or_when_nothing_said_is_linked():
+    bundle = Bundle(FOUR, ASKABLE)
+    assert next_question(bundle, Facts(THREE), asked=MAX_FOLLOW_UPS) is None  # type: ignore[arg-type]
+    assert next_question(bundle, Facts({"z": "present"})) is None  # type: ignore[arg-type]
+
+
+def test_reviewed_questions_come_first_and_follow_ups_are_never_among_them():
+    reviewed = Question(
+        question_id="q.reviewed", feature_id="g", wording="Invented?", answer_schema={"type": "yes_no_unsure"},
+        status="approved",
+    )  # fmt: skip
+    bundle = Bundle(FOUR, [*ASKABLE, reviewed])
+    assert [r.question.question_id for r in question_order(bundle, Facts(THREE))] == ["q.reviewed"]  # type: ignore[arg-type]
+    assert next_question(bundle, Facts(THREE)).question_id == "q.reviewed"  # type: ignore[arg-type,union-attr]
