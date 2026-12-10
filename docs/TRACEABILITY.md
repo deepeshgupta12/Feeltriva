@@ -226,13 +226,13 @@ Of 203 traced requirements, 121 are done and 4 were closed by an owner decision.
 | Frontend | Keyboard, screen reader, mobile, reconnect, cancellation, correction, expired session, urgent visibility | Partial | The keyboard path is measured on 32 screens of the app and 20 of the review workspace (M3.15, M3.15a). Screen reader and real devices: the owner reported them fine on 2026-12-09 (E147) | M3.14, M3.15, M3.15a |
 | Security | Prompt injection, cross-tenant, SSRF, secret leakage, export authorisation, retention/deletion, dependency scanning | Partial | Prompt injection in the person's text and in source text tested since M5.4; export scope tested. Retention and deletion have tests since M3.16 and M3.16b. Not tested: SSRF, secret leakage | M5.4, C8 |
 | Operations | Provider outage, queue failure, restore, model rollback, kill switch, stale index, migration rollback | Partial | All except provider outage and migration rollback | M6.4, M6.5, L9 |
-| Harness | pytest, contract tests, Playwright, redacted evaluation harness | Partial | `evaluations/` is empty | **M5.6 new** |
+| Harness | pytest, contract tests, Playwright, redacted evaluation harness | Done | `python -m evaluations smoke` / `full`: datasets, inference, dialogue, triage, retrieval and security, each with the versions it measured; no person's words in it (E151) | M5.5, M5.6 |
 
 ## 6. Contracts and repository (`docs/03`)
 
 | Ref | Requirement | Status | What exists / what is missing | Sub-step |
 |---|---|---|---|---|
-| L1 | Repository layout (15 paths) | Partial | `packages/contracts` holds the product's contract since M3.12. `pipelines/training` and `evaluations` are empty; generated types in `apps/web` | M3.12; M4, M5.6 |
+| L1 | Repository layout (15 paths) | Partial | `packages/contracts` holds the product's contract since M3.12. `pipelines/training` since M4, `evaluations` since M5.5; generated types in `apps/web` | M3.12; M4, M5.6 |
 | API1 | Authenticate every private request; owner from principal | Done | | M3.3 |
 | API2 | Idempotency keys, transactional versions, one error shape | Done | | M3.3 |
 | API3 | No numerical probability; `not_assessed` is not low; failed assessment is not benign | Done | | M3.3, M3.7 |
@@ -248,7 +248,7 @@ Of 203 traced requirements, 121 are done and 4 were closed by an owner decision.
 | LLM1 | `extract(message, context)` and `explain(assessment, evidence_bundle)` only | Partial | `extract` without conversation context; `explain` is called by the service for each shown possibility (M5.3) | M5.1, M5.3 |
 | LLM2 | Extraction returns spans, concept IDs, polarity, time, experiencer, qualifiers, uncertainty | Partial | The Anthropic adapter returns all of them (M5.1); the service stores span, concept, presence and experiencer, not yet time and qualifiers (they need encryption) | M5.1 |
 | LLM3 | Explanation cannot add a diagnosis, medication or lower urgency | Partial | Checked by code: another condition and words that lower urgency (M5.3). A medicine is forbidden by the model's instructions only, until the medicines data come in (owner, 2026-12-09, E148) | M5.3; D-M1 |
-| CI1 | Lint/types → unit → migrations on disposable PostgreSQL → contract diff → ownership/version tests → UI tests → eval smoke → dependency/secret scanning | Partial | No evaluation smoke suite; browser tests not in CI | M0.8; M5.6 |
+| CI1 | Lint/types → unit → migrations on disposable PostgreSQL → contract diff → ownership/version tests → UI tests → eval smoke → dependency/secret scanning | Partial | Evaluation smoke run in CI since M5.6; browser tests not in CI | M0.8; M5.6 |
 | CI2 | On model release: full frozen evaluation suite and clinical checklist | Missing | | L8 |
 | DEP | Separate development, staging, production; kill switch; rollback; managed secrets; encrypted backups; restore drills | Missing | Development only | **M0.10 new**, M6.4 |
 | GN | GitNexus actions 1 – 6 | Done | | G |

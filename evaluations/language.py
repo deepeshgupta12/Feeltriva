@@ -25,7 +25,7 @@ import json
 import re
 import subprocess
 import sys
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -39,6 +39,7 @@ GOLD = Path(__file__).parent / "gold" / "extraction_v1.json"
 OUT = Path("data/derived/evaluations")
 QUESTION_STUB = re.compile(r"^e \d+ ")  # DDXPlus question codes kept as names ("e 148 are you feeling nauseous or")
 EXPLAINED = 20
+STOP_AFTER = 3  # refusals in a row after which nothing more is sent (an account limit refuses every request, M5.5)
 
 
 def load_gold(path: Path = GOLD) -> dict[str, Any]:
@@ -53,27 +54,35 @@ def run_extraction(
     names: dict[str, str],
     earlier: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """With `earlier` (the extraction of an earlier run), only the cases that failed there are sent again."""
-    answered = {} if earlier is None else {c["id"]: c for c in earlier["cases"] if c["id"] not in earlier["failures"]}
-    scored, failures = [], []
+    """With `earlier` (the extraction of an earlier run), only the cases that failed or were not sent there are sent
+    again. After STOP_AFTER failures in a row nothing more is sent; a case not sent counts as a failure does."""
+    again = set() if earlier is None else {*earlier["failures"], *earlier.get("not_sent", [])}
+    answered = {} if earlier is None else {c["id"]: c for c in earlier["cases"] if c["id"] not in again}
+    scored, failures, not_sent = [], [], []
+    in_a_row = 0
     for case in cases:
         if case["id"] in answered:
             scored.append(answered[case["id"]])
             continue
-        try:
-            result = extractor.extract(case["text"], vocabulary)
-            predicted = [
-                {
-                    "name": names.get(o.feature_id) if o.feature_id else None,
-                    "presence": o.presence,
-                    "experiencer": o.experiencer,
-                    "time": bool(o.time),
-                }
-                for o in result.observations
-            ]
-        except ExtractionError:
-            failures.append(case["id"])
-            predicted = []
+        predicted: list[dict[str, Any]] = []
+        if in_a_row >= STOP_AFTER:
+            not_sent.append(case["id"])
+        else:
+            try:
+                result = extractor.extract(case["text"], vocabulary)
+                predicted = [
+                    {
+                        "name": names.get(o.feature_id) if o.feature_id else None,
+                        "presence": o.presence,
+                        "experiencer": o.experiencer,
+                        "time": bool(o.time),
+                    }
+                    for o in result.observations
+                ]
+                in_a_row = 0
+            except ExtractionError:
+                failures.append(case["id"])
+                in_a_row += 1
         scored.append(
             {
                 "id": case["id"],
@@ -85,7 +94,13 @@ def run_extraction(
     by_category: dict[str, Any] = {}
     for category in sorted({c["category"] for c in scored if c["category"]}):
         by_category[category] = score_extraction([c for c in scored if c["category"] == category])["items"]
-    return {"scores": score_extraction(scored), "by_category": by_category, "failures": failures, "cases": scored}
+    return {
+        "scores": score_extraction(scored),
+        "by_category": by_category,
+        "failures": failures,
+        "not_sent": not_sent,
+        "cases": scored,
+    }
 
 
 # ---- search --------------------------------------------------------------------------------------------------------
@@ -171,17 +186,22 @@ def run_search(queries: Sequence[dict[str, Any]], found: Callable[[str], list[st
 def run_explanations(
     explainer: Any, items: Sequence[dict[str, Any]], *, symptoms: Sequence[str], conditions: Sequence[str]
 ) -> dict[str, Any]:
-    refused = kept = withheld = failed = 0
+    refused = kept = withheld = failed = not_sent = in_a_row = 0
     reasons: dict[str, int] = {}
     written = []
     for item in items:
+        if in_a_row >= STOP_AFTER:
+            not_sent += 1
+            continue
         evidence = [EvidenceItem(i, t) for i, t in item["evidence"]]
         try:
             result = explainer.explain(
                 {"possible_explanation": item["condition"], "details": item["details"]}, evidence
             )
+            in_a_row = 0
         except ExplanationError:
             failed += 1
+            in_a_row += 1
             continue
         check = check_explanation(
             result,
@@ -206,6 +226,7 @@ def run_explanations(
     return {
         "explanations": len(items),
         "failed": failed,
+        "not_sent": not_sent,
         "refused": refused,
         "sentences_kept": kept,
         "sentences_withheld": withheld,
@@ -263,7 +284,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     from feeltriva_api import retrieval
     from feeltriva_api.settings import Settings
     from feeltriva_retrieval.providers import MockEmbedder, MockReranker
-    from sqlalchemy import create_engine, text
+    from sqlalchemy import create_engine
 
     parser = argparse.ArgumentParser(prog="evaluations.language", description=__doc__.split("\n")[0])
     parser.add_argument("--online", action="store_true", help="also measure the real models (sends requests)")
@@ -281,32 +302,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     prices = json.loads(args.prices.read_text()) if args.prices else None
     engine = create_engine(settings.database_url)
     report: dict[str, Any] = {"run_at": datetime.now(UTC).isoformat(), "online": args.online, "prices": prices}
-    with engine.connect() as cx:
-        release = retrieval.current_release(cx)
-        mapping = cx.scalar(text("SELECT release_id FROM published_mappings WHERE is_current"))
-        features = cx.execute(
-            text(
-                "SELECT e.value ->> 'feature_id' AS id, e.value ->> 'preferred_name' AS name, e.value -> 'aliases' AS al "
-                "FROM published_mappings p, jsonb_array_elements(p.content -> 'features') e WHERE p.is_current"
-            )
-        ).all()
-        conditions = list(
-            cx.scalars(
-                text(
-                    "SELECT e.value ->> 'preferred_name' FROM published_mappings p, "
-                    "jsonb_array_elements(p.content -> 'diseases') e WHERE p.is_current"
-                )
-            )
-        )
-    if release is None:
-        raise SystemExit("no knowledge release is current: nothing to measure")
-    names = {f.id: f.name for f in features}
-    vocabulary = [VocabularyTerm(f.id, (f.name, *(f.al or []))) for f in features]
-    symptoms = sorted({n for f in features for n in (f.name, *(f.al or []))})
-    gold = load_gold()
-    missing = sorted({n for c in gold["cases"] for i in c["items"] for n in i["names"]} - set(names.values()))
-    if missing:
-        raise SystemExit(f"names of the gold set not in mapping release {mapping}: {missing}")
+    inputs = release_inputs(engine)
+    release, mapping, names, vocabulary = inputs["release"], inputs["mapping"], inputs["names"], inputs["vocabulary"]
+    symptoms, conditions, gold = inputs["symptoms"], inputs["conditions"], inputs["gold"]
 
     def searcher(embedder: Any, reranker: Any) -> Callable[[str], list[str]]:
         def found(query: str) -> list[str]:
@@ -352,16 +350,8 @@ def main(argv: Sequence[str] | None = None) -> int:
             report["search_online"] = earlier["search_online"]
             for q in online_queries[:EXPLAINED]:
                 found(q["query"])
-        chosen = [  # the three best passages found about the condition itself
-            {
-                "condition": q["condition"],
-                "details": q["names"],
-                "evidence": [(i, t) for i, t, c in best[q["query"]] if c == q["condition_id"]][:3],
-            }
-            for q in online_queries[:EXPLAINED]
-        ]
         report["explanations"] = run_explanations(
-            provider, [c for c in chosen if c["evidence"]], symptoms=symptoms, conditions=conditions
+            provider, explanation_items(online_queries, best), symptoms=symptoms, conditions=conditions
         )
         explanation_calls = list(provider.calls)[len(extraction_calls) :]  # type: ignore[attr-defined]
         price = (prices or {}).get("per_million_tokens", {})
@@ -382,6 +372,63 @@ def main(argv: Sequence[str] | None = None) -> int:
     path = write_report(report)
     print(f"written: {path}", file=sys.stderr)
     return 0
+
+
+def release_inputs(engine: Any) -> dict[str, Any]:
+    """What the current releases give the measures: the knowledge release, the mapping release, the vocabulary of its
+    items with their names, every name of a symptom and of a condition, and the gold set, checked against them."""
+    from feeltriva_api import retrieval
+    from sqlalchemy import text
+
+    with engine.connect() as cx:
+        release = retrieval.current_release(cx)
+        mapping = cx.scalar(text("SELECT release_id FROM published_mappings WHERE is_current"))
+        features = cx.execute(
+            text(
+                "SELECT e.value ->> 'feature_id' AS id, e.value ->> 'preferred_name' AS name, e.value -> 'aliases' AS al "
+                "FROM published_mappings p, jsonb_array_elements(p.content -> 'features') e WHERE p.is_current"
+            )
+        ).all()
+        conditions = list(
+            cx.scalars(
+                text(
+                    "SELECT e.value ->> 'preferred_name' FROM published_mappings p, "
+                    "jsonb_array_elements(p.content -> 'diseases') e WHERE p.is_current"
+                )
+            )
+        )
+    if release is None:
+        raise SystemExit("no knowledge release is current: nothing to measure")
+    names = {f.id: f.name for f in features}
+    gold = load_gold()
+    missing = sorted({n for c in gold["cases"] for i in c["items"] for n in i["names"]} - set(names.values()))
+    if missing:
+        raise SystemExit(f"names of the gold set not in mapping release {mapping}: {missing}")
+    return {
+        "release": release,
+        "mapping": mapping,
+        "names": names,
+        "vocabulary": [VocabularyTerm(f.id, (f.name, *(f.al or []))) for f in features],
+        "symptoms": sorted({n for f in features for n in (f.name, *(f.al or []))}),
+        "conditions": conditions,
+        "gold": gold,
+    }
+
+
+def explanation_items(
+    queries: Sequence[dict[str, Any]], best: Mapping[str, list[tuple[str, str, str]]]
+) -> list[dict[str, Any]]:
+    """The first EXPLAINED conditions searched, each with the three best passages found about the condition itself
+    (`best`: query -> (passage, text, condition) as found); a condition with none is left out."""
+    chosen = [
+        {
+            "condition": q["condition"],
+            "details": q["names"],
+            "evidence": [(i, t) for i, t, c in best[q["query"]] if c == q["condition_id"]][:3],
+        }
+        for q in queries[:EXPLAINED]
+    ]
+    return [c for c in chosen if c["evidence"]]
 
 
 if __name__ == "__main__":

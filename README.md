@@ -140,6 +140,7 @@ pnpm e2e:rules  # real Chrome against :5173 in live review mode (`pnpm dev:revie
 
 ```bash
 uv run ruff check . && uv run mypy packages services pipelines evaluations
+uv run python -m evaluations smoke                # the six evaluation harnesses on invented cases (CI); `full` on the real data
 uv run pytest                                    # SQLite for the data, conversations in memory; no service needed
 TEST_DATABASE_URL=postgresql+psycopg://feeltriva_app:feeltriva_app_dev@127.0.0.1:5440/feeltriva_test \
 TEST_MIGRATION_DATABASE_URL=postgresql+psycopg://feeltriva:feeltriva_dev@127.0.0.1:5440/feeltriva_test \

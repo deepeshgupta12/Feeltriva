@@ -1,0 +1,15 @@
+{
+ "what": "M5.6: a tiny invented corpus for the retrieval harness in the smoke run (no database, nothing sent). The names are placeholders.",
+ "synthetic": true,
+ "passages": [
+  {"condition_id": "c1", "text": "Condition one often brings a cough and a fever."},
+  {"condition_id": "c1", "text": "In condition one the cough is dry."},
+  {"condition_id": "c2", "text": "Condition two often brings a rash and itching."},
+  {"condition_id": "c3", "text": "Condition three often brings a headache and nausea."}
+ ],
+ "queries": [
+  {"condition_id": "c1", "query": "cough, fever", "relevant_in_index": 2},
+  {"condition_id": "c2", "query": "rash, itching", "relevant_in_index": 1},
+  {"condition_id": "c3", "query": "headache, nausea", "relevant_in_index": 1}
+ ]
+}

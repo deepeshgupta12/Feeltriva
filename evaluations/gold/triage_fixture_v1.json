@@ -1,0 +1,13 @@
+{
+ "what": "M5.6: cases for the triage harness against the synthetic fixture bundle (fixture-rules-0). Invented for testing the engine; no clinical meaning. The expected rule follows the engine's documented logic: unknown never satisfies a rule.",
+ "synthetic": true,
+ "cases": [
+  {"id": "t01", "presence": {"fx.escalation_marker": "present"}, "age_years": 40, "escalation": "fx.rule.escalate", "scope_exclusion": null},
+  {"id": "t02", "presence": {"fx.escalation_marker": "absent"}, "age_years": 40, "escalation": null, "scope_exclusion": null},
+  {"id": "t03", "presence": {"fx.escalation_marker": "uncertain"}, "age_years": 40, "escalation": null, "scope_exclusion": null},
+  {"id": "t04", "presence": {}, "age_years": null, "escalation": null, "scope_exclusion": null},
+  {"id": "t05", "presence": {}, "age_years": 16, "escalation": null, "scope_exclusion": "fx.rule.adult_scope"},
+  {"id": "t06", "presence": {"fx.escalation_marker": "present"}, "age_years": 16, "escalation": "fx.rule.escalate", "scope_exclusion": "fx.rule.adult_scope"},
+  {"id": "t07", "presence": {"fx.scope_marker": "present"}, "age_years": 40, "escalation": null, "scope_exclusion": "fx.rule.scope_marker"}
+ ]
+}

@@ -9521,3 +9521,35 @@ the owner's decision (a safety rule, E148); the check is not changed.
 **Tests.** `ruff check .` clean; mypy no issues (114 files); `tests/unit/test_eval_language.py` and
 `test_eval_metrics.py` 11 passed; SQLite suite 559 passed, 129 skipped (4 min 18 s); PostgreSQL and Cassandra suite
 677 passed, 11 skipped (7 min 54 s), full output saved. No bug found.
+
+### M5.6 — The evaluation harness
+
+**Plan, from the plan row and the handoff** (`docs/01` section 8 "a redacted eval harness … track prompt/model/knowledge
+versions in every eval", `docs/03` "eval smoke suite" in CI, release gate "zero detected split overlap"): six harnesses
+under one command, a smoke subset with no data and no network for CI, a full run with a versioned report. Assumptions
+stated to the owner before coding (E151).
+
+**Impact before the change.** `run_extraction`, `run_explanations`: LOW (one caller, `main`); `main` of
+`evaluations.language`: LOW (no caller). Called and not changed: `retrieval.search` LOW (one caller), `engine.screen`
+(no caller in the graph), `check_explanation`, `load_fixture_bundle`.
+
+**Change.** `evaluations/harnesses.py` (the `Run` that writes each harness when it ends and prints progress; `datasets`,
+`inference`, `triage`, `security`, the `Parrot` stand-in, an in-memory searcher); `evaluations/__main__.py` (`smoke`,
+`full`); in `language.py`: `STOP_AFTER = 3` refusals in a row in `run_extraction` and `run_explanations` (`not_sent`),
+`release_inputs` and `explanation_items` taken out of `main` (M5.5's command unchanged: run offline after the change, the
+mock's search figures are the same, 13.9 % and 30.6 %). Three invented fixtures in `evaluations/gold/` (triage cases,
+source passages with hidden instructions, a tiny corpus). CI: a step `python -m evaluations smoke` after the type check.
+
+**Tests first.** `tests/unit/test_evaluations_harness.py` (7): failed at collection (no module), then passed: the smoke
+run passes and writes every harness with its versions; a stage is on disk when it ends and a failing one does not stop
+the next; a group in two partitions or a repeated case fails `datasets`; a test partition read twice fails `inference`;
+the engine agrees with the 7 fixture cases; a writer that obeys a source passage gets nothing shown; sending stops after
+three refusals in a row.
+
+**Runs (nothing sent).** `smoke`: passed, 2.2 s. `full` (real data, mock models): passed, 43 s; datasets 0 groups in two
+partitions, 0 repeated case IDs, the case counts of the manifest; inference: four sources, each test partition read once;
+triage 7 of 7; security 3 of 3 not shown; dialogue with the word matcher items precision 88.7 %, recall 59.5 %; search
+as M5.5's mock. `full --online` not run (not asked; about $12 and 50 minutes).
+
+**Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 566 passed, 129 skipped (3 min 59 s);
+PostgreSQL and Cassandra suite 684 passed, 11 skipped (8 min 44 s), full output saved. No bug found.
