@@ -57,6 +57,7 @@ command output, not estimated.
 | BUG-046 | M6.4a1 (the test), seen after M4.3 | A test of the identity provider failed in CI now and then: `test_the_service_reads_a_real_token_of_the_provider` asked Zitadel for a token for a machine account at once after making its secret, and Zitadel sometimes answered 400. CI run 47287844628 of the documents-only commit `eaa8ffd` failed so; the runs before and after passed. The failure was not noticed for three days: that commit's CI run was not checked. Reproduced here: of 20 machine accounts, 2 were refused at once with `Errors.User.Machine.Secret.NotExisting` and given a token 0.25 s later. Zitadel stores a new secret before it can read it back. A fault of the test's helper, not of the service | Fixed in the commit after `551951c`: the helper waits up to 5 s while Zitadel answers exactly that error, and otherwise reports Zitadel's own reason (it reported only "400 Bad Request" before). The identity tests passed three times in a row here. From now on every pushed commit's CI run is checked, documents-only ones too |
 | BUG-047 | M4.4 | The gradient-boosted trees of M4.4 diverged on archive 15: validation top-1 23.30 % where logistic regression reached 99.69 % on the same features. On a sample of 20,000 training cases the same setting without a penalty on the leaf values (`l2_regularization` 0, scikit-learn's default) climbed to 99.7 % training accuracy and then fell to 56 % at learning rate 0.05 (round 50); filling unknown cells with -1 or using 64-bit numbers did not prevent it. Archive 15's cases are almost perfectly separable: as a model becomes sure, the curvature of the loss goes to zero and an unpenalised leaf value grows without bound | Fixed in M4.4: `l2_regularization` 1.0 in the trees' settings; on the same sample both learning rates then reach 99.6 to 99.7 % on validation without a fall. The setting is part of a run's identity, so the diverged run cannot pass for a new one; it and archive 14's two tree runs under the old setting were moved to `superseded/` beside the runs and are not chosen or carded. Every tree run was made again |
 | BUG-048 | M5.2 | The paced Voyage index run sent about 14 requests, then could not store what came back: the command read `MIGRATION_DATABASE_URL` from the environment only and fell back to the application's read-only login | Fixed: the address comes from the settings as in the other commands, and the index checks that it can write before anything is sent |
+| BUG-051 | M5.2 (the test), found in M5.8b | `test_search_finds_gold_passages_of_the_current_release_and_nothing_unapproved` failed now and then on the developer's PostgreSQL: every run inserted the same eight invented passages under a new tag and never removed them, a release holds every approved passage of the database, so on a test database kept between runs the copies of earlier runs (208 passages, 1,207 index rows after 26 runs) crowded the run's own passages out of the first twenty found. CI starts from an empty database and was not affected; the product was not affected | Fixed in M5.8b: the test removes its own passages and index rows when it ends; the leftovers were deleted once from the test database `feeltriva_test` (not the development database). The test then passed three runs in a row and left nothing |
 | BUG-050 | M3.8 (the code), found in M5.7 | `python -m feeltriva_api.serving_bundle` would stop with a NameError whenever the current rule release has questions: `question_of` was defined after the `if __name__ == "__main__"` block, so the command ran before it existed. Not seen because the current rule release has no questions; the service imports the module and was not affected | Fixed in M5.7: the block is the last thing in the file; the command was run on the real releases after the fix |
 | BUG-049 | M5.5 | The record of requests added to both adapters (tokens and seconds, for the measurements) grew by one entry with every request for as long as the service ran | Fixed before the service was restarted on it: only the latest 10,000 requests are kept |
 
@@ -9707,3 +9708,22 @@ only archive 11's eight files are new, no other card changed. Results in `docs/M
 **Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 603 passed, 129 skipped (3 min 58 s);
 PostgreSQL and Cassandra suite 721 passed, 11 skipped (7 min 57 s), the real-archive tests among them; full output
 saved. No test was added as a new function: the changed tests carry the new checks.
+
+### M5.8b — Symptom wording in the explanation check
+
+**Measured before building** (the 15 explanations of M5.5's third run, saved; nothing sent): with "the", "a" and "an"
+left out when symptoms are matched, colorectal cancer is shown; accepting any name of the same item as well recovered
+nothing more on these 15, so it was not built. Read case by case: breast cancer stays refused (its sentences use the
+item names "lump or mass of breast", "pain or soreness of breast", which the evidence does not use); in Crohn disease the
+third sentence ("visible blood in the stool is described as not unusual") is withheld, rightly: the evidence says
+"visible bleeding in the feces is less common in Crohn's disease than in ulcerative colitis".
+
+**Impact.** `check_explanation`: LOW (the service's `_explained`, the evaluations). **Change.** `grounding._plain`;
+symptoms matched on plain text in the sentence, its evidence and the names. **Test first.** `test_little_words_do_not_
+decide_whether_a_symptom_is_named` failed, then passed. **Result.** 9 of the 15 shown (8 before).
+
+**Found by the full suites.** The PostgreSQL suite failed one test, unrelated to this change: BUG-051 (the retrieval test
+crowded out by its own leftovers on the test database kept between runs). Fixed as recorded in the bug index.
+
+**Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 604 passed, 129 skipped (3 min 57 s);
+PostgreSQL and Cassandra suite 722 passed, 11 skipped (10 min 7 s); full output saved.

@@ -43,6 +43,12 @@ REASSURANCE = (
 )
 _CODE = re.compile(r"\b[A-Za-z]{2,10}[:_]\d{3,}\b")
 _SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+")
+_LITTLE = re.compile(r"\b(?:the|a|an)\s+")
+
+
+def _plain(text: str) -> str:
+    """Lower case, without "the", "a" and "an": how symptoms are matched (M5.8b; "blood in the stool")."""
+    return _LITTLE.sub("", text.lower())
 
 
 @dataclass(frozen=True)
@@ -84,7 +90,7 @@ def check_explanation(
     shown_conditions: Iterable[str],
     other_conditions: Iterable[str],
 ) -> GroundingCheck:
-    symptoms, shown, others = list(symptoms), list(shown_conditions), list(other_conditions)
+    symptoms, shown, others = [_plain(s) for s in symptoms], list(shown_conditions), list(other_conditions)
     kept: list[str] = []
     withheld = 0
     for sentence in result.sentences:
@@ -101,12 +107,12 @@ def check_explanation(
             added = _conditions_named(part, shown + others) - set(shown)
             if added and (not _named(part, shown) or any(not _named(" ".join(cited), [name]) for name in added)):
                 return GroundingCheck(None, 0, 0, "a sentence names a condition that is not shown")
-        named = _named(text, symptoms)
+        named = _named(_plain(text), symptoms)
         if (
             not sentence.evidence_ids
             or len(cited) != len(sentence.evidence_ids)
             or not named
-            or not all(_named(" ".join(cited), [s]) for s in named)
+            or not all(_named(_plain(" ".join(cited)), [s]) for s in named)
         ):
             withheld += 1
             continue

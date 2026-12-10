@@ -40,12 +40,22 @@ class OtherModel(MockEmbedder):
 
 
 def test_search_finds_gold_passages_of_the_current_release_and_nothing_unapproved(
-    client, owner_db, db, tmp_path: Path, monkeypatch
+    client, owner_db, db, tmp_path: Path, monkeypatch, request
 ):
     tag = uuid.uuid4().hex[:10]
     _rows(owner_db, tag)
     owner = create_engine(PG_OWNER)
     chunk = {key: f"chunk_{tag}_{key}" for key in PASSAGES}
+
+    def remove() -> None:
+        """BUG-051: every run inserted the same passages again and left them; on a test database kept between runs
+        their copies crowded this run's own passages out of the first twenty found. The run removes its own."""
+        with owner.begin() as cx:
+            for table in ("retrieval_index", "evidence_chunks"):
+                cx.execute(text(f"DELETE FROM {table} WHERE chunk_id LIKE :c"), {"c": f"chunk_{tag}_%"})
+        owner.dispose()
+
+    request.addfinalizer(remove)
     with owner.begin() as cx:
         for key, (statement, record, status, words) in PASSAGES.items():
             cx.execute(
@@ -133,7 +143,6 @@ def test_search_finds_gold_passages_of_the_current_release_and_nothing_unapprove
                 text("INSERT INTO retrieval_index VALUES (:r, 'short', :c, CAST(:v AS vector))"),
                 {"r": release, "c": chunk["rash"], "v": "[" + ",".join(["0.1"] * 512) + "]"},
             )
-    owner.dispose()
 
 
 def test_the_index_is_refused_before_anything_is_embedded_when_it_cannot_be_stored(db):

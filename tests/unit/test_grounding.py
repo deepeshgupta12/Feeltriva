@@ -76,3 +76,22 @@ def test_an_explanation_with_no_supported_sentence_is_refused():
 
 def test_the_shown_condition_may_be_named():
     assert check(("Meningitis often comes with fever.", ("ev-1",))).text == "Meningitis often comes with fever."
+
+
+def test_little_words_do_not_decide_whether_a_symptom_is_named():
+    """M5.8b: "the", "a" and "an" are not read when symptoms are matched, in the sentence, its evidence and the names."""
+
+    def kept(sentence: str, evidence: str) -> str | None:
+        result = ExplanationResult((ExplainedSentence(sentence, ("ev-7",)),), "test")
+        return check_explanation(
+            result, {"ev-7": evidence}, symptoms=["blood in stool", "diarrhea"], shown_conditions=SHOWN,
+            other_conditions=OTHERS,
+        ).text  # fmt: skip
+
+    assert kept("Blood in stool is a classic sign.", "Blood in the stool is a classic sign.") == (
+        "Blood in stool is a classic sign."
+    )
+    # The evidence speaks of bleeding in the feces, not of blood in the stool: the sentence is no longer kept on the
+    # strength of the diarrhea it also names.
+    assert kept("Diarrhea is common, and blood in the stool is not unusual.", "Diarrhea is common. Visible bleeding in "
+                "the feces is less common.") is None  # fmt: skip
