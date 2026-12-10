@@ -22,16 +22,23 @@ ROOT = Path(__file__).resolve().parents[2]
 
 def test_only_the_source_with_documented_labels_rights_and_meanings_may_train_a_model():
     # Since the owner's answer on label origin (E135): the sources whose labels are as published on Kaggle too.
-    assert cards.eligible_sources() == ["archive 12", "archive 14", "archive 15", "archive 16"]
+    # Since the owner's decision to add archive 11 and measure it (E154): archive 11 too, alone.
+    assert cards.eligible_sources() == ["archive 11", "archive 12", "archive 14", "archive 15", "archive 16"]
     assert set(cards.CARDS) == {f"archive {n}" for n in range(11, 17)}
     for name in ("archive 12", "archive 14", "archive 16"):
         origin = cards.CARDS[name].label_origin
         assert origin.documented and "E135" in origin.basis and "not stated" in origin.said, name
-    # Archive 11 was not asked about, and is refused on what was measured in any case.
-    assert any(reason.startswith("label origin not documented") for reason in cards.CARDS["archive 11"].reasons())
+    # Archive 11: its labels' origin is still not known; the owner's decision is on record, and what M4.2 measured is
+    # kept on the card and reported beside every score, and it is trained only alone.
+    eleven = cards.CARDS["archive 11"]
+    assert (
+        eleven.label_origin.documented
+        and "E154" in eleven.label_origin.basis
+        and "not known" in eleven.label_origin.said
+    )
+    assert any("median rank 76" in note for note in eleven.notes)
+    assert any("alone" in condition for condition in eleven.conditions)
     assert cards.CARDS["archive 13"].reasons() == ["it holds no case rows: texts only, no label with what was observed"]
-    # Archive 11 is refused on what was measured as well: an answer on its labels' origin would not be enough.
-    assert any(reason.startswith("measured:") for reason in cards.CARDS["archive 11"].reasons())
     # What archive 15 may be used for, it may be used for only under its conditions.
     assert any("simulated" in condition for condition in cards.CARDS["archive 15"].conditions)
 
@@ -39,13 +46,14 @@ def test_only_the_source_with_documented_labels_rights_and_meanings_may_train_a_
 def test_a_training_configuration_naming_an_ineligible_or_unknown_source_is_refused():
     assert cards.check_training_sources(["archive 15"]) == ["archive 15"]
     assert cards.check_training_sources(["archive 15", "archive 12"]) == ["archive 15", "archive 12"]
-    for refused in (["archive 11"], ["archive 15", "archive 11"], ["archive 13"], ["archive 99"], []):
+    assert cards.check_training_sources(["archive 11"]) == ["archive 11"]
+    for refused in (["archive 13"], ["archive 15", "archive 13"], ["archive 99"], []):
         with pytest.raises(cards.IneligibleSource):
             cards.check_training_sources(refused)
     with pytest.raises(cards.IneligibleSource) as said:
-        cards.check_training_sources(["archive 15", "archive 11", "archive 13"])
+        cards.check_training_sources(["archive 15", "archive 99", "archive 13"])
     assert (
-        "archive 11:" in str(said.value) and "archive 13:" in str(said.value) and "archive 15:" not in str(said.value)
+        "archive 99:" in str(said.value) and "archive 13:" in str(said.value) and "archive 15:" not in str(said.value)
     )
 
 
@@ -55,7 +63,7 @@ def test_a_source_becomes_eligible_only_when_every_point_is_on_record():
     answered = cards.Fact("assigned by a clinician", True, "an owner's decision")
     assert replace(card, label_origin=answered).eligible
     assert not replace(card, label_origin=answered, rights=cards.Fact("unknown", False, "none")).eligible
-    assert not replace(cards.CARDS["archive 11"], label_origin=answered).eligible  # the measurement still stands
+    assert not replace(card, label_origin=answered, evidence_against=("a finding",)).eligible  # a measurement excludes
 
 
 def test_the_data_cards_document_is_written_from_the_module():

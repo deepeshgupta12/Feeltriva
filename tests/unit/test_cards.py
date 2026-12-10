@@ -53,6 +53,11 @@ def test_a_model_is_a_candidate_only_when_every_condition_holds():
     simulated = copy.deepcopy(GOOD)
     simulated["source"] = "archive 15"
     assert cards.promotion(simulated)["candidate"] is False
+    # E154: archive 11 is measured, and what M4.2 measured on it stands beside its score.
+    eleven = copy.deepcopy(GOOD)
+    eleven["source"] = "archive 11"
+    decided = cards.promotion(eleven)
+    assert decided["candidate"] is False and any("M4.2" in reason for reason in decided["reasons_it_is_not"])
 
 
 def test_every_trained_model_gets_a_card_and_the_chosen_one_its_test_charts_and_decision(tmp_path):

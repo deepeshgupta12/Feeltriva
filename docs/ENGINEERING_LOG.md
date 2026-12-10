@@ -9675,3 +9675,35 @@ name anxiety or depression beside "this condition", not the condition's name, an
 **Tests.** `ruff check .` clean; mypy no issues (116 files); web typecheck, lint, 233 tests, build; SQLite suite 603
 passed, 129 skipped (3 min 55 s); PostgreSQL and Cassandra suite 721 passed, 11 skipped (7 min 52 s), the MCP and
 contract tests among them; full output saved.
+
+### M4.8 — Archive 11 trained and measured, alone
+
+**Decision.** The owner: "why is it excluded - we need every training possible"; then "Add it and measure" (E154).
+
+**Impact before the change.** `check_training_sources` and `eligible_sources`: no caller in the graph (called as
+`eligibility.check_training_sources`); by `grep`: `model_views.export` and `train.run`. `model_views.export`: LOW (one
+caller, `main`). `cards.promotion`: LOW (one caller, `write_cards`).
+
+**The point that needed care.** A manifest with archive 11 and the other four would split all of them again, and the
+test-once ledger is kept per source and manifest: the test partitions of archives 12 to 16 could have been read a
+second time. So archive 11 is split alone: `export` refuses it beside another source, and the command's default stays
+the four (`TOGETHER`).
+
+**Change.** Archive 11's data card (label origin on record as the owner's decision; the measurement moved from
+"excludes" to a note, word for word; conditions "alone" and "reported beside every score"); `docs/DATA_CARDS.md`
+written from the module; `model_views`: `FILES` holds archive 11, `TOGETHER`, `ALONE`, `--sources`, the manifest says
+how archive 11 is split; `cards.promotion` names the M4.2 measurement for archive 11.
+
+**Tests first.** `tests/unit/test_training_eligibility.py`: three tests changed to the owner's decision (archive 11
+eligible, alone; a measurement still excludes a source), failed, then passed; `tests/postgres/test_model_views.py`: the
+refusals now use archive 13, and archive 11 beside another source is refused (`ValueError`, "alone"); `test_cards.py`:
+archive 11's promotion names M4.2, failed, then passed.
+
+**Runs (on this machine, nothing sent).** `model_views --sources "archive 11"`: 2 min 28 s, manifest `cd9e11da4712e68e`.
+`train`: 3 min 27 s, four runs (scikit-learn warned that logistic regression did not converge in 300 iterations).
+`ceiling`: 100 %. `evaluate`: 18 s, the test partition read once and written to the ledger first. `cards`: 2 min 56 s;
+only archive 11's eight files are new, no other card changed. Results in `docs/MODEL_RECORDS.md` (M4.8).
+
+**Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 603 passed, 129 skipped (3 min 58 s);
+PostgreSQL and Cassandra suite 721 passed, 11 skipped (7 min 57 s), the real-archive tests among them; full output
+saved. No test was added as a new function: the changed tests carry the new checks.

@@ -108,16 +108,25 @@ CARDS: dict[str, DataCard] = {
         nature="real data, by the owner's statement",
         cases=True,
         rights=_OWNER_RIGHTS,
-        label_origin=_LABELS_UNKNOWN,
+        label_origin=Fact(
+            "how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not "
+            "known; the owner decided to train on it and measure the result",
+            True,
+            'E154 (the owner\'s decision of 2026-12-10: "Add it and measure")',
+        ),
         column_meanings=_MAPPINGS_APPROVED,
         zero_meaning=_ZERO_OWNER,
-        evidence_against=(
-            "its labels do not sit on the columns where the same condition names sit in archives 12 and 16: of "
-            "the 15 names it shares with archive 16 and the 12 it shares with archive 12, none has its own name as "
-            "the closest match there (median rank 76 and 100 of several hundred), while archives 12 and 16 match "
-            "each other on the same columns and names (archive11.py, docs/MODEL_RECORDS.md)",
+        conditions=(
+            "trained and tested alone, in a manifest of its own, never pooled with other sources: a pooled split "
+            "would be a new split of the others, whose test partitions were read once already (E154)",
+            "what M4.2 measured is reported beside every score of it",
         ),
         notes=(
+            "Measured (M4.2), reported beside every score: its labels do not sit on the columns where the same "
+            "condition names sit in archives 12 and 16: of the 15 names it shares with archive 16 and the 12 it "
+            "shares with archive 12, none has its own name as the closest match there (median rank 76 and 100 of "
+            "several hundred), while archives 12 and 16 match each other on the same columns and names "
+            "(archive11.py, docs/MODEL_RECORDS.md). Until E154 this excluded it from training.",
             "The supplied baseline was trained on it and is rejected (M4.1). Its two anomalies are explained by "
             "the same measurement (docs/MODEL_RECORDS.md, M4.2).",
         ),

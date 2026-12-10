@@ -55,6 +55,11 @@ def promotion(report: dict[str, Any]) -> dict[str, Any]:
         reasons.append("no safety measure exists for it: the data hold no urgency labels")
     if report.get("source") == "archive 15":
         reasons.append("its cases are simulated (E55): a result on them is not a result on people")
+    if report.get("source") == "archive 11":
+        reasons.append(
+            "how its labels were assigned is not known, and they do not sit where the same condition names sit in "
+            "archives 12 and 16 (M4.2): what it learned may not be those conditions (E154)"
+        )
     return {
         "candidate": not reasons,
         "beats_the_simpler_model_on_test": beats,

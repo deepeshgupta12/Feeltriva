@@ -6,7 +6,7 @@ A training configuration that names a source marked *not eligible* is refused.
 
 | Source | Eligible for training | Why not |
 |---|---|---|
-| archive 11 | no | label origin not documented: how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known; measured: its labels do not sit on the columns where the same condition names sit in archives 12 and 16: of the 15 names it shares with archive 16 and the 12 it shares with archive 12, none has its own name as the closest match there (median rank 76 and 100 of several hundred), while archives 12 and 16 match each other on the same columns and names (archive11.py, docs/MODEL_RECORDS.md) |
+| archive 11 | yes | — |
 | archive 12 | yes | — |
 | archive 13 | no | it holds no case rows: texts only, no label with what was observed |
 | archive 14 | yes | — |
@@ -18,12 +18,14 @@ A training configuration that names a source marked *not eligible* is refused.
 - **What it holds:** 100,000 case rows: one condition label (46 different) and 174 yes/no columns
 - **Nature:** real data, by the owner's statement
 - **Rights** (documented): the owner approved its use for all sources on 2026-11-24; no licence was verified. Basis: E87 (the owner's recorded decision on the rights)
-- **Label origin** (**not documented**): how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known. Basis: open decision D-O1; the files cannot tell
+- **Label origin** (documented): how the condition labels were assigned (a clinician's diagnosis, a self-report, a generator) is not known; the owner decided to train on it and measure the result. Basis: E154 (the owner's decision of 2026-12-10: "Add it and measure")
 - **Column meanings** (documented): every column is mapped to an item with a kind (symptom, sign, history, risk factor, measurement, other). Basis: M2.19, E102: approved by the doctor named by the owner, for the whole list at once
 - **Meaning of a zero** (documented): a zero is 'asked, and the answer was no', by the owner's statement; the files can neither confirm nor refute it. Basis: E53 (the owner's statement; its scope over all archives is still to be confirmed by the owner, D-Z1)
-- **Measured against it:** its labels do not sit on the columns where the same condition names sit in archives 12 and 16: of the 15 names it shares with archive 16 and the 12 it shares with archive 12, none has its own name as the closest match there (median rank 76 and 100 of several hundred), while archives 12 and 16 match each other on the same columns and names (archive11.py, docs/MODEL_RECORDS.md)
+- **If used:** trained and tested alone, in a manifest of its own, never pooled with other sources: a pooled split would be a new split of the others, whose test partitions were read once already (E154)
+- **If used:** what M4.2 measured is reported beside every score of it
+- **Note:** Measured (M4.2), reported beside every score: its labels do not sit on the columns where the same condition names sit in archives 12 and 16: of the 15 names it shares with archive 16 and the 12 it shares with archive 12, none has its own name as the closest match there (median rank 76 and 100 of several hundred), while archives 12 and 16 match each other on the same columns and names (archive11.py, docs/MODEL_RECORDS.md). Until E154 this excluded it from training.
 - **Note:** The supplied baseline was trained on it and is rejected (M4.1). Its two anomalies are explained by the same measurement (docs/MODEL_RECORDS.md, M4.2).
-- **Verdict:** not eligible
+- **Verdict:** eligible
 
 ## archive 12
 

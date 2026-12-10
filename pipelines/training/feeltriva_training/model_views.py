@@ -41,11 +41,15 @@ OUTPUT = REPOSITORY / "data" / "derived" / "m4_3"
 SEED = 42
 # The files of each eligible source that hold its cases, as `sources.source_name`.
 FILES: dict[str, tuple[str, ...]] = {
+    "archive 11": ("archive(11).zip/Community Healthcare MultiSymptomsDisease Diagnostic Dataset.csv",),
     "archive 12": ("archive(12).zip/data.csv",),
     "archive 14": ("archive(14).zip/Healthcare.csv",),
     "archive 15": ("archive(15).zip/train.csv", "archive(15).zip/test.csv"),
     "archive 16": ("archive(16).zip/unified_820_diseases_symptoms_dataset_ROWLEVEL_CLEANED.csv",),
 }
+# The sources split together by default. Archive 11 is split alone (E154): `--sources "archive 11"`.
+TOGETHER = ("archive 12", "archive 14", "archive 15", "archive 16")
+ALONE = "archive 11"
 LEFT_OUT_FILES = {
     "archive(12).zip/final_symptoms_to_disease.csv": "the same cases as archive 12's data.csv, written as lists of "
     "terms: all its 192,715 rows are rows of data.csv with the same label and terms (M2.7)",
@@ -217,10 +221,12 @@ def export(
     engine: Engine,
     output: Path,
     seed: int = SEED,
-    sources: Sequence[str] = tuple(FILES),
+    sources: Sequence[str] = TOGETHER,
     files: Mapping[str, Sequence[str]] = FILES,
 ) -> dict[str, Any]:
     eligibility.check_training_sources(sources)
+    if ALONE in sources and len(sources) > 1:
+        raise ValueError(f"{ALONE} is split alone (E154): pooled, it would make a new split of the other sources")
     chosen = {source: files[source] for source in sources}
     columns = read_columns(engine, chosen)
     cases = read_cases(engine, chosen)
@@ -273,7 +279,9 @@ def export(
         "observations": observed,
         "columns": len(columns),
         "archive_15_original_split": splits.publisher_leak(listed) if "archive 15" in chosen else None,
-        "archive_11_test_split": "not used: archive 11 is not eligible (E134), so none of its rows is in any partition",
+        "archive_11_test_split": "its own partitions, in this manifest of its own (E154)"
+        if ALONE in chosen
+        else "not in this manifest: archive 11 is split alone (E154)",
         "external_case_set": "not supplied (E35): when the owner supplies it, it is split once into a training part "
         "and a held-out part that is never trained on",
         "results_on_archive_15": "results on simulated cases (E55)",
@@ -294,13 +302,14 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="feeltriva_training.model_views")
     parser.add_argument("--seed", type=int, default=SEED)
     parser.add_argument("--output", type=Path, default=OUTPUT)
+    parser.add_argument("--sources", nargs="+", default=list(TOGETHER), help='"archive 11" is exported alone (E154)')
     args = parser.parse_args()
     settings = get_settings()
     url = settings.migration_database_url or settings.database_url
     if not url.startswith("postgresql"):
         print("not run: the case tables are in PostgreSQL (MIGRATION_DATABASE_URL)", file=sys.stderr)
         return 2
-    manifest = export(create_engine(url), args.output, args.seed)
+    manifest = export(create_engine(url), args.output, args.seed, args.sources)
     print(f"written: {manifest['folder']}")
     print(
         f"manifest {manifest['manifest_id'][:16]}, seed {manifest['seed']}, {manifest['groups']} groups, "

@@ -365,3 +365,28 @@ What this shows:
   In a conversation, the product separates such conditions by asking further reviewed questions (FR06).
 - **Nothing was merged and no model was retrained.** A model trained on merged labels cannot be tested on the test
   partitions again (E141). Its test is the owner's external case set (E35, M6.2), which has not been supplied yet.
+
+## M4.8 — Archive 11 trained and measured, alone (2026-12-10)
+
+The owner decided to add archive 11 to training and measure it ("Add it and measure", E154), although how its labels
+were assigned is not known and M4.2 measured that its labels do not sit where the same condition names sit in archives
+12 and 16. Its data card puts the decision on record and keeps the measurement beside every score; it is trained and
+tested **alone**, in a manifest of its own (`cd9e11da4712e68e`): pooled with the others it would make a new split of
+them, whose test partitions were read once already (`model_views.export` refuses that).
+
+| | Archive 11 |
+|---|---|
+| Cases, groups | 100,000 cases, 100,000 groups (no two cases share a profile), 174 columns, 46 labels |
+| Partitions | train 70,157, validation 9,918, calibration 5,000, test 14,925; no group in two partitions |
+| Highest reachable first choice (ceiling) | 100 %: no profile carries two labels |
+| Validation, first choice right | most common label 21.3 %, nearest profile 24.2 %, logistic regression 43.0 % (did not converge in 300 iterations), gradient-boosted trees 64.5 % |
+| Chosen on validation | gradient-boosted trees |
+| Calibration (5,000 cases) | temperature 0.71; expected calibration error 0.122 before, 0.012 after |
+| **Test, read once** (14,925 cases) | first choice right **63.6 %** (95 % interval 62.8 to 64.3 %), against 21.6 % (20.9 to 22.2 %) for always the most common label; in the first three 89.3 %, five 95.3 %; macro F1 0.330; rarest labels (10 labels, 12 cases) 0 % |
+| Promotion | not a candidate: not tested on independent data (E35); no safety measure (no urgency labels); its labels' origin is unknown and they do not sit where the same names sit in archives 12 and 16 (M4.2) |
+
+**How to read it.** Within itself archive 11 is consistent: its columns tell its labels apart well (far above the
+most common label, unlike archive 14). That does not settle what its labels mean: M4.2 found that its condition names
+do not sit on the symptoms where archives 12 and 16 put the same names, so a model of archive 11 may have learned
+something other than those conditions. It is a result on a dataset's labels, not a clinical result, and no score is
+a probability of a disease. Model cards: `docs/model_cards/archive-11--*.md`.

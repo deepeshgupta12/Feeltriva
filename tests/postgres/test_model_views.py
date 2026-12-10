@@ -198,7 +198,7 @@ def test_the_views_say_only_what_was_recorded_and_the_split_keeps_profiles_apart
     assert cases[cid["p2"]]["partition"] is None and "the same profile is in train" in cases[cid["p2"]]["left_out"]
     assert manifest["partitions"]["groups_in_two_partitions"] == 0
     assert manifest["archive_15_original_split"]["with_a_profile_also_in_train_or_validation"] == 1
-    assert "not supplied" in manifest["external_case_set"] and "archive 11" in manifest["sources_not_eligible"]
+    assert "not supplied" in manifest["external_case_set"] and "archive 13" in manifest["sources_not_eligible"]
     assert json.loads((folder / "manifest.json").read_text())["manifest_id"] == manifest["manifest_id"]
 
     # The same seed gives the same manifest; another seed another; the same folder is not written twice.
@@ -212,5 +212,8 @@ def test_the_views_say_only_what_was_recorded_and_the_split_keeps_profiles_apart
 def test_an_ineligible_source_is_refused_before_anything_is_read(invented):
     engine, files, _, _, tmp_path = invented
     with pytest.raises(eligibility.IneligibleSource):
+        model_views.export(engine, tmp_path / "out", sources=("archive 15", "archive 13"), files=files)
+    # E154: archive 11 only alone, so that no new split of the other sources is made and their tests read again.
+    with pytest.raises(ValueError, match="alone"):
         model_views.export(engine, tmp_path / "out", sources=("archive 15", "archive 11"), files=files)
     assert not (tmp_path / "out").exists()
