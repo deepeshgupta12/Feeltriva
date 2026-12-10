@@ -425,3 +425,90 @@ def test_a_question_keeps_what_the_reviewer_gave_it_on_the_way_to_a_published_ru
         before = question_of(bare)
         assert (before.option_presence, before.priority, before.essential) == ({}, 100, False)
         tx.rollback()  # nothing of this test stays in the database
+
+
+def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_release(world):
+    """M5.7 (E153): a condition with at least three reviewed symptom links and a reviewed description to cite
+    becomes a possible explanation; its citation is the opening description; nothing expired is cited."""
+    db = world
+    from feeltriva_api.models import Disease
+
+    with db.transaction(None, role="migration") as tx:
+        tx.add(Feature(feature_id="feat_glove", preferred_name="glove", kind="symptom", value_type="boolean"))
+        tx.add(Feature(feature_id="feat_boot", preferred_name="boot", kind="history", value_type="boolean"))
+        for disease_id in ("dis_a", "dis_b", "dis_c", "dis_d"):
+            tx.add(Disease(disease_id=disease_id, preferred_name=f"{disease_id} condition", status="approved"))
+    _publish_rules(db)
+    mapping = _publish_features(db, *NAMES, "glove", "boot")
+    _approve_texts(db)
+
+    def link(n, disease, feature, relationship="co_occurs_in_source_sample", source="src1", statement=None):
+        return {"evidence_id": f"ev{n}", "resolves_to": disease, "disease_id": disease, "feature_id": f"feat_{feature}",
+                "relationship": relationship, "source_id": source, "statement_id": statement}  # fmt: skip
+
+    def described(statement_id, disease, start, expires=None):
+        return {"statement_id": statement_id, "disease_id": disease, "resolves_to": disease,
+                "statement_type": "description", "text": f"Invented description {statement_id}.", "applicability": {},
+                "expires_at": expires, "sources": [{"source_id": "src3", "source_url": "https://example.org/d",
+                "text_span": {"file": "d.txt", "char_start": start}}]}  # fmt: skip
+
+    evidence = [
+        link(1, "dis_a", "hat"), link(2, "dis_a", "scarf"), link(3, "dis_a", "coat"),
+        link(4, "dis_a", "coat", "listed_as_symptom_by_source", "src2"),
+        link(5, "dis_a", "glove", "listed_as_antecedent_by_source", "src2"),  # history: not used
+        link(6, "dis_a", "boot"),  # not a symptom: not used
+        link(7, "dis_b", "hat"), link(8, "dis_b", "scarf"), link(9, "dis_b", "glove"),
+        link(10, "dis_c", "hat"), link(11, "dis_c", "scarf"),  # two details only
+        link(12, "dis_d", "hat"), link(13, "dis_d", "scarf"), link(14, "dis_d", "coat"),
+        # Named in a reviewed statement: the link has no source of its own; its source is the statement's.
+        link(15, "dis_b", "coat", "listed_as_symptom_in_statement", None, "st_b"),
+    ]  # fmt: skip
+    statements = [
+        described("st_a_later", "dis_a", 500),
+        described("st_a_open", "dis_a", 10),
+        described("st_b", "dis_b", 0),
+        described("st_c", "dis_c", 0),
+        described("st_d", "dis_d", 0, expires="2000-01-01T00:00:00+00:00"),  # expired: never cited
+        {**described("st_b_cause", "dis_b", 0), "statement_type": "cause"},
+    ]
+    sources = [{"source_id": s, "source_name": f"Invented {s}"} for s in ("src1", "src2", "src3")]
+    with db.transaction(None, role="migration") as tx:
+        tx.add(KnowledgeRelease(release_id="know-own", version="know-own-0", manifest_uri="test://know-own"))
+        tx.flush()
+        tx.add(
+            PublishedKnowledge(
+                release_id="know-own.r1",
+                working_id="know-own",
+                mapping_release=mapping,
+                number=1,
+                content={"statements": statements, "evidence": evidence, "sources": sources},
+                sha256="sample",
+                published_by="dev-reviewer:someone",
+                is_current=True,
+            )
+        )
+    bundle, described_bundle = serving_bundle.assemble(db)
+    assert bundle is not None, described_bundle["problems"]
+    assert [(c.disease_id, c.name, c.condition_ast, c.status) for c in bundle.candidates] == [
+        ("dis_a", "dis_a condition", {"op": "at_least", "n": 3, "features": ["feat_coat", "feat_hat", "feat_scarf"]},
+         "approved"),
+        ("dis_b", "dis_b condition",
+         {"op": "at_least", "n": 3, "features": ["feat_coat", "feat_glove", "feat_hat", "feat_scarf"]}, "approved"),
+    ]  # fmt: skip
+    first = bundle.candidates[0]
+    assert first.explanation == "Invented description st_a_open."
+    assert first.evidence_ids == ["st_a_open", "dis_a.links"]
+    assert first.link_sources == {"feat_coat": ["src1", "src2"], "feat_hat": ["src1"], "feat_scarf": ["src1"]}
+    cited = {e.evidence_id: e for e in bundle.evidence}
+    assert sorted(cited) == ["dis_a.links", "dis_b.links", "st_a_open", "st_b"]
+    assert (cited["st_a_open"].source_title, cited["st_a_open"].source_url) == (
+        "Invented src3",
+        "https://example.org/d",
+    )
+    assert "not how common" in cited["dis_a.links"].excerpt and "listed as symptoms" in cited["dis_a.links"].excerpt
+    assert bundle.candidates[1].link_sources["feat_coat"] == ["src3"]
+    assert "listed as symptoms" in cited["dis_b.links"].excerpt
+    assert described_bundle["candidates"] == 2 and described_bundle["evidence"] == 4
+    # Served as assembled: it passes the clinical-mode checks and is what the current releases give.
+    validate_bundle(bundle, clinical_mode=True)
+    serving_bundle.verify_serving(db, bundle)

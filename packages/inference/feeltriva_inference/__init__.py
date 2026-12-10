@@ -33,7 +33,11 @@ class BundleCandidateProvider:
         self._defs = [c for c in bundle.candidates if not clinical_mode or c.status == "approved"]
 
     def candidates(self, confirmed: Facts) -> list[CandidateMatch]:
+        """The possible explanations the confirmed details satisfy, in the order of E153: more of the person's details
+        first, then fewer details the person said are not there, then more reviewed sources behind the details that
+        fit, then the name."""
         out = []
+        sources = {}
         for c in self._defs:
             if evaluate(c.condition_ast, confirmed) is not True:
                 continue
@@ -48,4 +52,8 @@ class BundleCandidateProvider:
                     tuple(f for f in refs if confirmed.presence.get(f) == "absent"),
                 )
             )
-        return out
+            sources[c.disease_id] = len({s for f in out[-1].supporting_features for s in c.link_sources.get(f, [])})
+        return sorted(
+            out,
+            key=lambda m: (-len(m.supporting_features), len(m.conflicting_features), -sources[m.disease_id], m.name),
+        )

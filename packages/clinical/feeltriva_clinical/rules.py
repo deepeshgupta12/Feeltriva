@@ -31,6 +31,7 @@ _NODE_KEYS = {
     "absent": {"op", "feature"},
     "missing": {"op", "feature"},
     "compare": {"op", "field", "cmp", "value"},
+    "at_least": {"op", "n", "features"},  # M5.7: at least n of these details are present (E153)
 }
 
 
@@ -84,6 +85,15 @@ def validate_ast(node: Any, known_features: set[str]) -> None:
                 raise RuleValidationError(f"unknown comparator {n['cmp']!r}")
             if isinstance(n["value"], bool) or not isinstance(n["value"], int | float):
                 raise RuleValidationError("compare value must be a number")
+        elif op == "at_least":
+            names = n["features"]
+            if not isinstance(names, list) or not names or len(set(names)) != len(names):
+                raise RuleValidationError("'at_least' requires a non-empty list of different features")
+            if isinstance(n["n"], bool) or not isinstance(n["n"], int) or not 1 <= n["n"] <= len(names):
+                raise RuleValidationError("'at_least' requires n between 1 and the number of its features")
+            unknown = [name for name in names if name not in known_features]
+            if unknown:
+                raise RuleValidationError(f"unknown feature reference {unknown[0]!r}")
 
     walk(node, 1)
 
@@ -116,6 +126,12 @@ def evaluate(node: dict[str, Any], facts: Facts) -> Tri:
         if value is None:
             return None
         return bool(_COMPARATORS[node["cmp"]](value, node["value"]))
+    if op == "at_least":  # true once n are present; false once too few can still be; unknown in between
+        states = [facts.presence.get(name) for name in node["features"]]
+        present = states.count("present")
+        if present >= node["n"]:
+            return True
+        return False if len(states) - states.count("absent") < node["n"] else None
     raise RuleValidationError(f"unknown op {op!r}")
 
 
@@ -130,4 +146,6 @@ def referenced_features(node: dict[str, Any]) -> list[str]:
         return referenced_features(node["arg"])
     if op in ("present", "absent", "missing"):
         return [node["feature"]]
+    if op == "at_least":
+        return list(node["features"])
     return []

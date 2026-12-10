@@ -52,7 +52,7 @@ already enforced in code: the baseline is not wired into serving and no score is
 | Review console (approve mappings, evidence, **rules, questions and release versions**) | **Partial** | API for mappings and statements (M2.1). No approval flow for rules, questions or releases → M2.5; screens on fixtures → M2.4 |
 | API + controlled assessment service (ownership → version → extraction/confirmation → urgency and scope gate) | Done | M3.3, tested on PostgreSQL |
 | Rules and question policy (rules first; follow-ups by **safety, relevance and burden**) | **Partial** | Rule engine and screening done (M3.1). Questions are chosen by fixed priority only → **M3.8** |
-| Candidate ranking (baseline → challengers → calibration + abstention) | Not done | Only rule-matched fixture candidates and abstention → M4 |
+| Candidate ranking (baseline → challengers → calibration + abstention) | Partial | Models trained, calibrated and tested once (M4); none promoted (M4.6). In clinical mode candidates come from the reviewed links of the knowledge release, with abstention (M5.7, E153) → L9 for a model |
 | Evidence RAG + LLM (hybrid retrieval, reranking, graph expansion, citation checks) | Not done | Citation-existence check only → M5 |
 | Validated response + versioned session | Done | Contract tests (M3.4) |
 | Source + normalised data (6 ZIPs → immutable records → 960 groups → reviewed mappings) | Done up to review | M1.1 – M1.7; raw ZIPs are not yet in object storage → **M1.12** |

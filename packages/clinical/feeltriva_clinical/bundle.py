@@ -76,6 +76,8 @@ class CandidateDef(_Strict):
     condition_ast: dict[str, Any]
     evidence_ids: list[str] = Field(min_length=1)
     status: ReviewState = "pending"
+    # M5.7: for each linked detail, the reviewed sources that link it to the condition; orders explanations (E153).
+    link_sources: dict[str, list[str]] = {}
 
 
 class EvidenceItem(_Strict):

@@ -57,6 +57,7 @@ command output, not estimated.
 | BUG-046 | M6.4a1 (the test), seen after M4.3 | A test of the identity provider failed in CI now and then: `test_the_service_reads_a_real_token_of_the_provider` asked Zitadel for a token for a machine account at once after making its secret, and Zitadel sometimes answered 400. CI run 47287844628 of the documents-only commit `eaa8ffd` failed so; the runs before and after passed. The failure was not noticed for three days: that commit's CI run was not checked. Reproduced here: of 20 machine accounts, 2 were refused at once with `Errors.User.Machine.Secret.NotExisting` and given a token 0.25 s later. Zitadel stores a new secret before it can read it back. A fault of the test's helper, not of the service | Fixed in the commit after `551951c`: the helper waits up to 5 s while Zitadel answers exactly that error, and otherwise reports Zitadel's own reason (it reported only "400 Bad Request" before). The identity tests passed three times in a row here. From now on every pushed commit's CI run is checked, documents-only ones too |
 | BUG-047 | M4.4 | The gradient-boosted trees of M4.4 diverged on archive 15: validation top-1 23.30 % where logistic regression reached 99.69 % on the same features. On a sample of 20,000 training cases the same setting without a penalty on the leaf values (`l2_regularization` 0, scikit-learn's default) climbed to 99.7 % training accuracy and then fell to 56 % at learning rate 0.05 (round 50); filling unknown cells with -1 or using 64-bit numbers did not prevent it. Archive 15's cases are almost perfectly separable: as a model becomes sure, the curvature of the loss goes to zero and an unpenalised leaf value grows without bound | Fixed in M4.4: `l2_regularization` 1.0 in the trees' settings; on the same sample both learning rates then reach 99.6 to 99.7 % on validation without a fall. The setting is part of a run's identity, so the diverged run cannot pass for a new one; it and archive 14's two tree runs under the old setting were moved to `superseded/` beside the runs and are not chosen or carded. Every tree run was made again |
 | BUG-048 | M5.2 | The paced Voyage index run sent about 14 requests, then could not store what came back: the command read `MIGRATION_DATABASE_URL` from the environment only and fell back to the application's read-only login | Fixed: the address comes from the settings as in the other commands, and the index checks that it can write before anything is sent |
+| BUG-050 | M3.8 (the code), found in M5.7 | `python -m feeltriva_api.serving_bundle` would stop with a NameError whenever the current rule release has questions: `question_of` was defined after the `if __name__ == "__main__"` block, so the command ran before it existed. Not seen because the current rule release has no questions; the service imports the module and was not affected | Fixed in M5.7: the block is the last thing in the file; the command was run on the real releases after the fix |
 | BUG-049 | M5.5 | The record of requests added to both adapters (tokens and seconds, for the measurements) grew by one entry with every request for as long as the service ran | Fixed before the service was restarted on it: only the latest 10,000 requests are kept |
 
 ## Entries
@@ -9553,3 +9554,47 @@ as M5.5's mock. `full --online` not run (not asked; about $12 and 50 minutes).
 
 **Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 566 passed, 129 skipped (3 min 59 s);
 PostgreSQL and Cassandra suite 684 passed, 11 skipped (8 min 44 s), full output saved. No bug found.
+
+### M5.7 — Possible explanations in clinical mode from reviewed knowledge
+
+**Decisions first.** No ranking model was promoted in M4.6, and nothing defined how a reviewed link makes a condition a
+possible explanation (E89), so the owner was asked (E153): all reviewed symptom links; at least three confirmed details;
+ordered by details, then details said not to be there, then sources, then name. Before that the owner decided the
+explanation check and the conversational replies (E152, for M5.8) and chose M5.7 first.
+
+**Measured before building.** The current knowledge release holds 21,484 links "seen together in a data source" (901
+conditions), 605 "listed as a symptom by the source", 106 "named in a reviewed statement", 283 antecedent links; 837
+conditions have a reviewed description.
+
+**Impact before the change.** `serving_bundle._assemble`: **HIGH** (one direct caller, `assemble`; through it `preview`,
+`write`, `verify_serving` and the flows of `conversation_references` and `contract`); reported to the owner with the plan
+for each caller before editing: the signature and the return type stay; `preview` and `write` now count and write
+candidates; `verify_serving` compares the loaded bundle with a fresh build, so the build is sorted throughout and a test
+checks it. `rules.evaluate`: MEDIUM (6 direct callers: screening, question order, candidates, the E65 check, scripts); a
+new kind of node only, existing rules unchanged. `validate_ast`: LOW. `BundleCandidateProvider`: LOW.
+
+**Change.** `rules.py`: `at_least` (n of these details; true once n are present, false once n cannot be reached, unknown
+in between; validated: a non-empty list of different known details, n between 1 and its length). `CandidateDef.link_sources`.
+`BundleCandidateProvider.candidates` orders its matches (E153). `serving_bundle._possible_explanations`, added at the end of
+the module: candidates and citations from the knowledge release; `_assemble` uses it when a knowledge release is current.
+
+**Tests first.** `tests/unit/test_candidates_from_links.py` (7) and one test added to `tests/api/test_serving_bundle.py`
+failed before the change (8 failed), then passed; then `tests/api/test_link_candidates.py` (2): through the service, three
+linked details give the explanation with both citations, two give the "not enough information" text.
+
+**On the real releases** (written to the scratchpad, not to `data/derived/serving_bundle.json`): the first run stopped:
+106 links named in reviewed statements have no source of their own (the invented test data had none such); they now take
+their statement's sources, a case added to the test first. Then BUG-050. Then: 750 conditions, built in about 2 s,
+passes the clinical-mode checks; loading and checking the file takes 1.2 s; finding the explanations for a set of details
+about 2 ms.
+
+**Found, left for the owner.** Invented sets of details, computed locally: cough, fever, sore throat, runny nose give 65
+conditions, first common cold, influenza, pneumonia (4 details each); chest pain, shortness of breath, sweating give
+pneumonia, asthma, tuberculosis; abdominal pain, diarrhea, vomiting, fever give influenza, pneumonia, asthma. Asthma is
+linked to 189 details, pneumonia to 219, influenza to 207; asthma's links to the stomach complaints come only from archive
+14 (whose best model was no better than the most common label, M4.5) and archive 11 (not eligible for training, M4.2).
+Broad link lists match almost anything and then win on sources. Clinical mode is off (`CLINICAL_MODE_ENABLED=false`), so
+nothing of this is shown to anyone.
+
+**Tests.** `ruff check .` clean; mypy no issues (116 files); SQLite suite 576 passed, 129 skipped (4 min 13 s);
+PostgreSQL and Cassandra suite 694 passed, 11 skipped (7 min 50 s), the MCP tests among them; full output saved.

@@ -8,7 +8,7 @@ from what has been approved and published, and from nothing else:
   question names;
 - the four response texts of the approved set;
 - the current knowledge release, if there is one, by its ID. It must be pinned to the current
-  mapping release. No candidates and no citations are taken from it yet: nothing defines them.
+  mapping release. Its possible explanations and their citations are taken from it (M5.7, E153).
 
 A part that is missing or not approved is named, and nothing is assembled. An assembled bundle
 passes the clinical-mode checks. In clinical mode the service also refuses to start unless the
@@ -25,11 +25,14 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
+from collections import defaultdict
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from feeltriva_clinical import BundleError, ReleaseBundle, referenced_features, validate_bundle
-from feeltriva_clinical.bundle import Feature, Question, Rule, Templates
+from feeltriva_clinical.bundle import CandidateDef, EvidenceItem, Feature, Question, Rule, Templates
 from sqlalchemy import select
 
 from . import publishing
@@ -114,6 +117,11 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         )
     if problems:
         return None, parts, problems
+    candidates, evidence = (
+        _possible_explanations(knowledge.content, mapping.content, datetime.now(UTC))
+        if knowledge is not None
+        else ([], [])
+    )
     bundle = ReleaseBundle(
         bundle_id=rule.bundle_id,
         rules_version=rule.release_id,
@@ -124,8 +132,8 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         features=features,
         rules=rules,
         questions=questions,
-        candidates=[],
-        evidence=[],
+        candidates=candidates,
+        evidence=evidence,
         templates=Templates(**texts.texts),
     )
     try:
@@ -224,10 +232,6 @@ def main() -> int:
     return 0
 
 
-if __name__ == "__main__":
-    raise SystemExit(main())
-
-
 def question_of(entry: dict[str, Any]) -> Question:
     """A question of a published rule set as the service asks it. Which option means "not present", the
     reviewer's order and the mark "essential" are absent from a rule set published before BUG-036 was fixed;
@@ -245,3 +249,94 @@ def question_of(entry: dict[str, Any]) -> Question:
         stores=entry.get("stores", "observation"),
         status="approved",
     )
+
+
+# M5.7, owner's decisions of 2026-12-10 (E153): a condition is a possible explanation when at least this many of the
+# person's confirmed details are linked to it by reviewed symptom links of the knowledge release.
+MIN_DETAILS = 3
+SEEN_TOGETHER = (
+    "Some of these details were seen together with this condition in the cases of reviewed data sources. "
+    "This shows they were seen together, not how common they are."
+)
+STATED = "Some of these details are listed as symptoms of this condition by a reviewed source."
+
+
+def _possible_explanations(
+    knowledge: dict[str, Any], mapping: dict[str, Any], now: datetime
+) -> tuple[list[CandidateDef], list[EvidenceItem]]:
+    """The possible explanations of a knowledge release and what they cite (E153). A link counts when its detail is a
+    symptom of the mapping release and the source does not list it as something that came before (an antecedent).
+    A condition needs links to at least MIN_DETAILS details and a reviewed description that has not expired; it cites
+    its opening description (the earliest passage of its source) and a note on how its details are linked."""
+    kinds = {f["feature_id"]: f["kind"] for f in mapping["features"]}
+    redirect = mapping.get("feature_redirects") or {}
+    names = {d["disease_id"]: d["preferred_name"] for d in mapping["diseases"]}
+    source_names = {s["source_id"]: s["source_name"] for s in knowledge.get("sources") or []}
+    # A link named in a reviewed statement has no source of its own: its sources are the statement's.
+    of_statement = {st["statement_id"]: {s["source_id"] for s in st["sources"]} for st in knowledge["statements"]}
+    links: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
+    seen: set[str] = set()
+    stated: set[str] = set()
+    for row in knowledge["evidence"]:
+        feature = redirect.get(row["feature_id"], row["feature_id"])
+        disease = row["resolves_to"]
+        if row["relationship"] == "listed_as_antecedent_by_source" or kinds.get(feature) != "symptom":
+            continue
+        if disease not in names:
+            continue
+        sources = {row["source_id"]} if row["source_id"] else of_statement.get(row["statement_id"] or "", set())
+        links[disease][feature].update(sources)
+        (seen if row["relationship"] == "co_occurs_in_source_sample" else stated).add(disease)
+    opening: dict[str, tuple[tuple[float, str], dict[str, Any]]] = {}
+    for statement in knowledge["statements"]:
+        disease = statement["resolves_to"]
+        expires = statement.get("expires_at")
+        if statement["statement_type"] != "description" or disease not in links or not statement["sources"]:
+            continue
+        if expires and datetime.fromisoformat(expires) <= now:
+            continue
+        start = min((s.get("text_span") or {}).get("char_start", math.inf) for s in statement["sources"])
+        key = (start, statement["statement_id"])
+        if disease not in opening or key < opening[disease][0]:
+            opening[disease] = (key, statement)
+    candidates, evidence = [], []
+    for disease in sorted(links):
+        features = links[disease]
+        if len(features) < MIN_DETAILS or disease not in opening:
+            continue
+        statement = opening[disease][1]
+        first = statement["sources"][0]
+        basis = f"{disease}.links"
+        candidates.append(
+            CandidateDef(
+                disease_id=disease,
+                name=names[disease],
+                explanation=statement["text"],
+                condition_ast={"op": "at_least", "n": MIN_DETAILS, "features": sorted(features)},
+                evidence_ids=[statement["statement_id"], basis],
+                link_sources={feature: sorted(sources) for feature, sources in sorted(features.items())},
+                status="approved",
+            )
+        )
+        evidence.append(
+            EvidenceItem(
+                evidence_id=statement["statement_id"],
+                source_title=source_names.get(first["source_id"], "Reviewed source"),
+                source_url=first.get("source_url"),
+                excerpt=statement["text"],
+                status="approved",
+            )
+        )
+        evidence.append(
+            EvidenceItem(
+                evidence_id=basis,
+                source_title="How these details are linked to this condition",
+                excerpt=" ".join(text for text, kind in ((SEEN_TOGETHER, seen), (STATED, stated)) if disease in kind),
+                status="approved",
+            )
+        )
+    return candidates, evidence
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
