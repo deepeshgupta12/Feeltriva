@@ -335,26 +335,35 @@ export function StartPage() {
                   <FieldError id={`${id}-ack-error`} message={acknowledgeError} />
                 </div>
 
-                {/* A separate choice, never ticked for the person and never needed to continue. */}
-                <div>
-                  <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-4 hover:border-ink-muted">
-                    <input
-                      type="checkbox"
-                      checked={trainingConsent}
-                      aria-describedby={`${id}-training-hint`}
-                      onChange={(event) => setTrainingConsent(event.target.checked)}
-                      className="mt-0.5 size-5 shrink-0 accent-primary"
-                    />
-                    <span>
-                      <span className="font-medium text-ink">
-                        {currentTerms.training.label} <span className="font-normal text-ink-secondary">(optional)</span>
+                {/* Version 2 on (E156): improving the product is part of the terms, said in words, nothing to tick.
+                    Earlier: a separate choice, never ticked for the person and never needed to continue. */}
+                {currentTerms.training_included ? (
+                  <div className="rounded-control border border-line p-4">
+                    <p className="font-medium text-ink">{currentTerms.training.label}</p>
+                    <p className="mt-1 text-[0.9375rem] text-ink-secondary">{currentTerms.training.explanation}</p>
+                  </div>
+                ) : (
+                  <div>
+                    <label className="flex cursor-pointer items-start gap-3 rounded-control border border-line p-4 hover:border-ink-muted">
+                      <input
+                        type="checkbox"
+                        checked={trainingConsent}
+                        aria-describedby={`${id}-training-hint`}
+                        onChange={(event) => setTrainingConsent(event.target.checked)}
+                        className="mt-0.5 size-5 shrink-0 accent-primary"
+                      />
+                      <span>
+                        <span className="font-medium text-ink">
+                          {currentTerms.training.label}{' '}
+                          <span className="font-normal text-ink-secondary">(optional)</span>
+                        </span>
+                        <span id={`${id}-training-hint`} className="mt-1 block text-[0.9375rem] text-ink-secondary">
+                          {currentTerms.training.explanation}
+                        </span>
                       </span>
-                      <span id={`${id}-training-hint`} className="mt-1 block text-[0.9375rem] text-ink-secondary">
-                        {currentTerms.training.explanation}
-                      </span>
-                    </span>
-                  </label>
-                </div>
+                    </label>
+                  </div>
+                )}
               </>
             ) : null}
 

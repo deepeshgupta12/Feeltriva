@@ -5,8 +5,9 @@ the people who agreed to it were shown, and a change of the wording is a new fil
 can be started only with the version that is current, so that what a person agreed to is known exactly: the
 session keeps the version, and the time it was started is the time of the agreement.
 
-Agreeing to the conversation being used to improve the product is a separate choice, kept on its own and off
-unless the person makes it. It stays optional (the owner's decision of 2026-11-30, E115).
+Under version 1 agreeing to the conversation being used to improve the product was a separate choice, off unless the
+person made it (E115). Under version 2 it is part of the terms, agreed by continuing (`training_included`; the owner's
+decisions of 2026-12-10 and 2026-12-11, E156).
 
 Taking the agreement back is deleting the conversation, which the service already does on request.
 
@@ -27,7 +28,7 @@ from .errors import ApiError
 
 DIRECTORY = Path(__file__).parent / "texts" / "consent"
 # The version a session is started with. Changing it is the last step of adding a new file.
-CURRENT = "consent-in-en-1"
+CURRENT = "consent-in-en-2"
 
 
 class _Strict(BaseModel):
@@ -55,10 +56,13 @@ class ConsentText(_Strict):
     sections: list[Section] = Field(min_length=1)
     acknowledgement: str = Field(min_length=1)
     training: Training
+    # Version 2 on (E156): improving the product is part of these terms, not a separate choice. Shown only when true,
+    # so that what an earlier version showed is unchanged.
+    training_included: bool = False
 
     def shown(self) -> dict[str, object]:
         """What a person is shown: the text, without the notes of those who wrote it."""
-        return self.model_dump(exclude={"note"})
+        return self.model_dump(exclude={"note"} | ({"training_included"} if not self.training_included else set()))
 
 
 def load(path: Path) -> ConsentText:

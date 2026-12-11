@@ -34,6 +34,9 @@ class IntakeOperations(ServiceCore):
         # No session without an agreement to the current terms (M3.16).
         consent.require_current(payload.consent_version)
 
+        # E156: under terms that include it, agreeing to them is agreeing to the conversation improving the product.
+        training = payload.training_consent or consent.versions()[payload.consent_version].training_included
+
         def fn(new_id: uuid.UUID, seal: Seal) -> dict[str, Any]:
             demographics = payload.demographics.model_dump(exclude_none=True) if payload.demographics else {}
             facts = self._facts([], demographics, confirmed_only=False)
@@ -44,7 +47,7 @@ class IntakeOperations(ServiceCore):
                 state=state,
                 observation_version=0,
                 consent_version=payload.consent_version,
-                training_consent=payload.training_consent,
+                training_consent=training,
                 saved=payload.saved,
                 demographics=demographics,
                 created_at=self._now(),  # the time of the agreement
@@ -57,7 +60,7 @@ class IntakeOperations(ServiceCore):
                 session.session_id,
                 "session_started",
                 consent_version=payload.consent_version,
-                training_consent=payload.training_consent,
+                training_consent=training,
                 saved=payload.saved,
                 state=state,
             )

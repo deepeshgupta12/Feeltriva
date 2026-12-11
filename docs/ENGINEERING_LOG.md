@@ -9778,3 +9778,28 @@ Moved into `SessionGate`, which renders a check's screens only after the service
 `tests/ingestion/test_release.py` (the second such clash of the day); renamed `test_release_sample.py`. Then: SQLite suite
 606 passed, 129 skipped (4 min 19 s); PostgreSQL and Cassandra suite 724 passed, 11 skipped (7 min 48 s), the contract
 and MCP tests among them; full output saved.
+
+### L1a — The terms, version 2, and consent by continuing
+
+**Decisions.** E156 (the owner, 2026-12-10 and 2026-12-11). The owner asked for the terms to say that the product gives a
+diagnosis; the assistant declined to write that (no clinical validation; the line regulators draw) and offered the
+closest-match wording, which the owner chose.
+
+**Impact.** `start_session`: LOW (the REST route and the MCP tool; how they call it does not change). `ConsentText`: LOW
+(the new field has a default; version 1's wording, and so its pinned fingerprint, is unchanged because the field is shown
+only when true). `StartPage`: LOW.
+
+**Change.** `texts/consent/consent-in-en-2.json`; `consent.CURRENT`; `ConsentText.training_included` and `shown`;
+`start_session` records training consent under terms that include it; `Consent.training_included` in the product contract
+and its README; the web types; the start page.
+
+**Tests first.** `test_consent.py`: version 2's wording pinned, `training_included` served, a session under version 2
+recorded with training consent even when a caller sends `false`; failed (the model refused the new field), then passed.
+`routes.test.tsx`: terms with `training_included` show the statement and only the agreement's checkbox; failed, then
+passed. The demo's own terms keep their tick (the demo keeps nothing).
+
+**Also.** M3.15's status corrected to done (M3.15a was closed by the owner on 2026-12-09); plan rows L1a, L1b and E2E1.
+
+**Checks.** Web: typecheck, lint, 236 tests, build. Backend: ruff, mypy.
+SQLite suite 606 passed, 129 skipped (3 min 59 s); PostgreSQL and Cassandra suite 724 passed, 11 skipped (7 min 53 s),
+the MCP and contract tests among them; full output saved. No bug found.

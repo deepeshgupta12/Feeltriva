@@ -408,6 +408,8 @@ export interface components {
                 label: string;
                 explanation: string;
             };
+            /** @description True when improving the product is part of these terms, agreed by continuing (version 2 on, E156); there is then no separate choice. Absent in earlier versions. */
+            training_included?: boolean;
         };
         /** @description A field that is left out is left as it is. */
         SessionUpdate: {

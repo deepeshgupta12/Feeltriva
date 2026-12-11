@@ -2526,6 +2526,10 @@
               "label",
               "explanation"
             ]
+          },
+          "training_included": {
+            "type": "boolean",
+            "description": "True when improving the product is part of these terms, agreed by continuing (version 2 on, E156); there is then no separate choice. Absent in earlier versions."
           }
         },
         "required": [

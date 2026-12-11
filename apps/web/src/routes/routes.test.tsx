@@ -606,6 +606,17 @@ describe('agreement to the terms', () => {
     });
   });
 
+  it('shows no separate choice when improving the product is part of the terms (version 2, E156)', async () => {
+    const services = createTestServices();
+    vi.spyOn(services.mock, 'getConsent').mockResolvedValue({ ...DEMO_CONSENT, training_included: true });
+    renderApp('/start', services);
+    await screen.findByRole('checkbox', { name: /I understand that this is a demo/ });
+    expect(screen.getByText(DEMO_CONSENT.training.label)).toBeInTheDocument();
+    expect(screen.getByText(DEMO_CONSENT.training.explanation)).toBeInTheDocument();
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1); // only the agreement to the terms
+    expect(screen.queryByText('(optional)')).not.toBeInTheDocument();
+  });
+
   it('starts nothing when the terms cannot be read', async () => {
     const services = createTestServices();
     services.mock.setOffline(true);

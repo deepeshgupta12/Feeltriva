@@ -22,6 +22,7 @@ from tests.conftest import CONSENT, STORE, Api
 WORDING = {
     "consent-in-en-draft-1": "398581eafc00e4c999eb2ee4748a05dd68c48af062070bb829dc7ab7efd00d4f",
     "consent-in-en-1": "eb41bef8c26a9c0bd368adc1acc532ec3dba095d1a8458d0fade7b0c723dc6be",
+    "consent-in-en-2": "69185b2c243892d853df4afb53960f2d21116f13f5a8835541884a61d3fae4ea",
 }
 
 
@@ -37,8 +38,9 @@ def test_the_terms_are_served_with_their_version_and_without_the_writers_notes(c
     validate_contract("Consent", terms)
     assert terms["version"] == CONSENT == consent.current().version
     assert "note" not in terms
-    # The owner accepted these terms (2026-11-30); the choice about improving the product is described apart.
+    # Version 2 (the owner, 2026-12-11, E156): improving the product is part of the terms, agreed by continuing.
     assert terms["status"] == "approved" and terms["training"]["label"] and terms["acknowledgement"]
+    assert terms["training_included"] is True and "By continuing" in json.dumps(terms["sections"])
     assert WORDING[terms["version"]] == _fingerprint(terms), "the wording changed: give the terms a new version"
 
 
@@ -72,11 +74,12 @@ def test_no_session_is_started_without_an_agreement_to_the_current_terms(client,
     # What was agreed to, and when, is kept with the session.
     accepted = datetime.fromisoformat(session["consent_accepted_at"])
     assert session["consent_version"] == CONSENT and before - timedelta(seconds=5) <= accepted <= datetime.now(UTC)
-    # The choice about improving the product is separate and is not made unless the person makes it.
-    assert session["training_consent"] is False
-    chosen = start(consent_version=CONSENT, training_consent=True).json()
-    assert chosen["training_consent"] is True
-    assert client.get(f"/v1/sessions/{chosen['session_id']}", headers=api.headers(None)).json()["training_consent"]
+    # Under version 2 agreeing to the terms is agreeing to the conversation improving the product (E156): it is
+    # recorded with every session started under them, whatever a caller sends.
+    assert session["training_consent"] is True
+    declined = start(consent_version=CONSENT, training_consent=False).json()
+    assert declined["training_consent"] is True
+    assert client.get(f"/v1/sessions/{declined['session_id']}", headers=api.headers(None)).json()["training_consent"]
 
 
 def test_taking_the_agreement_back_removes_the_conversation(api: Api, container):
