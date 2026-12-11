@@ -56,6 +56,16 @@ export function errorCopy(error: ApiError): ErrorCopy {
         canRetry: false,
       };
     case 'forbidden':
+      // BUG-052: the account itself may lack access; saying "another account's assessment" then sends the person
+      // the wrong way.
+      if (error.code === 'insufficient_scope') {
+        return {
+          title: 'Your account can’t use Feeltriva yet',
+          message:
+            'Your account has not been given access to symptom checks. Ask whoever manages Feeltriva accounts to give it access, then sign out and sign in again.',
+          canRetry: false,
+        };
+      }
       return {
         title: 'You don’t have access to this',
         message: 'This assessment belongs to a different session or account.',

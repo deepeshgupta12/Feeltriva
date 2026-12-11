@@ -205,3 +205,26 @@ def test_the_way_tokens_were_read_before_is_unchanged_when_no_role_gives_scopes(
     # A mapping under `roles` is understood as well: its keys are the roles.
     mapped = auth.authenticate(f"Bearer {_token(keypair[0], roles={'reviewer': {}, 'user': {}})}")
     assert mapped.roles == {"reviewer", "user"}
+
+
+def test_with_every_account_allowed_a_person_without_a_role_may_use_the_assessment_and_is_no_reviewer(keypair):
+    """M6.4a6 (the owner, 2026-12-11): every account of Feeltriva's sign-in may use the app (`AUTH_SCOPE_ROLES=*`);
+    the review workspace still needs the reviewer role, and a token for another project is still refused."""
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        auth_mode="jwt",
+        auth_issuer="http://localhost:8085",
+        auth_audience=PROJECT,
+        auth_roles_claim=ROLES_CLAIM,
+        auth_scope_roles="*",
+    )
+    everyone = Authenticator(settings, jwk_client=_Keys(keypair[1]))
+    principal = everyone.authenticate(f"Bearer {_provider_token(keypair[0])}")
+    assert principal.scopes == ALL_SCOPES and principal.roles == frozenset()
+    with pytest.raises(ApiError) as denied:
+        principal.require_role("reviewer")
+    assert denied.value.status == 403
+    with pytest.raises(ApiError) as refused:
+        everyone.authenticate(f"Bearer {_provider_token(keypair[0], aud=['another-project'])}")
+    assert refused.value.status == 401

@@ -82,7 +82,8 @@ def granted(settings: Settings, claims: dict[str, Any]) -> tuple[frozenset[str],
     and a mapping whose keys are the role names, which is how Zitadel says them (each role mapped to the
     organisation that gave it). Anything else is no role.
 
-    Scopes: when `AUTH_SCOPE_ROLES` names roles, a holder of one of them has the assessment scopes and nobody
+    Scopes: `AUTH_SCOPE_ROLES=*` gives every verified token the assessment scopes (the owner, 2026-12-11: every
+    signed-in person may use Feeltriva). When it names roles, a holder of one of them has the assessment scopes and nobody
     else has any; a `scope` claim in the token is then not read at all, so a token cannot give itself more than
     its role does. When it names none, the scopes are the token's `scope` claim, as before M6.4a2. Either way
     only scopes this service knows are kept."""
@@ -91,6 +92,10 @@ def granted(settings: Settings, claims: dict[str, Any]) -> tuple[frozenset[str],
         held = list(held)
     roles = frozenset(r for r in held if isinstance(r, str)) if isinstance(held, list) else frozenset()
     giving = frozenset(name.strip() for name in settings.auth_scope_roles.split(",") if name.strip())
+    if (
+        "*" in giving
+    ):  # M6.4a6: every verified account of this sign-in may use the assessment; roles still say who reviews
+        return ASSESSMENT_SCOPES, roles
     if giving:
         return (ASSESSMENT_SCOPES if roles & giving else frozenset()), roles
     said = claims.get("scope", "")

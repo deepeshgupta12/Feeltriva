@@ -82,16 +82,17 @@ The review workspace (`/review`) uses the same sign-in: it opens only for an acc
 provider's address and the app's client number from that file:
 
 ```bash
-AUTH_MODE=jwt AUTH_ISSUER=… AUTH_JWKS_URL=… AUTH_AUDIENCE=… AUTH_ROLES_CLAIM=… AUTH_SCOPE_ROLES=user,reviewer \
+AUTH_MODE=jwt AUTH_ISSUER=… AUTH_JWKS_URL=… AUTH_AUDIENCE=… AUTH_ROLES_CLAIM=… AUTH_SCOPE_ROLES='*' \
   uv run uvicorn feeltriva_api.main:app_factory --factory --port 8000
 cd apps/web && pnpm dev:signin                               # http://localhost:5173, sign-in on the app's own page
 ```
 
 Its own console is at `http://localhost:8085/ui/console`. The first administrator signs in as
 `admin@feeltriva.localhost` (the name with the organisation's domain; `admin` alone is not found), with the
-development password of the compose file, and is asked for a new one. A person cannot register themselves and
-there is no password reset (owner decision E129): the administrator makes an account, gives it the role `user`
-and sets a forgotten password anew.
+development password of the compose file, and is asked for a new one. A person cannot register themselves yet and
+there is no password reset (owner decision E129): the administrator makes an account and sets a forgotten password
+anew. Since M6.4a6 an account needs no role to use the app (`AUTH_SCOPE_ROLES='*'`); only the review workspace needs
+the role `reviewer`.
 
 Giving a role in the console (walked through in a real browser on 2026-12-04, Zitadel v4.16.0): **Role
 Assignments** in the top menu lists each person's roles per project; click the person's row for "Feeltriva API",
