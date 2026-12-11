@@ -11,6 +11,7 @@ import {
   safeReturnPath,
   SESSION_KEY,
   submitSignIn,
+  submitSignUp,
   type SignInStore,
 } from './signIn';
 
@@ -105,6 +106,27 @@ describe('giving the address and the password to the service', () => {
       ok: false,
       reason: 'unavailable',
     });
+  });
+});
+
+describe('creating an account (M6.4a7)', () => {
+  const entered = { authRequest: 'V2_1', email: 'new.person@example.test', password: 'Invented-Pw-52!' };
+
+  it('sends the address and the password to sign-up and tells each answer apart', async () => {
+    const fetcher = answering(200, { callback_url: 'http://localhost:5173/auth/callback?code=c&state=s' });
+    await expect(submitSignUp('http://localhost:8000', entered, fetcher)).resolves.toEqual({
+      ok: true,
+      callbackUrl: 'http://localhost:5173/auth/callback?code=c&state=s',
+    });
+    const [url] = (fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('http://localhost:8000/v1/auth/sign-up');
+    const outcome = (status: number, body: unknown = {}) =>
+      submitSignUp('http://localhost:8000', entered, answering(status, body));
+    await expect(outcome(409, { code: 'account_exists' })).resolves.toEqual({ ok: false, reason: 'taken' });
+    await expect(outcome(400, { code: 'password_not_accepted' })).resolves.toEqual({ ok: false, reason: 'weak' });
+    await expect(outcome(400, { code: 'address_not_accepted' })).resolves.toEqual({ ok: false, reason: 'address' });
+    await expect(outcome(400, { code: 'sign_in_expired' })).resolves.toEqual({ ok: false, reason: 'expired' });
+    await expect(outcome(503)).resolves.toEqual({ ok: false, reason: 'unavailable' });
   });
 });
 

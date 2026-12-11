@@ -9,7 +9,8 @@ provider itself, with the proof key only that browser has. So:
 - the tokens are the provider's, as before (M6.4a2 is unchanged), and they do not pass through this service;
 - the password passes through and is not kept: it is not stored, not logged and not put into an error;
 - an address nobody has and a wrong password get the same answer (E129);
-- there is no registration, no password reset and no second factor here (E129).
+- a person may create their own account with an address and a password, without a confirmation of the address
+  (`/v1/auth/sign-up`, M6.4a7, the owner's decision E157); there is no password reset and no second factor here.
 """
 
 from __future__ import annotations
@@ -56,6 +57,29 @@ def expired() -> ApiError:
 
 def unavailable() -> ApiError:
     return ApiError(503, "sign_in_unavailable", "Sign-in is not available at the moment.", retryable=True)
+
+
+class SignUp(SignIn):
+    """M6.4a7: the same fields; the provider's password rules are checked there and said when it refuses."""
+
+
+def taken() -> ApiError:
+    # Creating an account has to say that the address is in use: there is no other way to tell the person.
+    return ApiError(409, "account_exists", "There is already an account with this email address. Sign in instead.")
+
+
+def weak() -> ApiError:
+    # The rules of the provider's password policy, measured on 2026-12-11 (Zitadel's default for this stack).
+    return ApiError(
+        400,
+        "password_not_accepted",
+        "Choose a password of at least 8 characters, with an upper-case letter, a lower-case letter, a number and a "
+        "symbol.",
+    )
+
+
+def unusable() -> ApiError:
+    return ApiError(400, "address_not_accepted", "This email address cannot be used. Check it and try again.")
 
 
 class SignInClient:
@@ -112,6 +136,29 @@ class SignInClient:
         log.info("sign-in: made")
         return callback
 
+    def sign_up(self, auth_request: str, email: str, password: str) -> str:
+        """Create the person's account at the provider (E157: the address counted as confirmed, the password theirs,
+        a neutral name), then sign them in as `sign_in` does. Measured on Zitadel v4.16.0: an address in use is
+        answered 409, a password the policy refuses 400 with a message about the password."""
+        account = {
+            "username": email,
+            "profile": {"givenName": "Feeltriva", "familyName": "user"},
+            "email": {"email": email, "isVerified": True},
+            "password": {"password": password, "changeRequired": False},
+        }
+        status, made = self.call("POST", "/v2/users/human", account)
+        if status in (401, 403) or status >= 500:
+            log.error("sign-up: the provider answered %s to the sign-in account", status)
+            raise unavailable()
+        if status == 409:
+            log.info("sign-up: the address is in use")
+            raise taken()
+        if status >= 300:
+            log.info("sign-up: refused (%s)", status)
+            raise weak() if "password" in str(made.get("message", "")).lower() else unusable()
+        log.info("sign-up: made")
+        return self.sign_in(auth_request, email, password)
+
 
 def register(app: FastAPI, settings: Settings) -> None:
     """Add the route. It needs no token: it is how a person gets one."""
@@ -121,4 +168,10 @@ def register(app: FastAPI, settings: Settings) -> None:
     def sign_in(body: SignIn, request: Request) -> JSONResponse:
         client: SignInClient = request.app.state.sign_in
         callback = client.sign_in(body.auth_request, body.email.strip(), body.password.get_secret_value())
+        return JSONResponse({"callback_url": callback})
+
+    @app.post("/v1/auth/sign-up", operation_id="signUp")
+    def sign_up(body: SignUp, request: Request) -> JSONResponse:
+        client: SignInClient = request.app.state.sign_in
+        callback = client.sign_up(body.auth_request, body.email.strip(), body.password.get_secret_value())
         return JSONResponse({"callback_url": callback})

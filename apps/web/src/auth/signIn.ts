@@ -96,7 +96,8 @@ export async function beginSignIn(
 }
 
 export type SignInOutcome =
-  { ok: true; callbackUrl: string } | { ok: false; reason: 'refused' | 'expired' | 'unavailable' };
+  | { ok: true; callbackUrl: string }
+  | { ok: false; reason: 'refused' | 'expired' | 'unavailable' | 'taken' | 'weak' | 'address' };
 
 /** Gives what the person entered to the service. Nothing of it is kept here. */
 export async function submitSignIn(
@@ -124,6 +125,36 @@ export async function submitSignIn(
     return { ok: false, reason: 'unavailable' };
   }
   const body = (await answer.json().catch(() => null)) as { callback_url?: unknown } | null;
+  return typeof body?.callback_url === 'string'
+    ? { ok: true, callbackUrl: body.callback_url }
+    : { ok: false, reason: 'unavailable' };
+}
+
+/** M6.4a7: creates the person's account and signs them in (E157). Nothing of what was entered is kept here. */
+export async function submitSignUp(
+  apiBaseUrl: string,
+  entered: { authRequest: string; email: string; password: string },
+  fetcher: typeof fetch = fetch,
+): Promise<SignInOutcome> {
+  let answer: Response;
+  try {
+    answer = await fetcher(`${apiBaseUrl}/v1/auth/sign-up`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ auth_request: entered.authRequest, email: entered.email, password: entered.password }),
+    });
+  } catch {
+    return { ok: false, reason: 'unavailable' };
+  }
+  const body = (await answer.json().catch(() => null)) as { callback_url?: unknown; code?: unknown } | null;
+  if (answer.status === 409) return { ok: false, reason: 'taken' };
+  if (answer.status === 400 || answer.status === 422) {
+    if (body?.code === 'password_not_accepted') return { ok: false, reason: 'weak' };
+    if (body?.code === 'address_not_accepted' || answer.status === 422) return { ok: false, reason: 'address' };
+    return { ok: false, reason: 'expired' };
+  }
+  if (answer.status === 401) return { ok: false, reason: 'refused' };
+  if (!answer.ok) return { ok: false, reason: 'unavailable' };
   return typeof body?.callback_url === 'string'
     ? { ok: true, callbackUrl: body.callback_url }
     : { ok: false, reason: 'unavailable' };

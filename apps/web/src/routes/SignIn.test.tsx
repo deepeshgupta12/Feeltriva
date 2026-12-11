@@ -39,15 +39,16 @@ afterEach(() => {
 });
 
 describe('the sign-in page', () => {
-  it('asks for an email address and a password and offers nothing else', async () => {
+  it('asks for an email address and a password, and offers to create an account', async () => {
     renderApp('/sign-in/login?authRequest=V2_123', signInServices());
     expect(await screen.findByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
     expect(screen.getByLabelText('Email address')).toHaveAttribute('autocomplete', 'username');
     expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password');
     const main = screen.getByRole('main');
     expect(main.querySelectorAll('input')).toHaveLength(2);
-    // No registration, no password reset, no other way in (decision E129).
-    expect(main.textContent ?? '').not.toMatch(/register|sign up|create an account|reset|google|code from/i);
+    // No password reset and no other way in; creating an account is offered since E157 (it was not under E129).
+    expect(main.textContent ?? '').not.toMatch(/reset|google|code from/i);
+    expect(screen.getByRole('button', { name: 'Create an account' })).toBeInTheDocument();
     expect(main.querySelectorAll('form a')).toHaveLength(0);
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeDisabled(); // nothing entered yet
   });
@@ -100,6 +101,34 @@ describe('the sign-in page', () => {
     await waitFor(() => expect(loadPage).toHaveBeenCalledTimes(1));
     expect(vi.mocked(loadPage).mock.calls[0]?.[0]).toMatch(/^http:\/\/localhost:8085\/oauth\/v2\/authorize\?/);
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+  });
+
+  it('creates an account: says the password rules, sends both to the service and goes where it says', async () => {
+    const fetcher = fetchAnswers(200, { callback_url: 'http://localhost:5173/auth/callback?code=c&state=s' });
+    const { user } = renderApp('/sign-in/login?authRequest=V2_123', signInServices());
+    await user.click(await screen.findByRole('button', { name: 'Create an account' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Create an account' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute('autocomplete', 'new-password');
+    expect(screen.getByText(/at least 8 characters/i)).toBeInTheDocument();
+    await user.type(screen.getByLabelText('Email address'), 'new.person@example.test');
+    await user.type(screen.getByLabelText('Password'), 'Invented-Pw-52!');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    await waitFor(() => expect(loadPage).toHaveBeenCalledWith('http://localhost:5173/auth/callback?code=c&state=s'));
+    const [url] = fetcher.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('http://localhost:8000/v1/auth/sign-up');
+  });
+
+  it('says that an address is in use, and lets the person go back to sign in', async () => {
+    fetchAnswers(409, { code: 'account_exists' });
+    const { user } = renderApp('/sign-in/login?authRequest=V2_123', signInServices());
+    await user.click(await screen.findByRole('button', { name: 'Create an account' }));
+    await user.type(screen.getByLabelText('Email address'), 'person@example.test');
+    await user.type(screen.getByLabelText('Password'), 'Invented-Pw-52!');
+    await user.click(screen.getByRole('button', { name: 'Create account' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('There is already an account with this email address.');
+    await user.click(screen.getByRole('button', { name: 'Sign in instead' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Sign in' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Email address')).toHaveValue('person@example.test');
   });
 
   it('says so where sign-in is not set up', async () => {

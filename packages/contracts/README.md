@@ -18,6 +18,7 @@ Additions so far:
 | M5.8 | `Session.reply`: in the answer to a message the person wrote, what the product understood, in words, for the person to check; absent in an urgent state (E152) |
 | M5.8d | `GET /v1/release` (`getRelease`): whether what the service serves is sample content (the synthetic fixture), so that the app labels sample content and nothing else |
 | L1a | `Consent.training_included`: improving the product is part of the terms, agreed by continuing (version 2 on, E156); a session started under them is recorded with `training_consent` true |
+| M6.4a7 | `POST /v1/auth/sign-up` (`signUp`): a person creates their own account (email and password, the address not confirmed, E157) and is signed in; 409 `account_exists`, 400 `password_not_accepted` or `address_not_accepted` |
 
 `openapi.internal.json` lists the routes of the review workspace (`/internal/v1/review/…`) as the service itself
 describes them. It is written by `uv run python -m feeltriva_api.contract` and a test checks that it is current.

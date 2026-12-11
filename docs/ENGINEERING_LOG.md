@@ -9827,3 +9827,32 @@ another project is refused; failed, then passed. `errorCopy.test.ts` (new, 2): f
 29 passed, `test_identity_setup.py` 19 passed.
 SQLite suite 607 passed, 129 skipped (4 min 12 s); PostgreSQL, Cassandra and the identity provider (`TEST_IDENTITY_URL`)
 734 passed, 2 skipped (13 min 30 s); full output saved.
+
+### M6.4a7 — People create their own account
+
+**Decision.** E157 (2): sign-up with email and password, no confirmation of the address.
+
+**Measured first, on the local Zitadel** (nothing sent outside): with the set-up account, a throwaway account created with
+the address marked confirmed, signed in by email (201), deleted; the same address again 409 "User already exists"; a
+password of 5 characters 400 "Password is too short"; an empty name 400 (the name is required). Then, to see whether the
+set-up needs another permission, the service's sign-in account was asked to create an account: it was allowed (200), so
+the probe made an account (`probe-not-made@example.org`); it was found and deleted at once, and no `example.org` account
+was left. The set-up is unchanged.
+
+**Impact.** `SignInClient` and `sign_in.register`: no caller in the graph (the app's `create_app` calls `register`); the
+sign-in route itself is unchanged.
+
+**Change.** `sign_in.py`: `SignUp`, `taken`, `weak`, `unusable`, `SignInClient.sign_up`, `POST /v1/auth/sign-up`; the
+product contract and its README; `signIn.ts`: `submitSignUp` and three reasons; the sign-in page: the create-account mode,
+the rules, "Sign in instead"; the README's account paragraph.
+
+**Tests first.** `tests/api/test_sign_up.py` (5, a name checked against every test folder first): 4 failed, then passed;
+the contract test's list of additions; web: `signIn.test.ts` (1) and `SignIn.test.tsx` (2 new, 1 changed from E129 to
+E157) failed, then passed. A test against the real provider (`tests/identity`, the new tenth): a person signs up through
+the route, changes the code for tokens, uses the app with no role, is refused the review workspace, and the same address
+again is 409; the account is deleted at the end. Run here against the local Zitadel: 10 passed; afterwards the only person
+in it is the administrator.
+
+**Checks.** Web: typecheck, lint, 241 tests, build. Backend: ruff, mypy.
+SQLite suite 612 passed, 130 skipped (3 min 58 s); PostgreSQL, Cassandra and the identity provider 740 passed, 2 skipped
+(9 min 2 s); full output saved.

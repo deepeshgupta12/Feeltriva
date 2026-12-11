@@ -603,3 +603,57 @@ def test_an_mcp_caller_signs_in_with_the_provider_and_a_token_for_the_api_is_ref
         server.should_exit = True
         thread.join(timeout=10)
         call("DELETE", f"/v2/users/{person}", None)
+
+
+# ---- a person creates their own account (M6.4a7, E157) ------------------------------------------------------
+def test_a_person_creates_their_own_account_and_uses_the_app_without_a_role(provider, db):
+    from feeltriva_api.auth import ASSESSMENT_SCOPES, Authenticator
+    from feeltriva_api.container import build_container
+    from feeltriva_api.main import create_app
+    from starlette.testclient import TestClient
+
+    settings, call, known = provider
+    told = _as_the_service_is_told(known).model_copy(
+        update={"identity_url": settings.identity_url, "auth_scope_roles": "*"}
+    )
+    client = TestClient(create_app(told, build_container(told, db)), raise_server_exceptions=False)
+    tag = uuid.uuid4().hex[:10]
+    email, password = f"newcomer.{tag}@example.test", f"Newcomer-{tag}-Pw1!"
+    try:
+        _, number, verifier = _begin_sign_in(settings, known)
+        weak = client.post("/v1/auth/sign-up", json={"auth_request": number, "email": email, "password": "short"})
+        assert (weak.status_code, weak.json()["code"]) == (400, "password_not_accepted")
+        done = client.post("/v1/auth/sign-up", json={"auth_request": number, "email": email, "password": password})
+        assert done.status_code == 200, done.text
+        returned = urllib.parse.parse_qs(urllib.parse.urlparse(done.json()["callback_url"]).query)
+        form = urllib.parse.urlencode(
+            {
+                "grant_type": "authorization_code",
+                "code": returned["code"][0],
+                "redirect_uri": f"{settings.identity_web_origin}/auth/callback",
+                "client_id": known["web_client_id"],
+                "code_verifier": verifier,
+            }
+        ).encode()
+        with urllib.request.urlopen(f"{settings.identity_url}/oauth/v2/token", data=form, timeout=20) as answer:  # noqa: S310
+            tokens = json.loads(answer.read())
+        signed_in = Authenticator(told).authenticate(f"Bearer {tokens['access_token']}")
+        # No role was given to anybody: every account may use the app (E157), and it is no reviewer.
+        assert (signed_in.scopes, signed_in.roles) == (ASSESSMENT_SCOPES, frozenset())
+        bearer = {"Authorization": f"Bearer {tokens['access_token']}"}
+        assert client.get("/v1/sessions", headers=bearer).status_code == 200
+        assert client.get(REVIEW_ROUTE, headers=bearer).status_code == 403
+        # The same address a second time: said so, and nobody is signed in.
+        _, again_number, _ = _begin_sign_in(settings, known)
+        again = client.post(
+            "/v1/auth/sign-up", json={"auth_request": again_number, "email": email, "password": password}
+        )
+        assert (again.status_code, again.json()["code"]) == (409, "account_exists")
+    finally:
+        found = call(
+            "POST",
+            "/management/v1/users/_search",
+            {"queries": [{"emailQuery": {"emailAddress": email, "method": "TEXT_QUERY_METHOD_EQUALS"}}]},
+        )
+        for user in found[1].get("result") or []:
+            call("DELETE", f"/v2/users/{user['id']}", None)

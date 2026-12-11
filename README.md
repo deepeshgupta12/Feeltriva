@@ -89,9 +89,9 @@ cd apps/web && pnpm dev:signin                               # http://localhost:
 
 Its own console is at `http://localhost:8085/ui/console`. The first administrator signs in as
 `admin@feeltriva.localhost` (the name with the organisation's domain; `admin` alone is not found), with the
-development password of the compose file, and is asked for a new one. A person cannot register themselves yet and
-there is no password reset (owner decision E129): the administrator makes an account and sets a forgotten password
-anew. Since M6.4a6 an account needs no role to use the app (`AUTH_SCOPE_ROLES='*'`); only the review workspace needs
+development password of the compose file, and is asked for a new one. Since M6.4a7 a person creates their own account on the app's
+sign-in page ("Create an account": email and password, the address not confirmed; owner decision E157). There is no
+password reset: the administrator sets a forgotten password anew. Since M6.4a6 an account needs no role to use the app (`AUTH_SCOPE_ROLES='*'`); only the review workspace needs
 the role `reviewer`.
 
 Giving a role in the console (walked through in a real browser on 2026-12-04, Zitadel v4.16.0): **Role
