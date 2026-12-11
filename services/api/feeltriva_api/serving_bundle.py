@@ -256,6 +256,9 @@ def question_of(entry: dict[str, Any]) -> Question:
 # M5.7, owner's decisions of 2026-12-10 (E153): a condition is a possible explanation when at least this many of the
 # person's confirmed details are linked to it by reviewed symptom links of the knowledge release.
 MIN_DETAILS = 3
+# E160: links of these sources make a condition fit (a "yes") but never count against it (a "no"): they link almost
+# every symptom to every condition (measured: archive 14 each of its 30 conditions to all 28 symptoms).
+NOT_AGAINST = ("archive(11)", "archive(14)")
 SEEN_TOGETHER = (
     "Some of these details were seen together with this condition in the cases of reviewed data sources. "
     "This shows they were seen together, not how common they are."
@@ -274,6 +277,7 @@ def _possible_explanations(
     redirect = mapping.get("feature_redirects") or {}
     names = {d["disease_id"]: d["preferred_name"] for d in mapping["diseases"]}
     source_names = {s["source_id"]: s["source_name"] for s in knowledge.get("sources") or []}
+    not_against = {source for source, name in source_names.items() if name.startswith(NOT_AGAINST)}
     # A link named in a reviewed statement has no source of its own: its sources are the statement's.
     of_statement = {st["statement_id"]: {s["source_id"] for s in st["sources"]} for st in knowledge["statements"]}
     links: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -317,6 +321,7 @@ def _possible_explanations(
                 condition_ast={"op": "at_least", "n": MIN_DETAILS, "features": sorted(features)},
                 evidence_ids=[statement["statement_id"], basis],
                 link_sources={feature: sorted(sources) for feature, sources in sorted(features.items())},
+                counts_against=sorted(feature for feature, sources in features.items() if sources - not_against),
                 status="approved",
             )
         )

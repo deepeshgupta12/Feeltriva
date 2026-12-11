@@ -9889,3 +9889,34 @@ twice, `tests/unit/test_conversation_migrations.py`); the key was added beside `
 Then: SQLite suite 629 passed, 131 skipped (4 min 14 s); PostgreSQL, Cassandra and the identity provider 758 passed, 2
 skipped (9 min 26 s), migrations up to 0026; full output saved. Decision E159 recorded with this step (the owner's
 confirmation of the learning loop).
+
+### E2E1 — The app end to end in clinical mode (first run) and E2E1a, what a "no" counts against
+
+**The run.** The serving bundle written from the current releases (20 rules, 933 features, 644 follow-ups, 750
+candidates) and the local API started in clinical mode with it (`clinical_mode: true`, `urgency-draft.r1`, not
+synthetic). A scratch script (outside the repository) signed up a throwaway account through the service, took a token,
+and held four invented conversations through the API; afterwards it deleted the 4 conversations, their 31 learning events
+(they were not people's) and the account. Sent to Anthropic: 4 messages and up to 6 explanations.
+
+**What it showed.** Stomach complaints: a reply saying back the three details, two follow-ups, appendicitis,
+cholecystitis and irritable bowel syndrome with short checked explanations. Chest pain spreading to the left arm with
+sweating and breathlessness: the reviewed urgent message at once ("…can be a sign of a heart attack. Call 112 now…").
+A cold: follow-ups "sweating?", "hematuria?", "recurrent infections?" answered no, result cirrhosis, multiple sclerosis,
+ulcerative colitis. A headache with tiredness: ten follow-ups answered no, "not enough information" (two details, three
+needed). Found: the cold (E2E1a); "e 57 does the pain radiate to" shown as a detail understood (BUG-054, E2E1b); follow-ups
+in stored medical names (E2E1c).
+
+**E2E1a.** Measured: 29 conditions matched the cold's three details, the common cold among them; archive 11 links it to
+hematuria and recurrent infections, archive 14 to sweating, so the person's "no" counted against it. The owner's rule
+E160. Impact: `_possible_explanations` HIGH (through the bundle's build; reported with the plan: signature unchanged, the
+bundle file must be written again because the start-up check compares it with a fresh build); `follow_up` LOW;
+`CandidateDef` LOW (a field with a default). Tests first: `test_candidates_from_links.py` (1) and `test_follow_ups.py`
+(1, made meaningful after it first passed for the wrong reason: none of its conditions had a symptom left to ask) failed,
+then passed; the bundle test extended. The bundle written again; the cold gives influenza, pneumonia, asthma, common
+cold; the API restarted in clinical mode with it.
+
+**Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 631 passed, 131 skipped (4 min 12 s). The first
+PostgreSQL run: 549 passed, 213 errors, every one `cassandra.OperationTimedOut` while a test set up its conversations, at
+the time the clinical-mode API had just started (its start-up reads the conversation store); Cassandra was healthy
+afterwards. Four test keyspaces and two test roles left by interrupted runs were dropped (test names only). The second
+run: PostgreSQL, Cassandra and the identity provider 760 passed, 2 skipped (8 min 52 s); full output saved.

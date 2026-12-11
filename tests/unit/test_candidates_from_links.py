@@ -65,3 +65,16 @@ def test_possible_explanations_are_ordered_by_details_then_contradictions_then_s
     # is not there, so it comes last; of the three, more sources first (d4 and d1 one each, d5 none), then the name.
     assert [m.disease_id for m in found] == ["d2", "d4", "d1", "d5", "d3"]
     assert found[-1].conflicting_features == ("e",)
+
+
+def test_a_no_counts_against_a_condition_only_where_its_counted_sources_link_the_detail():
+    """E160: a 'no' pushes down a condition only for details that a source other than archives 11 and 14 links to it;
+    a 'yes' still counts for every linked detail."""
+    bundle = type("B", (), {})()
+    broad = _candidate("d1", "broad", ["a", "b", "c", "x"], {})
+    broad = broad.model_copy(update={"counts_against": ["a", "b", "c"]})  # x is linked only by archive 11 or 14
+    narrow = _candidate("d2", "narrow", ["a", "b", "c", "y"], {})  # no list: every linked detail counts, as before
+    bundle.candidates = [broad, narrow]
+    facts = Facts({"a": "present", "b": "present", "c": "present", "x": "absent", "y": "absent"})
+    found = BundleCandidateProvider(bundle, clinical_mode=True).candidates(facts)  # type: ignore[arg-type]
+    assert [(m.disease_id, m.conflicting_features) for m in found] == [("d1", ()), ("d2", ("y",))]

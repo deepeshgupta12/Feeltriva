@@ -81,6 +81,9 @@ class CandidateDef(_Strict):
     status: ReviewState = "pending"
     # M5.7: for each linked detail, the reviewed sources that link it to the condition; orders explanations (E153).
     link_sources: dict[str, list[str]] = {}
+    # E160: the linked details a "no" counts against this condition for (linked by a source other than archives 11 and
+    # 14). None: every linked detail counts, as for candidates written by a reviewer.
+    counts_against: list[str] | None = None
 
 
 class EvidenceItem(_Strict):

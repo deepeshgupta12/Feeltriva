@@ -499,6 +499,8 @@ def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_rel
     assert first.explanation == "Invented description st_a_open."
     assert first.evidence_ids == ["st_a_open", "dis_a.links"]
     assert first.link_sources == {"feat_coat": ["src1", "src2"], "feat_hat": ["src1"], "feat_scarf": ["src1"]}
+    # E160: a "no" counts against a condition only for details a source other than archives 11 and 14 links.
+    assert first.counts_against == ["feat_coat", "feat_hat", "feat_scarf"]
     cited = {e.evidence_id: e for e in bundle.evidence}
     assert sorted(cited) == ["dis_a.links", "dis_b.links", "st_a_open", "st_b"]
     assert (cited["st_a_open"].source_title, cited["st_a_open"].source_url) == (

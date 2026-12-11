@@ -49,7 +49,12 @@ class BundleCandidateProvider:
                     c.explanation,
                     tuple(c.evidence_ids),
                     tuple(f for f in refs if confirmed.presence.get(f) == "present"),
-                    tuple(f for f in refs if confirmed.presence.get(f) == "absent"),
+                    tuple(
+                        f
+                        for f in refs
+                        if confirmed.presence.get(f) == "absent"
+                        and (c.counts_against is None or f in c.counts_against)  # E160
+                    ),
                 )
             )
             sources[c.disease_id] = len({s for f in out[-1].supporting_features for s in c.link_sources.get(f, [])})

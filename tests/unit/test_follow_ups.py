@@ -81,3 +81,17 @@ def test_reviewed_questions_come_first_and_follow_ups_are_never_among_them():
     bundle = Bundle(FOUR, [*ASKABLE, reviewed])
     assert [r.question.question_id for r in question_order(bundle, Facts(THREE))] == ["q.reviewed"]  # type: ignore[arg-type]
     assert next_question(bundle, Facts(THREE)).question_id == "q.reviewed"  # type: ignore[arg-type,union-attr]
+
+
+def test_a_no_to_a_detail_only_archives_11_and_14_link_does_not_push_a_condition_down():
+    """E160: the leaders are counted with the same rule as the order of explanations."""
+    common = _condition("common", "a", "b", "c", "x", "d").model_copy(update={"counts_against": ["a", "b", "c", "d"]})
+    others = [
+        _condition(name, "a", "b", "c", "x", extra) for name, extra in (("one", "e"), ("two", "f"), ("three", "g"))
+    ]
+    facts = Facts({**THREE, "x": "absent"})
+    # Every one counted alike, the four would still lead and d, e, f or g would be asked to tell them apart.
+    alike = Bundle([common.model_copy(update={"counts_against": None}), *others], ASKABLE)
+    assert next_question(alike, facts) is not None  # type: ignore[arg-type]
+    # x is linked to 'common' only by archive 11 or 14: the "no" does not push it down; it leads alone, nothing more is asked.
+    assert next_question(Bundle([common, *others], ASKABLE), facts) is None  # type: ignore[arg-type]

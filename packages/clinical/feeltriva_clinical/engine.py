@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .bundle import Question, ReleaseBundle, Rule
+from .bundle import CandidateDef, Question, ReleaseBundle, Rule
 from .rules import Facts, evaluate, referenced_features
 
 
@@ -132,16 +132,18 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
         return None
     linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
 
-    def standing(features: set[str]) -> tuple[int, int]:
-        states = [facts.presence.get(f) for f in features]
-        return states.count("present"), -states.count("absent")
+    def standing(candidate: CandidateDef, features: set[str]) -> tuple[int, int]:
+        present = sum(facts.presence.get(f) == "present" for f in features)
+        against = candidate.counts_against
+        absent = sum(facts.presence.get(f) == "absent" for f in features if against is None or f in against)  # E160
+        return present, -absent
 
     if not linked:
         return None
-    best = max(standing(features) for _, features in linked)
+    best = max(standing(c, features) for c, features in linked)
     if best[0] == 0:
         return None
-    leaders = [(c, features) for c, features in linked if standing(features) == best]
+    leaders = [(c, features) for c, features in linked if standing(c, features) == best]
     enough = all(best[0] >= c.condition_ast["n"] for c, _ in leaders)
     if enough and len(leaders) <= SHOWN:
         return None
