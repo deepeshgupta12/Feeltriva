@@ -23,6 +23,7 @@ from . import schemas as sc
 from .auth import Principal
 from .conversations import Change, Replay, StoredAnswer, StoredMessage, StoredObservation, StoredSession
 from .errors import ApiError, stale_version
+from .learning import age_range, answer_copied, checked_redaction
 from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, ServiceCore, aware
 
 Seal = Callable[[dict[str, Any]], Replay]
@@ -63,6 +64,15 @@ class IntakeOperations(ServiceCore):
                 training_consent=training,
                 saved=payload.saved,
                 state=state,
+            )
+            self._learn(
+                session,
+                "started",
+                {
+                    "age_range": age_range(demographics.get("age_years")),
+                    "gender_identity": demographics.get("gender_identity"),
+                    "clinically_relevant_context": demographics.get(CONTEXT),
+                },
             )
             return body
 
@@ -253,6 +263,22 @@ class IntakeOperations(ServiceCore):
                 state=session.state,
                 reply=replied,
             )
+            details = [
+                {
+                    "feature_id": row.feature_id,
+                    "presence": row.presence,
+                    "experiencer": (row.modifiers or {}).get("experiencer"),
+                    "confirmed": row.confirmed,
+                    "corrected": row.supersedes is not None,
+                }
+                for row in new_rows
+                if row.feature_id
+            ]
+            if payload.text is not None:
+                text = checked_redaction(payload.text, extraction.redacted)
+                self._learn(session, "message", {"text": text, "details": details})
+            else:
+                self._learn(session, "details", {"details": details})
             return body
 
         return self._idempotent(
@@ -352,6 +378,8 @@ class IntakeOperations(ServiceCore):
                 question_id=question.question_id,
                 state=session.state,
             )
+            answered = answer_copied(str(question.answer_schema.get("type")), payload.answer)
+            self._learn(session, "answer", {"question_id": question.question_id, "answer": answered})
             return body
 
         return self._idempotent(

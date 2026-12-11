@@ -25,6 +25,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     migration_database_url: str = ""
     session_encryption_key: str = ""
+    # L1b: the key of the one-way code that stands for a conversation in the learning copy (E156).
+    learning_code_key: str = ""
     session_ttl_minutes: int = 1440
     idempotency_ttl_minutes: int = 1440
     # The service deletes conversations older than 30 days by itself, when it starts and then at this interval
@@ -114,6 +116,8 @@ class Settings(BaseSettings):
                 raise ValueError("mock auth is only permitted in development/test")
             if not self.session_encryption_key:
                 raise ValueError("SESSION_ENCRYPTION_KEY is required outside development/test")
+            if not self.learning_code_key:
+                raise ValueError("LEARNING_CODE_KEY is required outside development/test")
             if self.raw_prompt_logging:
                 raise ValueError("RAW_PROMPT_LOGGING must stay false outside development/test")
         if self.auth_mode == "jwt" and not self.is_local:

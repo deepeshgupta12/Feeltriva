@@ -26,6 +26,7 @@ def _production(**overrides) -> Settings:
         auth_audience="feeltriva-api",
         auth_jwks_url="https://issuer.test/keys",
         session_encryption_key="k" * 44,
+        learning_code_key="a-learning-key",
         **{"cassandra_replication": REPLICATED, **overrides},
     )
 

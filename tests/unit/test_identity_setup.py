@@ -293,6 +293,7 @@ def test_outside_development_nothing_is_taken_from_a_developers_machine(tmp_path
         auth_audience="feeltriva-api",
         auth_jwks_url="https://issuer.test/keys",
         session_encryption_key="k" * 44,
+        learning_code_key="a-learning-key",
         cassandra_replication="{'class': 'NetworkTopologyStrategy', 'dc1': 3}",
     )
     # The token is not read from a file of the working folder, and the web app is not served over plain http.
@@ -389,6 +390,7 @@ def _production(**overrides) -> Settings:
         "auth_audience": "1",
         "auth_jwks_url": "https://id.example/oauth/v2/keys",
         "session_encryption_key": "k" * 44,
+        "learning_code_key": "a-learning-key",
         "cassandra_replication": "{'class': 'NetworkTopologyStrategy', 'dc1': 3}",
         "identity_url": "https://id.example",
         "identity_setup_token": "a-token",

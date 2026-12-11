@@ -452,3 +452,19 @@ class FeatureHistory(Base):
     reviewer: Mapped[str] = mapped_column(Text)
     note: Mapped[str] = mapped_column(Text)
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+
+
+class LearningEvent(Base):
+    """L1b (E156): one thing that happened in a conversation with training consent, copied as it happened. It names
+    neither the person nor the conversation (`conversation_code` is a one-way code) and stays when the conversation is
+    deleted. The application may add rows and read none (migration 0026)."""
+
+    __tablename__ = "learning_events"
+    event_id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    conversation_code: Mapped[str] = mapped_column(Text, index=True)
+    kind: Mapped[str] = mapped_column(Text)  # started, message, details, answer, result
+    payload: Mapped[Any] = mapped_column(Json, default=dict)
+    consent_version: Mapped[str] = mapped_column(Text)
+    rule_bundle_id: Mapped[str | None] = mapped_column(Text)
+    # Set here, not by the database: a value the database makes would be read back, and the application may not read.
+    created_at: Mapped[datetime] = mapped_column(TZ, default=lambda: datetime.now(UTC))

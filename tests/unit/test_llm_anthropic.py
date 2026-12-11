@@ -202,3 +202,16 @@ def test_the_reply_to_the_message_is_asked_for_and_given_back_as_written():
     # An answer without a reply (or with one that is not text) gives none; the observations stand.
     client = Client(answer({"observations": [observation("beta", feature="fx.beta")], "reply": 7}))
     assert ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB).reply is None
+
+
+def test_the_message_with_its_identifiers_replaced_is_asked_for_in_the_same_request():
+    """L1b (E156): the request that reads the message also gives it back with names, places, phone numbers and email
+    addresses replaced, for the learning copy; the service checks it."""
+    message = "I'm Asha and I have beta"
+    redacted = "I'm [name] and I have beta"
+    client = Client(
+        answer({"observations": [observation("beta", feature="fx.beta")], "reply": "Thanks.", "redacted": redacted})
+    )
+    result = ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB)
+    assert result.redacted == redacted and len(client.calls) == 1
+    assert "redacted" in ap.EXTRACTION_SCHEMA["required"] and "[name]" in ap.EXTRACTION_SYSTEM

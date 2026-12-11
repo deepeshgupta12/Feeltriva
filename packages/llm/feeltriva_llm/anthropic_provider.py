@@ -76,8 +76,9 @@ EXTRACTION_SCHEMA: dict[str, Any] = {
             },
         },
         "reply": {"type": "string"},
+        "redacted": {"type": "string"},
     },
-    "required": ["observations", "reply"],
+    "required": ["observations", "reply", "redacted"],
     "additionalProperties": False,
 }
 
@@ -120,7 +121,11 @@ Never add a symptom they did not mention, and never mark something absent becaus
 Also write a reply to the person: two or three short, warm sentences in everyday words, as one person talking to
 another. Say back what you understood from this message only (what they have, what they do not have, what they are
 unsure of, and when, in their words) and ask them to check it. Name no illness or condition, give no advice, mention no
-medicine or treatment, and say nothing about how urgent it is or whether to worry. Do not ask about anything else."""
+medicine or treatment, and say nothing about how urgent it is or whether to worry. Do not ask about anything else.
+
+Also give back the message as "redacted": the person's text exactly as written, except that every person's name is
+replaced by [name], every place (a town, a district, a street, a hospital) by [place], a postal address by [address],
+a phone number by [phone] and an email address by [email]. Change nothing else, not even spelling."""
 
 EXPLANATION_SYSTEM = """You explain one possible explanation to the person it is for, in plain words, from reviewed evidence only.
 
@@ -192,8 +197,13 @@ class AnthropicProvider:
             start = message.find(stripped) if stripped else 0
             observations = [ExtractedObservation(None, start, start + len(stripped), stripped, "uncertain")]
         observations.sort(key=lambda o: o.start)
-        reply = data.get("reply")
-        return ExtractionResult(tuple(observations), self.version, reply if isinstance(reply, str) else None)
+        reply, redacted = data.get("reply"), data.get("redacted")
+        return ExtractionResult(
+            tuple(observations),
+            self.version,
+            reply if isinstance(reply, str) else None,
+            redacted if isinstance(redacted, str) else None,
+        )
 
     @staticmethod
     def _observation(item: Mapping[str, Any], message: str, known: set[str]) -> ExtractedObservation:

@@ -38,7 +38,8 @@ from .conversations import (
 from .crypto import FieldCipher
 from .db import Database
 from .errors import ApiError, not_found, stale_version
-from .models import AuditEvent
+from .learning import code_of, learning_key
+from .models import AuditEvent, LearningEvent
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -244,3 +245,20 @@ class ServiceCore:
     def _follow_ups_asked(self, conversation: Conversation) -> int:
         """How many follow-ups that narrow the possible explanations were answered in this conversation (E154)."""
         return sum(1 for a in conversation.answers if (q := self._bundle.question(a.question_id)) and q.narrows)
+
+    def _learn(self, session: StoredSession, kind: str, payload: dict[str, Any]) -> None:
+        """L1b (E156): copy what happened into the learning copy, for a conversation with training consent only. The
+        copy names neither the person nor the conversation and stays when the conversation is deleted."""
+        if not session.training_consent:
+            return
+        with self._db.transaction(None) as tx:
+            tx.add(
+                LearningEvent(
+                    event_id=uuid.uuid4(),
+                    conversation_code=code_of(session.session_id, learning_key(self._settings)),
+                    kind=kind,
+                    payload=payload,
+                    consent_version=session.consent_version,
+                    rule_bundle_id=self._bundle.bundle_id,
+                )
+            )

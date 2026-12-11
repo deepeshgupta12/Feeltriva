@@ -9861,3 +9861,31 @@ SQLite suite 612 passed, 130 skipped (3 min 58 s); PostgreSQL, Cassandra and the
 **Found by CI after the commit (BUG-053).** `29656fc`: the web job failed on "Generated API client matches": the contract
 gained `POST /v1/auth/sign-up` and the web types were not regenerated. Fixed in the next commit (`pnpm gen:api`; web
 typecheck and tests pass).
+
+### L1b — The learning store
+
+**Decisions.** E158 (the owner's answers on redaction and on gender, the design from E156).
+
+**Impact.** `ServiceCore`: MEDIUM (6 classes build on it); a method added at the end, nothing of theirs changes.
+`start_session`, `submit_observations`, `submit_answer`, `assess_session`: LOW (run today; the REST routes and the MCP
+tools, which return what the service returns); one call each, after the existing audit record. `ExtractionResult`: MEDIUM
+(9 direct, run today); a field with a default. `models.py` (a shared module): a class added at the end.
+
+**Change.** Migration 0026 and `LearningEvent`; `learning.py`; `LEARNING_CODE_KEY` (required outside development);
+`ServiceCore._learn`; the four calls; `ExtractionResult.redacted`, the extraction request's `redacted` field and its
+instructions (the instructions' hash changes again).
+
+**Tests first.** `tests/unit/test_learning_copy.py` (13) failed at import, then passed; a test in
+`test_llm_anthropic.py` failed, then passed; `tests/api/test_learning_events.py` (3) failed at import, then passed;
+`tests/postgres/test_learning_store.py` (1). Names checked against every test folder first.
+
+**Found while testing on PostgreSQL.** The ORM's insert asked the database to return the row's creation time, which is
+a read, refused to the application ("permission denied for table learning_events"): the time is now set by the service.
+The access rule held as meant.
+
+**Found by the full suites.** The first run: 6 tests failed, all building production settings without the new
+`LEARNING_CODE_KEY`, which production now requires (`tests/mcp/test_mcp_remote.py`, `tests/unit/test_identity_setup.py`
+twice, `tests/unit/test_conversation_migrations.py`); the key was added beside `SESSION_ENCRYPTION_KEY` in their settings.
+Then: SQLite suite 629 passed, 131 skipped (4 min 14 s); PostgreSQL, Cassandra and the identity provider 758 passed, 2
+skipped (9 min 26 s), migrations up to 0026; full output saved. Decision E159 recorded with this step (the owner's
+confirmation of the learning loop).

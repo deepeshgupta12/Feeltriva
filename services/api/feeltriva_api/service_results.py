@@ -176,6 +176,17 @@ class ResultOperations(ServiceCore):
                 candidate_count=len(candidates),
                 **written,
             )
+            self._learn(
+                session,
+                "result",
+                {
+                    "status": status,
+                    "urgency": urgency,
+                    "candidates": [c.disease_id for c in candidates],
+                    "next_action": next_action.type,
+                    "versions": body["versions"],
+                },
+            )
             return body
 
         try:
