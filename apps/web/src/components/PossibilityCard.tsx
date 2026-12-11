@@ -4,6 +4,7 @@ import { observationLabel, type CandidateView } from '@/state/selectors';
 
 import { Button } from './ui/Button';
 import { SampleTag } from './ui/StatusBadge';
+import { useSampleContent } from '@/state/sample';
 
 interface PossibilityCardProps {
   view: CandidateView;
@@ -38,6 +39,7 @@ function DetailList({ title, items, emptyText }: { title: string; items: string[
  * interface must not suggest one.
  */
 export function PossibilityCard({ view, onViewEvidence, stale = false, closest = false }: PossibilityCardProps) {
+  const sample = useSampleContent();
   const { candidate } = view;
   return (
     <article className="rounded-card border border-line bg-surface p-5 sm:p-6">
@@ -45,7 +47,7 @@ export function PossibilityCard({ view, onViewEvidence, stale = false, closest =
         <p className="text-sm font-semibold uppercase tracking-wide text-ink-secondary">
           {closest ? 'The closest match to what you described' : 'Possible explanation'}
         </p>
-        <SampleTag>Sample · not a real condition</SampleTag>
+        {sample ? <SampleTag>Sample · not a real condition</SampleTag> : null}
       </div>
       <h3 className="mt-1.5 font-display text-xl font-bold text-ink">{candidate.name}</h3>
       <p className="mt-2 text-ink-secondary">{candidate.explanation}</p>

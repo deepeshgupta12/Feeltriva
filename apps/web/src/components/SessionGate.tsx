@@ -10,6 +10,7 @@ import { DeletionReceiptPanel } from './DeletionReceiptPanel';
 import { StatusPanel } from './StatusPanel';
 import { Button, ButtonLink } from './ui/Button';
 import { SkeletonCard } from './ui/Skeleton';
+import { SampleProvider } from './SampleProvider';
 
 interface SessionGateProps {
   state: AssessmentViewState;
@@ -27,7 +28,7 @@ export function SessionGate({ state, controller, children }: SessionGateProps) {
   const { mock } = useServices();
 
   if (state.load === 'ready' && state.session) {
-    return <>{children(state.session)}</>;
+    return <SampleProvider>{children(state.session)}</SampleProvider>;
   }
 
   const wrap = (content: ReactNode) => <div className="mx-auto w-full max-w-[760px] px-4 py-8 sm:px-6">{content}</div>;

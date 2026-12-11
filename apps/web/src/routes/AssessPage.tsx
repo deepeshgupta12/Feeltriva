@@ -20,6 +20,7 @@ import type { AssessmentController, AssessmentViewState } from '@/state/Assessme
 import { useAssessment, useOnlineStatus, usePageMeta } from '@/state/hooks';
 import { currentObservations, isAssessmentStale } from '@/state/selectors';
 import { useServices } from '@/state/services';
+import { useSampleContent } from '@/state/sample';
 
 const INTAKE_PLACEHOLDER =
   'Describe what feels different, when it started, and anything that makes it better or worse.';
@@ -387,6 +388,7 @@ function ConversationBody({
   onRetryAssessment,
   onRefresh,
 }: ConversationBodyProps) {
+  const sample = useSampleContent();
   const sessionId = session.session_id;
   const summaryLink = (
     <ButtonLink to={`/summary/${sessionId}`} variant="secondary">
@@ -429,7 +431,7 @@ function ConversationBody({
         eyebrow={
           <>
             <StatusBadge tone="urgent">Urgent-state preview</StatusBadge>
-            <SampleTag>Sample action text</SampleTag>
+            {sample ? <SampleTag>Sample action text</SampleTag> : null}
           </>
         }
         actions={
@@ -451,7 +453,7 @@ function ConversationBody({
         tone="attention"
         title="This is outside what Feeltriva can help with"
         announce="status"
-        eyebrow={<SampleTag>Sample limitation</SampleTag>}
+        eyebrow={sample ? <SampleTag>Sample limitation</SampleTag> : undefined}
         actions={
           <>
             <ButtonLink to={`/results/${sessionId}`}>View details</ButtonLink>

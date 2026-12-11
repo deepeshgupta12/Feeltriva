@@ -842,3 +842,35 @@ describe('what lasts between visits', () => {
     expect(loadPage).toHaveBeenCalledWith('/');
   });
 });
+
+describe('sample labels only on sample content (M5.8d)', () => {
+  const SAMPLE_LABEL =
+    /Design demo|Sample action text|Sample limitation|Sample · not a real condition|Sample information/;
+
+  /** The demo's content served as if it were a published release: the service says it is not sample content. */
+  async function served(sample: boolean) {
+    const { services, route } = await seedScenario('correction');
+    const backend = new Proxy(services.mock, {
+      get(target, key) {
+        if (key === 'getRelease') return () => Promise.resolve({ sample });
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    return { services: { ...services, mock: null, assessment: backend }, route };
+  }
+
+  it('labels the result as sample when the service serves sample content', async () => {
+    const { services, route } = await served(true);
+    renderApp(route, services as never);
+    await screen.findByRole('heading', { level: 2, name: 'What to do next' });
+    expect(screen.getByRole('main').textContent).toMatch(SAMPLE_LABEL);
+  });
+
+  it('labels nothing as sample when the service serves a published release', async () => {
+    const { services, route } = await served(false);
+    renderApp(route, services as never);
+    await screen.findByRole('heading', { level: 2, name: 'What to do next' });
+    await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(SAMPLE_LABEL));
+  });
+});

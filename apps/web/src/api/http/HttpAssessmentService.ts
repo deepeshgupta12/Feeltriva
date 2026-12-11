@@ -13,6 +13,7 @@ import type {
   Assessment,
   AssessmentRequest,
   Consent,
+  Release,
   DeletionReceipt,
   ObservationSubmit,
   Question,
@@ -25,6 +26,7 @@ import type {
 import {
   parseAssessment,
   parseConsent,
+  parseRelease,
   parseDeletionReceipt,
   parseQuestion,
   parseSession,
@@ -281,6 +283,10 @@ export class HttpAssessmentService implements AssessmentService {
       mutation: false,
       parse: parseConsent,
     });
+  }
+
+  getRelease(): Promise<Release> {
+    return this.request({ method: 'GET', path: '/v1/release', mutation: false, parse: parseRelease });
   }
 
   listSessions(): Promise<SessionListItem[]> {

@@ -7,6 +7,7 @@ import { SourceList } from './SourceList';
 import { Sheet } from './ui/Sheet';
 import { LINK_CLASSES } from './ui/buttonStyles';
 import { SampleTag } from './ui/StatusBadge';
+import { useSampleContent } from '@/state/sample';
 
 interface EvidenceDrawerProps {
   /** The explanation whose supporting information is shown; null closes the drawer. */
@@ -17,6 +18,7 @@ interface EvidenceDrawerProps {
 
 /** Supporting information for one possible explanation: right drawer on desktop, bottom sheet on phones. */
 export function EvidenceDrawer({ view, onClose, showInternalDetail = false }: EvidenceDrawerProps) {
+  const sample = useSampleContent();
   return (
     <Sheet
       open={view !== null}
@@ -29,7 +31,7 @@ export function EvidenceDrawer({ view, onClose, showInternalDetail = false }: Ev
     >
       {view ? (
         <div className="space-y-4">
-          <SampleTag>Design demo · Sample information</SampleTag>
+          {sample ? <SampleTag>Design demo · Sample information</SampleTag> : null}
           <SourceList evidence={view.evidence} showInternalDetail={showInternalDetail} defaultOpen />
           <Link
             to={`/conditions/${encodeURIComponent(view.candidate.disease_id)}`}

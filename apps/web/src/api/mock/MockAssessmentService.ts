@@ -29,6 +29,7 @@ import {
   type AssessmentRequest,
   type Candidate,
   type Consent,
+  type Release,
   type DeletionReceipt,
   type Demographics,
   type Evidence,
@@ -879,6 +880,12 @@ export class MockAssessmentService implements AssessmentService {
   async getConsent(): Promise<Consent> {
     await this.transport('GET', '/v1/consent', null);
     return structuredClone(DEMO_CONSENT);
+  }
+
+  /** The design demo serves sample content only. */
+  async getRelease(): Promise<Release> {
+    await this.transport('GET', '/v1/release', null);
+    return { sample: true };
   }
 
   /** The kept conversations, newest first, with what the list of the service holds and nothing more. */

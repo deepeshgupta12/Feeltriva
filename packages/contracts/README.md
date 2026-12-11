@@ -16,6 +16,7 @@ Additions so far:
 | M3.16 | `GET /v1/consent` (`getConsent`); `SessionCreate.training_consent`; `consent_version`, `consent_accepted_at` and `training_consent` on a session; a session is started only with the current consent version (409 `consent_version_not_current`) |
 | M3.10 | `GET /v1/sessions` (`listSessions`): the conversations the caller chose to keep; `PATCH /v1/sessions/{session_id}` (`updateSession`): keep or take out, set or remove the title; `SessionCreate.saved`; `saved` and `title` on a session. A kept conversation can be read after it has ended, not changed |
 | M5.8 | `Session.reply`: in the answer to a message the person wrote, what the product understood, in words, for the person to check; absent in an urgent state (E152) |
+| M5.8d | `GET /v1/release` (`getRelease`): whether what the service serves is sample content (the synthetic fixture), so that the app labels sample content and nothing else |
 
 `openapi.internal.json` lists the routes of the review workspace (`/internal/v1/review/…`) as the service itself
 describes them. It is written by `uv run python -m feeltriva_api.contract` and a test checks that it is current.

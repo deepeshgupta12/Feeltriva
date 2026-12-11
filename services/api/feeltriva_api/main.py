@@ -214,6 +214,11 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     def get_consent(who: Who) -> JSONResponse:
         return JSONResponse(consent.current().shown())
 
+    @app.get("/v1/release", operation_id="getRelease")
+    def get_release(who: Who) -> JSONResponse:
+        """M5.8d: whether what is served is sample content (the synthetic fixture), so that the app labels it."""
+        return JSONResponse({"sample": container.bundle.synthetic})
+
     @app.post("/v1/sessions", status_code=201, operation_id="startAssessment")
     def start_assessment(body: sc.SessionCreate, who: Who, key: Key) -> JSONResponse:
         return JSONResponse(svc.start_session(who, body, key), status_code=201)

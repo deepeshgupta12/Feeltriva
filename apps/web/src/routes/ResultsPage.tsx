@@ -27,6 +27,7 @@ import {
   urgencyPresentation,
   type CandidateView,
 } from '@/state/selectors';
+import { useSampleContent } from '@/state/sample';
 
 export function ResultsPage() {
   usePageMeta('Your result', { noindex: true });
@@ -72,6 +73,7 @@ interface ResultsProps {
 }
 
 function Results({ session, state, controller }: ResultsProps) {
+  const sample = useSampleContent();
   const online = useOnlineStatus();
   const sessionId = session.session_id;
   const flow = parseSessionState(session.state);
@@ -216,7 +218,7 @@ function Results({ session, state, controller }: ResultsProps) {
             Provisional, based on the details you’ve shared. It is not a diagnosis.
           </p>
         </div>
-        <SampleTag>Design demo · Sample result</SampleTag>
+        {sample ? <SampleTag>Design demo · Sample result</SampleTag> : null}
       </div>
 
       <div className="mt-6 space-y-8">
@@ -273,6 +275,7 @@ function ResultBody({
   summarySection,
   correctDetailsLink,
 }: ResultBodyProps) {
+  const sample = useSampleContent();
   const { reviewerPreview } = useDemo();
   const [evidenceFor, setEvidenceFor] = useState<CandidateView | null>(null);
   const sessionId = session.session_id;
@@ -376,7 +379,7 @@ function ResultBody({
               <>
                 <StatusBadge tone="urgent">Urgent-state preview</StatusBadge>
                 <StatusBadge tone={urgency.tone}>{urgency.label}</StatusBadge>
-                <SampleTag>Sample action text</SampleTag>
+                {sample ? <SampleTag>Sample action text</SampleTag> : null}
               </>
             }
             actions={stale ? undefined : summaryAction}
@@ -401,7 +404,7 @@ function ResultBody({
             title="This is outside what Feeltriva can help with"
             headingLevel="h3"
             announce="status"
-            eyebrow={<SampleTag>Sample limitation</SampleTag>}
+            eyebrow={sample ? <SampleTag>Sample limitation</SampleTag> : undefined}
             actions={stale ? undefined : summaryAction}
           >
             <p className="text-ink">{nextAction.text}</p>

@@ -9748,3 +9748,33 @@ handled deeply: plan row M5.8d.
 **Checks.** Web: typecheck, lint, 233 tests, build; `node --check scripts/smoke.mjs`.
 Backend (unchanged by this step): ruff clean; SQLite suite 604 passed, 129 skipped; PostgreSQL and Cassandra suite 722
 passed, 11 skipped.
+
+### M5.8d — Sample labels only on sample content
+
+**Why.** Found in M5.8c; the owner: "this is a good point which needs to be handled deeply". The app labelled results,
+next steps, sources and summaries as sample whatever the service served: right while clinical mode is off, wrong in it.
+
+**Mapped first.** 19 `SampleTag`s in the web app: 7 already conditional (demo sessions, placeholder conditions, review
+items marked sample, the demo's conversation notice); 2 in the review pages that only the design demo routes to;
+"Sample text loaded" (the example the person loads); 10 always shown: the result screen (3), the conversation's urgent and
+out-of-scope panels (2), the summary (2), `NextActionCard`, `PossibilityCard`, `EvidenceDrawer`.
+
+**Impact.** `AssessmentService` (web): MEDIUM, 7 direct; a method added, both implementations given it, the type check
+finds no other implementer. `create_app`: LOW (a route added). `NextActionCard`, `EvidenceDrawer`, `PossibilityCard`,
+`SessionGate`: no caller in the graph (TSX); by `grep`, the three screens of a check.
+
+**Change.** `GET /v1/release` (`getRelease`) and the `Release` shape in the product contract and its README;
+`AssessmentService.getRelease` (HTTP: the route; the demo: `{sample: true}`) and `parseRelease`; `SampleContext`,
+`useSampleContent`, `SampleProvider` inside `SessionGate`; the 10 labels behind it.
+
+**Tests first.** `tests/api/test_release_sample.py` (2) and the contract test's list of additions failed, then passed.
+`routes.test.tsx`: the result screen with a service that says "sample" carries the labels, with one that says "not
+sample" none; the second failed, then passed. **Found by the web suite:** the first version asked the service from the
+app's providers, at start, before anyone had signed in; `ReviewSignIn.test.tsx` ("the service was not asked") failed.
+Moved into `SessionGate`, which renders a check's screens only after the service returned the caller's session.
+
+**Checks.** Web: typecheck, lint, 235 tests, build. Backend: ruff, mypy.
+**Found by the full suites.** The first run stopped at collection: `tests/api/test_release.py` clashed with
+`tests/ingestion/test_release.py` (the second such clash of the day); renamed `test_release_sample.py`. Then: SQLite suite
+606 passed, 129 skipped (4 min 19 s); PostgreSQL and Cassandra suite 724 passed, 11 skipped (7 min 48 s), the contract
+and MCP tests among them; full output saved.

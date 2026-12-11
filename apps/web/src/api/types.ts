@@ -25,6 +25,8 @@ export type SessionListItem = Schemas['SessionListItem'];
 export type SessionUpdate = Schemas['SessionUpdate'];
 /** The terms a person agrees to before a check starts (`GET /v1/consent`). */
 export type Consent = Schemas['Consent'];
+/** Whether the service serves sample content, the synthetic fixture (`GET /v1/release`, M5.8d). */
+export type Release = Schemas['Release'];
 export type Session = Schemas['Session'];
 export type ObservationRecord = Schemas['ObservationRecord'];
 export type ObservationInput = Schemas['Observation'];

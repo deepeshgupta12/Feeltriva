@@ -16,6 +16,7 @@ import { buildSummaryModel, summaryToPlainText } from '@/lib/summaryModel';
 import type { AssessmentController, AssessmentViewState } from '@/state/AssessmentController';
 import { useAssessment, usePageMeta } from '@/state/hooks';
 import { isAssessmentStale } from '@/state/selectors';
+import { useSampleContent } from '@/state/sample';
 
 export function SummaryPage() {
   // Generic title only: no symptoms in the title, URL query, analytics or metadata.
@@ -46,6 +47,7 @@ const UNAVAILABLE_SHARE_OPTIONS = [
 ] as const;
 
 function SummaryView({ session, state, controller }: SummaryViewProps) {
+  const sample = useSampleContent();
   const id = useId();
   const sessionId = session.session_id;
   const [generatedAt] = useState(() => new Date());
@@ -135,7 +137,7 @@ function SummaryView({ session, state, controller }: SummaryViewProps) {
               Review it, then print or copy it if you want to take it to a consultation.
             </p>
           </div>
-          <SampleTag>Design demo · Sample information</SampleTag>
+          {sample ? <SampleTag>Design demo · Sample information</SampleTag> : null}
         </div>
 
         <div className="mt-5 space-y-4">
@@ -261,7 +263,7 @@ function SummaryView({ session, state, controller }: SummaryViewProps) {
         footer={<Button onClick={() => setShareOpen(false)}>Done</Button>}
       >
         <div className="space-y-3">
-          <SampleTag>Design demo · Sample information</SampleTag>
+          {sample ? <SampleTag>Design demo · Sample information</SampleTag> : null}
           <ul className="space-y-2">
             <li>
               <Button

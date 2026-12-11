@@ -6,6 +6,7 @@ import type {
   DeletionReceipt,
   ObservationSubmit,
   Question,
+  Release,
   Session,
   SessionCreate,
   SessionListItem,
@@ -31,6 +32,8 @@ import type {
 export interface AssessmentService {
   /** GET /v1/consent — the current terms. Their `version` is what `startSession` sends as `consent_version`. */
   getConsent(): Promise<Consent>;
+  /** Whether what the service serves is sample content; sample content is labelled so, nothing else (M5.8d). */
+  getRelease(): Promise<Release>;
   /** POST /v1/sessions — refused with `consent_version_not_current` unless it names the current terms. */
   startSession(input: SessionCreate): Promise<Session>;
   /** GET /v1/sessions/{session_id} */

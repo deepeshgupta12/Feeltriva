@@ -4,6 +4,7 @@ import type { Assessment } from '@/api/types';
 import { urgencyPresentation } from '@/state/selectors';
 
 import { SampleTag, StatusBadge } from './ui/StatusBadge';
+import { useSampleContent } from '@/state/sample';
 
 interface NextActionCardProps {
   assessment: Assessment;
@@ -19,12 +20,13 @@ interface NextActionCardProps {
  * not used here to suggest that a situation is safe.
  */
 export function NextActionCard({ assessment, action, secondaryAction, stale = false }: NextActionCardProps) {
+  const sample = useSampleContent();
   const urgency = urgencyPresentation(assessment.urgency);
   return (
     <div className="rounded-card border border-line bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
         <StatusBadge tone={urgency.tone}>{urgency.label}</StatusBadge>
-        <SampleTag>Design demo · Sample result</SampleTag>
+        {sample ? <SampleTag>Design demo · Sample result</SampleTag> : null}
       </div>
       <p className="mt-3 text-lg font-medium leading-relaxed text-ink">{assessment.next_action.text}</p>
       {urgency.note ? <p className="mt-2 text-ink-secondary">{urgency.note}</p> : null}

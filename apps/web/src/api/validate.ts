@@ -3,7 +3,16 @@
  * contract; anything else becomes an `invalid_response` error instead of a partial result.
  */
 import { ApiError } from './errors';
-import type { Assessment, Consent, DeletionReceipt, Question, Session, SessionListItem, Summary } from './types';
+import type {
+  Assessment,
+  Consent,
+  DeletionReceipt,
+  Question,
+  Release,
+  Session,
+  SessionListItem,
+  Summary,
+} from './types';
 
 const PRESENCE = ['present', 'absent', 'uncertain', 'not_asked'];
 const ASSESSMENT_STATUS = [
@@ -175,4 +184,9 @@ export function parseSessionList(value: unknown): SessionListItem[] {
     if (typeof item.summary_available !== 'boolean') fail('list of conversations', 'summary_available');
   }
   return sessions as SessionListItem[];
+}
+
+export function parseRelease(value: unknown): Release {
+  if (!isRec(value) || typeof value.sample !== 'boolean') fail('release', 'sample');
+  return { sample: value.sample };
 }
