@@ -10059,3 +10059,45 @@ PostgreSQL, Cassandra and the identity provider 768 passed, 2 skipped (8 min 21 
 `explain`, `_ask`, `cost` and the documents; it also listed `apps/web/README.md`, `_sha` and `versions`, which `git diff`
 shows unchanged (the root README's hunks matched to the web README's sections; lines moved below the change). The API on
 8000 restarted.
+
+### E2E1c1 — Everyday words written, checked and shown (E165; BUG-056)
+
+**Why.** The owner: terms such as "pleuritic chest pain" and "polyphagia" are hard to understand. E2E1c split in two:
+this, and E2E1c2 (a reviewer sees and changes them). The owner chose "Once it passes the checks" and "Read it back"
+(E165). The indexed commit of E2E1p2 is `bc9b96b` (up to date, CI passed).
+
+**Impact.** `_assemble`: HIGH, as in E2E1b (one caller, `assemble`; through it `write`, `main`, `preview`,
+`verify_serving`; `contract` and `conversation_references` by the app's start); the same plan: the file written again,
+the API restarted. `AnthropicProvider._ask`: LOW (now also called by `reword`). New code: `plain_words.py`, migration
+0027, the model `PlainWords`, appended.
+
+**Found first (BUG-056).** The service's vocabulary is the aliases of each detail only; in the bundle 710 of 933 details
+did not have their stored name among them ("polyphagia" only as "symptom_polyphagia") and 143 had no name at all
+("temporary distraction"), so the model could not be offered them. The stored name now leads the aliases.
+
+**Tests first.** `tests/unit/test_plain_words.py` (the rules: 11 cases; the read-back; the wording request; offline
+sends nothing) and the bundle test failed (no module, no table), then passed; the PostgreSQL test of the grants
+passed after migration 0027. The test of the online run (stored, set aside, counted) was written after its code and
+passed at once. The preview test changed: the serving bundle's description names `plain_words` beside the releases.
+
+**Measured before the run (the owner's go-ahead for the item; every request counted).** A trial of 25 details through the
+rules and the read-back, storing nothing: (1) 2 requests: Claude's wordings were good (melena: "black, tar-like stools";
+resting tachycardia: "fast heartbeat while resting") but the read-back gave nothing: the reading of a message saw a list
+of topics and questions, returned the whole message as one unmapped detail and replied "What came through looks like a
+list of questions and topics". (2) 2 requests, each line said as a person says it ("Yes, I have this: ..."; "Asked "...",
+my answer is yes."): all 25 names read back as exactly their own detail, no question did, because a detail already found
+in the message is not given twice. (3) Names and questions are now read in two messages. Trials: 4 requests, $0.25.
+
+**The run** (`plain_words --online`, retries off): 10 requests sent; 48 written, 2 set aside ("cough" and "red eyes":
+read back as another detail, the duplicate names of E2E1e); then three requests in a row refused with status 400 and the
+command stopped. One more request, to read why: "Your credit balance is too low to access the Anthropic API". 11 requests
+in all. The 883 left are written by a second run once credit is added; the running app cannot read messages until then.
+
+**Bundle written again** (from the 48): 40 names changed (8 were already in everyday words), 28 follow-ups worded anew,
+710 details read by their stored name too; rules, candidates, evidence and texts unchanged. API on 8000 restarted on it.
+
+**Tests.** `ruff check .` clean; mypy no issues (118 files); SQLite suite 655 passed, 132 skipped (4 min 14 s);
+PostgreSQL, Cassandra and the identity provider 785 passed, 2 skipped (8 min 41 s); full output saved.
+`detect_changes`: `_assemble` (critical by its flows, as the impact said), `_ask`, the class `AnthropicProvider` and the
+documents; it also listed `test_the_database_lets_nobody_change_the_texts_of_a_decided_set` and `apps/web/README.md`,
+which `git diff` shows unchanged (lines moved below the preview test's change; the root README's hunk).

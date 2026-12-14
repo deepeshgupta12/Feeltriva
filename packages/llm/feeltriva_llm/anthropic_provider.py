@@ -274,13 +274,32 @@ class AnthropicProvider:
             raise ExplanationError("the explanation is empty")
         return ExplanationResult(tuple(sentences), self.version)
 
+    # ---- everyday words (E2E1c1) -------------------------------------------------------------------------------
+    def reword(self, items: Sequence[Mapping[str, Any]]) -> list[dict[str, str]]:
+        """A short name and a yes / no question in everyday words for each item given; the caller checks them."""
+        given = {item["feature_id"] for item in items}
+        content = json.dumps({"items": list(items)}, ensure_ascii=False)
+        data = self._ask(REWORD_SYSTEM, content, REWORD_SCHEMA, RewordError)
+        written = []
+        for item in _items(data, "items", RewordError):
+            feature, name, question = item.get("feature_id"), item.get("name"), item.get("question")
+            if (
+                not isinstance(feature, str)
+                or feature not in given
+                or not isinstance(name, str)
+                or not isinstance(question, str)
+            ):
+                raise RewordError("an item is malformed or was not asked for")
+            written.append({"feature_id": feature, "name": name.strip(), "question": question.strip()})
+        return written
+
     # ---- one request -------------------------------------------------------------------------------------------
     def _ask(
         self,
         system: str,
         content: str | list[BetaTextBlockParam],
         schema: dict[str, Any],
-        error: type[ExtractionError] | type[ExplanationError],
+        error: type[ExtractionError] | type[ExplanationError] | type[RewordError],
     ) -> dict[str, Any]:
         started = time.monotonic()
         try:
@@ -343,9 +362,51 @@ class AnthropicProvider:
 
 
 def _items(
-    data: Mapping[str, Any], key: str, error: type[ExtractionError] | type[ExplanationError]
+    data: Mapping[str, Any], key: str, error: type[ExtractionError] | type[ExplanationError] | type[RewordError]
 ) -> list[Mapping[str, Any]]:
     items = data.get(key)
     if not isinstance(items, list) or not all(isinstance(item, dict) for item in items):
         raise error(f"the provider's answer has no list of {key}")
     return items
+
+
+class RewordError(RuntimeError):
+    """The everyday words could not be had: nothing of the batch is kept (E2E1c1)."""
+
+
+REWORD_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "items": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "feature_id": {"type": "string"},
+                    "name": {"type": "string"},
+                    "question": {"type": "string"},
+                },
+                "required": ["feature_id", "name", "question"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["items"],
+    "additionalProperties": False,
+}
+
+REWORD_SYSTEM = """You put the names of symptoms and other health details into everyday words, for people without
+medical training.
+
+The user turn holds a list of items, each with an ID, the names it goes by (medical terms, a question a source asked, or
+names written with underscores) and its kind (symptom, history, risk_factor or measurement). For every item give:
+- name: a short phrase in everyday words for the detail, as it would fit in "I understood: ___" (for example "feeling
+  hungry much more than usual"); at most eight words; no question mark;
+- question: one short yes-or-no question asking the person whether it applies to them, in everyday words, ending with a
+  question mark (for example "Do you feel hungry much more than usual?"). For a past illness ask about their past, for a
+  family member ask about that family member, as the names say.
+
+Keep the meaning exactly: add nothing and leave nothing out (no body part, time, cause or severity the names do not
+state). When a name is already in everyday words, keep it. Name no illness or condition unless the names do. Give no
+advice; mention no medicine, treatment, doctor or hospital unless the names do; say nothing about urgency or whether to
+worry. Do not write codes or identifiers. Give every item once, with its ID."""

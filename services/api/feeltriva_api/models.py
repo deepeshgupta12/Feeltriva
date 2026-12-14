@@ -468,3 +468,17 @@ class LearningEvent(Base):
     rule_bundle_id: Mapped[str | None] = mapped_column(Text)
     # Set here, not by the database: a value the database makes would be read back, and the application may not read.
     created_at: Mapped[datetime] = mapped_column(TZ, default=lambda: datetime.now(UTC))
+
+
+class PlainWords(Base):
+    """E2E1c1 (E165): a short name and a yes / no question for a detail in everyday words, shown in place of its stored
+    name, which is kept. Written by the model when the checks pass, with the hash of the instructions it was given;
+    the application reads them only (migration 0027)."""
+
+    __tablename__ = "plain_words"
+    feature_id: Mapped[str] = mapped_column(ForeignKey("features.feature_id"), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    question: Mapped[str] = mapped_column(Text)
+    written_by: Mapped[str] = mapped_column(Text)
+    instructions_sha256: Mapped[str | None] = mapped_column(Text)
+    written_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())

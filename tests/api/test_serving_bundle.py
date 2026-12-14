@@ -298,7 +298,13 @@ def test_the_routes_for_the_texts_and_the_serving_bundle_are_for_reviewers_only(
         assert client.get(path, headers=reviewer.headers(None)).status_code == 200
     preview = client.get("/internal/v1/review/serving-bundle", headers=reviewer.headers(None)).json()
     assert set(preview) >= {"assembled", "problems", "built_from"}
-    assert set(preview["built_from"]) == {"rule_release", "mapping_release", "response_texts", "knowledge_release"}
+    assert set(preview["built_from"]) == {
+        "rule_release",
+        "mapping_release",
+        "response_texts",
+        "knowledge_release",
+        "plain_words",
+    }
 
 
 @pytest.mark.postgres
@@ -569,4 +575,49 @@ def test_a_name_that_is_a_questionnaire_code_is_served_as_the_sources_own_questi
     assert [q.question_id for q in bundle.questions if q.narrows] == ["follow-up.feat_hat", "follow-up.feat_scarf"]
     with db.transaction(None, role="migration") as tx:
         assert tx.get(Feature, "feat_e57").preferred_name == code_name  # the stored name is kept
+    serving_bundle.verify_serving(db, bundle)
+
+
+def test_a_detail_is_shown_in_its_everyday_words_and_keeps_its_stored_name_for_reading_messages(world):
+    """E2E1c1 (E165, BUG-056): a detail with everyday words is shown by them and asked by their question; its stored
+    name is among the names the model reads messages with, also when the stored name was not among them before."""
+    db = world
+    from feeltriva_api.models import Disease, PlainWords
+
+    with db.transaction(None, role="migration") as tx:
+        tx.add(Disease(disease_id="dis_a", preferred_name="dis_a condition", status="approved"))
+        tx.add(PlainWords(feature_id="feat_coat", name="an everyday coat", question="Are you wearing a coat?",
+                          written_by="stand-in"))  # fmt: skip
+    _publish_rules(db)
+    mapping = _publish_features(db, *NAMES)
+    _approve_texts(db)
+    evidence = [
+        {"evidence_id": f"ev{n}", "resolves_to": "dis_a", "disease_id": "dis_a", "feature_id": f"feat_{name}",
+         "relationship": "co_occurs_in_source_sample", "source_id": "src1", "statement_id": None}
+        for n, name in enumerate(NAMES)
+    ]  # fmt: skip
+    statement = {"statement_id": "st_a", "disease_id": "dis_a", "resolves_to": "dis_a", "statement_type": "description",
+                 "text": "Invented description.", "applicability": {}, "expires_at": None,
+                 "sources": [{"source_id": "src1", "text_span": {"file": "d.txt", "char_start": 0}}]}  # fmt: skip
+    with db.transaction(None, role="migration") as tx:
+        tx.add(KnowledgeRelease(release_id="know-own", version="know-own-0", manifest_uri="test://know-own"))
+        tx.flush()
+        tx.add(
+            PublishedKnowledge(
+                release_id="know-own.r1", working_id="know-own", mapping_release=mapping, number=1,
+                content={"statements": [statement], "evidence": evidence, "sources": []}, sha256="sample",
+                published_by="dev-reviewer:someone", is_current=True,
+            )
+        )  # fmt: skip
+    bundle, described_bundle = serving_bundle.assemble(db)
+    assert bundle is not None, described_bundle["problems"]
+    coat, hat = bundle.feature("feat_coat"), bundle.feature("feat_hat")
+    assert (coat.preferred_name, coat.aliases) == ("an everyday coat", ["coat"])
+    assert (hat.preferred_name, hat.aliases) == ("hat", ["hat"])  # no everyday words: as stored, its name now read too
+    wording = {q.feature_id: q.wording for q in bundle.questions if q.narrows}
+    assert wording == {"feat_coat": "Are you wearing a coat?", "feat_hat": "Have you noticed hat?",
+                       "feat_scarf": "Have you noticed scarf?"}  # fmt: skip
+    assert described_bundle["built_from"]["plain_words"]["count"] == 1
+    with db.transaction(None, role="migration") as tx:
+        assert tx.get(Feature, "feat_coat").preferred_name == "coat"  # the stored name is kept
     serving_bundle.verify_serving(db, bundle)

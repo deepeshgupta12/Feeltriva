@@ -187,6 +187,7 @@ uv run python -m feeltriva_ingestion extract-claims    # every statement split i
 uv run python -m feeltriva_api.rule_drafts             # the draft urgency rules checked against the feature vocabulary and stored pending (nothing approved, nothing served)
 uv run python -m feeltriva_api.response_text_sets      # the four response texts stored as the file has them, for a reviewer's decision (seconds)
 uv run python -m feeltriva_api.serving_bundle          # the serving bundle assembled from the current releases, written to data/derived/ (seconds)
+uv run python -m feeltriva_api.plain_words             # E2E1c1: how many symptoms have everyday words; sends nothing. With --online (owner's instruction only) Claude writes the missing ones, each checked by rule and read back, every request counted
 ```
 
 Neither command contacts WHO unless it is run with `--online` (decision E98): by default both work from the answers saved in

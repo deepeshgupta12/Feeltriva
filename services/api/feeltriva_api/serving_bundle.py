@@ -39,7 +39,7 @@ from sqlalchemy import select
 from . import publishing
 from .auth import Principal
 from .db import Database
-from .models import PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
+from .models import PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
 
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "data" / "derived" / "serving_bundle.json"
 
@@ -92,18 +92,29 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
             else None
         ),
     }
+    plain = {row.feature_id: row for row in tx.scalars(select(PlainWords).order_by(PlainWords.feature_id))}
+    parts["plain_words"] = {
+        "count": len(plain),
+        "sha256": publishing.digest({r.feature_id: [r.name, r.question] for r in plain.values()}),
+    }
     if rule is None or mapping is None or texts is None:
         return None, parts, problems
     asked_as = source_questions(mapping.content)
+
+    def shown_and_read(entry: dict[str, Any]) -> tuple[str, list[str]]:
+        """E2E1c1 (E165, BUG-056): shown in everyday words when it has them; read by its stored name and aliases."""
+        stored = asked_as.get(entry["feature_id"], entry["preferred_name"])
+        aliases = [stored] if entry["feature_id"] in asked_as else [stored, *(entry.get("aliases") or [])]
+        words = plain.get(entry["feature_id"])
+        return (words.name if words is not None else stored), list(dict.fromkeys(aliases))
+
     features = [
         Feature(
             feature_id=entry["feature_id"],
-            preferred_name=asked_as.get(entry["feature_id"], entry["preferred_name"]),
+            preferred_name=shown_and_read(entry)[0],
             kind=entry["kind"],
             value_type=entry["value_type"],
-            aliases=[asked_as[entry["feature_id"]]]
-            if entry["feature_id"] in asked_as
-            else list(entry.get("aliases") or []),
+            aliases=shown_and_read(entry)[1],
             status="approved",
         )
         for entry in mapping.content["features"]
@@ -129,6 +140,10 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
     # A source's question is asked in the source's words or not at all: not as "Have you noticed ...?" (E161).
     unasked = [feature for feature in features if feature.feature_id not in asked_as]
     questions += _follow_ups(candidates, unasked, {question.feature_id for question in questions})
+    questions = [  # E2E1c1: a follow-up in the everyday question; a reviewed question keeps the reviewer's wording
+        q.model_copy(update={"wording": plain[q.feature_id].question}) if q.narrows and q.feature_id in plain else q
+        for q in questions
+    ]
     bundle = ReleaseBundle(
         bundle_id=rule.bundle_id,
         rules_version=rule.release_id,
