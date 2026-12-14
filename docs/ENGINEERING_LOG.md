@@ -9942,3 +9942,42 @@ hour's write $8, read $0.40, output $20 per million). Before: about $0.19 a mess
 
 **Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 632 passed, 131 skipped (4 min 1 s);
 PostgreSQL, Cassandra and the identity provider 761 passed, 2 skipped (9 min 38 s); full output saved.
+
+### E2E1b — No questionnaire code in a name a person reads (BUG-054)
+
+**Why.** In E2E1 "e 57 does the pain radiate to" was shown as a detail understood. Measured on the current mapping release
+(`mapping-lexical-0.r2`): 223 of its 933 details have a questionnaire code as their only name (and, as their only alias,
+the code written with underscores, which is what the extraction request offered the model). 87 of them are linked to
+possible explanations and 20 of them are named by 17 of the 20 urgency rules; hiding them, as the plan row said, would
+have left those rules unreachable from what a person types. Each of the 223 has exactly one question in the source's own
+dictionary on its column mappings (`details.source_dictionary.question`, kept by `load-release`). Asked, the owner chose
+"Source's question (Recommended)" (E161).
+
+**Impact.** `_assemble`: HIGH (one direct caller, `assemble`; through it `write`, `main`, `preview`, `verify_serving` and,
+by the app's start, `contract` and `conversation_references`); `_follow_ups`: HIGH (one caller, `_assemble`). Reported to
+the owner with the plan for each: the file is written again and the API restarted (the start-up check compares it with a
+fresh assembly); the preview shows the new names; the others are reached only through the app's start and run in the
+suites. `_follow_ups` itself was left unchanged.
+
+**Change.** `serving_bundle.source_questions` (new, at the end of the module): for each detail named with a code, the
+source's question. `_assemble` serves that question as the detail's name and as its only alias; the stored name is kept.
+Such a detail is not given a "Have you noticed …?" follow-up, as before. **Test first.**
+`test_a_name_that_is_a_questionnaire_code_is_served_as_the_sources_own_question` failed (the code was served), then passed.
+
+**The real bundle, written again.** 223 names changed, none left that is a code; rules, possible explanations, evidence,
+texts and the 644 questions identical to the file before. Example: "e 57 does the pain radiate to" is now "Does the pain
+radiate to another location?". The API on 8000 restarted on it in clinical mode and is ready.
+
+**Found while replaying the owner's conversation (BUG-055, plan row E2E1e; not fixed here).** The owner's "bloating for
+the past 3 years" was asked about pleuritic chest pain, polyphagia, heat intolerance, sneezing, blurred vision, sweating,
+swelling, weight loss and rash, and ended with no result. Replayed offline on the real bundle (nothing sent), the same
+questions come in the same order. Measured: pleuritic chest pain is linked to 33 conditions and a "no" counts against none
+of them (E160: the links are archive 14's), polyphagia 32 and none, heat intolerance 31 and one; after a "yes" to heat
+intolerance 38 conditions lead with three details each (asthma, chronic kidney disease, common cold, depression, epilepsy,
+gastritis, ...), all through archive 14's links of every symptom to every condition. And "bloating", "abdominal bloating",
+"stomach bloating" and a source question are four details with separate links: "abdominal bloating", the one understood,
+is linked to one condition.
+
+**Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 633 passed, 131 skipped (4 min 17 s);
+PostgreSQL, Cassandra and the identity provider 762 passed, 2 skipped (8 min 22 s); full output saved. `detect_changes`:
+`_assemble` and the documents, as intended.

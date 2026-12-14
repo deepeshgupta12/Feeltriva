@@ -94,13 +94,16 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
     }
     if rule is None or mapping is None or texts is None:
         return None, parts, problems
+    asked_as = source_questions(mapping.content)
     features = [
         Feature(
             feature_id=entry["feature_id"],
-            preferred_name=entry["preferred_name"],
+            preferred_name=asked_as.get(entry["feature_id"], entry["preferred_name"]),
             kind=entry["kind"],
             value_type=entry["value_type"],
-            aliases=list(entry.get("aliases") or []),
+            aliases=[asked_as[entry["feature_id"]]]
+            if entry["feature_id"] in asked_as
+            else list(entry.get("aliases") or []),
             status="approved",
         )
         for entry in mapping.content["features"]
@@ -123,7 +126,9 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         if knowledge is not None
         else ([], [])
     )
-    questions += _follow_ups(candidates, features, {question.feature_id for question in questions})
+    # A source's question is asked in the source's words or not at all: not as "Have you noticed ...?" (E161).
+    unasked = [feature for feature in features if feature.feature_id not in asked_as]
+    questions += _follow_ups(candidates, unasked, {question.feature_id for question in questions})
     bundle = ReleaseBundle(
         bundle_id=rule.bundle_id,
         rules_version=rule.release_id,
@@ -368,6 +373,18 @@ def _follow_ups(candidates: list[CandidateDef], features: list[Feature], asked: 
         and feature.feature_id not in asked
         and not QUESTION_STUB.match(feature.preferred_name)
     ]
+
+
+def source_questions(mapping: dict[str, Any]) -> dict[str, str]:
+    """E2E1b (BUG-054, E161): for each detail whose name is a questionnaire code, the question its source asked, as the
+    source's own dictionary gives it. The code is never offered to the model nor shown; the stored name is kept."""
+    codes = {entry["feature_id"] for entry in mapping["features"] if QUESTION_STUB.match(entry["preferred_name"])}
+    found: dict[str, set[str]] = defaultdict(set)
+    for column in mapping["feature_mappings"]:
+        question = ((column.get("details") or {}).get("source_dictionary") or {}).get("question")
+        if column["feature_id"] in codes and question:
+            found[column["feature_id"]].add(question)
+    return {feature_id: min(questions) for feature_id, questions in found.items()}
 
 
 if __name__ == "__main__":

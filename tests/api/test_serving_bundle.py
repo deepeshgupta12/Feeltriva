@@ -519,3 +519,54 @@ def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_rel
     # Served as assembled: it passes the clinical-mode checks and is what the current releases give.
     validate_bundle(bundle, clinical_mode=True)
     serving_bundle.verify_serving(db, bundle)
+
+
+def test_a_name_that_is_a_questionnaire_code_is_served_as_the_sources_own_question(world):
+    """E2E1b (BUG-054, E161): a detail whose stored name is a questionnaire code is offered to the model and shown to a
+    person as the question the source asked; the stored name stays as it is. It is still not asked as a follow-up."""
+    db = world
+    from feeltriva_api.models import Disease, FeatureMapping, Source
+
+    code_name, question = "e 57 does the pain radiate to", "Does the pain radiate to another location?"
+    with db.transaction(None, role="migration") as tx:
+        tx.add(Source(source_id="src1", source_name="Invented src1", version="t", sha256="0" * 64))
+        tx.add(Feature(feature_id="feat_e57", preferred_name=code_name, kind="symptom", value_type="boolean"))
+        tx.add(Disease(disease_id="dis_a", preferred_name="dis_a condition", status="approved"))
+        tx.flush()
+        tx.add(
+            FeatureMapping(
+                mapping_id="fm_e57", release_id="map-own", source_id="src1", file_path="f.csv", column_index=1,
+                original_term="E_57_does_the_pain_radiate_to", feature_id="feat_e57", status="approved",
+                transformation={"source_dictionary": {"code": "E_57", "question": question}},
+            )
+        )  # fmt: skip
+    _publish_rules(db)
+    mapping = _publish_features(db, *NAMES, "e57")
+    _approve_texts(db)
+    evidence = [
+        {"evidence_id": f"ev{n}", "resolves_to": "dis_a", "disease_id": "dis_a", "feature_id": f"feat_{name}",
+         "relationship": "co_occurs_in_source_sample", "source_id": "src1", "statement_id": None}
+        for n, name in enumerate(("hat", "scarf", "e57"))
+    ]  # fmt: skip
+    statement = {"statement_id": "st_a", "disease_id": "dis_a", "resolves_to": "dis_a", "statement_type": "description",
+                 "text": "Invented description.", "applicability": {}, "expires_at": None,
+                 "sources": [{"source_id": "src1", "text_span": {"file": "d.txt", "char_start": 0}}]}  # fmt: skip
+    with db.transaction(None, role="migration") as tx:
+        tx.add(KnowledgeRelease(release_id="know-own", version="know-own-0", manifest_uri="test://know-own"))
+        tx.flush()
+        tx.add(
+            PublishedKnowledge(
+                release_id="know-own.r1", working_id="know-own", mapping_release=mapping, number=1,
+                content={"statements": [statement], "evidence": evidence, "sources": []}, sha256="sample",
+                published_by="dev-reviewer:someone", is_current=True,
+            )
+        )  # fmt: skip
+    bundle, described_bundle = serving_bundle.assemble(db)
+    assert bundle is not None, described_bundle["problems"]
+    served = bundle.feature("feat_e57")
+    assert (served.preferred_name, served.aliases) == (question, [question])
+    assert [c.condition_ast["features"] for c in bundle.candidates] == [["feat_e57", "feat_hat", "feat_scarf"]]
+    assert [q.question_id for q in bundle.questions if q.narrows] == ["follow-up.feat_hat", "follow-up.feat_scarf"]
+    with db.transaction(None, role="migration") as tx:
+        assert tx.get(Feature, "feat_e57").preferred_name == code_name  # the stored name is kept
+    serving_bundle.verify_serving(db, bundle)
