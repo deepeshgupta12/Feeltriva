@@ -204,6 +204,20 @@ function fakeApi(reviewer: string | null = 'tester') {
       },
     ],
   };
+  // E2E1c2: a detail with everyday words written by the model, and one without.
+  rows['/plain-words'] = [
+    {
+      feature_id: 'feat_hungry',
+      stored_name: 'polyphagia',
+      kind: 'symptom',
+      review_status: 'approved',
+      everyday_name: 'feeling hungry much more than usual',
+      question: 'Do you feel hungry much more than usual?',
+      written_by: 'anthropic:claude-opus-5-5',
+      written_at: '2026-12-14T10:00:00+00:00',
+      note: null,
+    },
+  ];
   const notes: ReviewNoteRecord[] = [];
   const requests: Array<{ path: string; params: unknown }> = [];
   const decide = vi.fn((targetType: string, targetId: string, note: string, status?: ReviewState) => {
@@ -304,6 +318,25 @@ function fakeApi(reviewer: string | null = 'tester') {
         row.merged_into = body.target_feature_id;
       });
       return Promise.resolve({ feature_id: 'feat_cross_eyed' });
+    }
+    if (path.startsWith('/plain-words/')) {
+      if (String(body.name).includes('?')) {
+        return Promise.reject(
+          new ReviewApiError(
+            422,
+            'wording_refused',
+            'These words cannot be used: the name is empty, too long or a question.',
+          ),
+        );
+      }
+      const row: ReviewItem = rows['/plain-words']?.[0] ?? {};
+      Object.assign(row, {
+        everyday_name: body.name,
+        question: body.question,
+        note: body.note,
+        written_by: 'dev-reviewer:tester',
+      });
+      return Promise.resolve(structuredClone(row));
     }
     if (path === '/mapping-releases/current') {
       for (const release of published) {
@@ -755,5 +788,37 @@ describe('the review workspace against the review service', () => {
     expect(await screen.findByRole('heading', { name: 'Reviewer sign-in is not set up' })).toBeInTheDocument();
     expect(screen.getByText(/nothing in the browser decides that/)).toBeInTheDocument();
     expect(requests).toEqual([]);
+  });
+  it('shows the everyday words of a symptom beside its stored name and lets a reviewer change them with a reason', async () => {
+    const { api, post } = fakeApi();
+    const user = renderLive('/review/everyday-words', api);
+
+    expect(await screen.findByRole('heading', { name: 'Everyday words for symptoms' })).toBeInTheDocument();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('polyphagia')).toBeInTheDocument();
+    expect(within(table).getByText('feeling hungry much more than usual')).toBeInTheDocument();
+    expect(within(table).getByText('Do you feel hungry much more than usual?')).toBeInTheDocument();
+    expect(within(table).getByText('Claude (a language model), checked and read back')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Review polyphagia' }));
+    const drawer = await screen.findByRole('dialog');
+    // A refusal is shown in the service's words and nothing is kept.
+    await user.clear(within(drawer).getByLabelText('Everyday name'));
+    await user.type(within(drawer).getByLabelText('Everyday name'), 'very hungry?');
+    await user.type(within(drawer).getByLabelText('Why you change them'), 'Shorter.');
+    await user.click(within(drawer).getByRole('button', { name: 'Save the everyday words' }));
+    expect(await within(drawer).findByRole('alert')).toHaveTextContent('the name is empty, too long or a question');
+    // A good change is sent with the reason and kept.
+    await user.clear(within(drawer).getByLabelText('Everyday name'));
+    await user.type(within(drawer).getByLabelText('Everyday name'), 'being very hungry');
+    await user.click(within(drawer).getByRole('button', { name: 'Save the everyday words' }));
+    expect(
+      await within(drawer).findByText('Saved. People see it once the serving bundle is written again.'),
+    ).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/plain-words/feat_hungry', {
+      name: 'being very hungry',
+      question: 'Do you feel hungry much more than usual?',
+      note: 'Shorter.',
+    });
   });
 });

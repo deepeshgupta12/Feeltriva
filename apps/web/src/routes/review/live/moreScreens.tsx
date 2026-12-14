@@ -465,6 +465,11 @@ const MORE: ReadonlyArray<{ to: string; label: string; detail: string }> = [
   { to: '/review/questions', label: 'Follow-up questions', detail: 'The questions the service may ask.' },
   { to: '/review/replies', label: 'Standard replies', detail: 'The four fixed texts a person is shown.' },
   { to: '/review/rule-sets', label: 'Sets of urgency rules', detail: 'Approve a whole set of rules after its rules.' },
+  {
+    to: '/review/everyday-words',
+    label: 'Everyday words for symptoms',
+    detail: 'What a person sees in place of a medical name, and the question they are asked.',
+  },
 ];
 
 /** The lists that have no entry of their own in the navigation. */

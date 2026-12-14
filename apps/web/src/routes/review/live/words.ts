@@ -115,3 +115,11 @@ export const pairReason = (signal: string, words: readonly string[]): string =>
   signal === 'adds_words'
     ? `The first has the same words and adds: ${words.join(', ')}`
     : (PAIR_REASONS[signal] ?? spaced(signal));
+
+/** Who wrote the everyday words of a symptom (E2E1c2): the language model, or the reviewer who changed them. */
+export const whoWrote = (writtenBy: string): string =>
+  writtenBy === ''
+    ? 'Not written yet'
+    : writtenBy.startsWith('anthropic:')
+      ? 'Claude (a language model), checked and read back'
+      : `Changed by ${writtenBy}`;

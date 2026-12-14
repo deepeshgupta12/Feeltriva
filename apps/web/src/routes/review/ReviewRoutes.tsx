@@ -4,6 +4,7 @@ import { useServices } from '@/state/services';
 
 import { LiveClaimsPage } from './live/LiveClaimsPage';
 import { LiveOverviewPage } from './live/LiveOverviewPage';
+import { LivePlainWordsPage } from './live/LivePlainWordsPage';
 import { LiveReleasesPage } from './live/LiveReleasesPage';
 import { LiveRulesPage } from './live/LiveRulesPage';
 import {
@@ -66,6 +67,7 @@ export default function ReviewRoutes() {
           <Route path="questions" element={<LiveQuestionsPage />} />
           <Route path="replies" element={<LiveRepliesPage />} />
           <Route path="rule-sets" element={<LiveRuleSetsPage />} />
+          <Route path="everyday-words" element={<LivePlainWordsPage />} />
           <Route path="*" element={<LiveOverviewPage />} />
         </Route>
       </Routes>

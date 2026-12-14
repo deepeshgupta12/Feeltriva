@@ -19,6 +19,7 @@ from . import (
     conversation_references,
     disease_merges,
     feature_merges,
+    plain_words,
     published_knowledge,
     published_mappings,
     releases,
@@ -633,6 +634,16 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             )
         )
 
+    @app.get("/internal/v1/review/plain-words")
+    def review_plain_words(who: Who, q: str | None = None, limit: int = 25, offset: int = 0) -> JSONResponse:
+        return JSONResponse(plain_words.listing(container.db, who, q=q, limit=limit, offset=offset))
+
+    @app.post("/internal/v1/review/plain-words/{feature_id}")
+    def review_plain_words_change(feature_id: str, body: PlainWordsChange, who: Who) -> JSONResponse:
+        return JSONResponse(
+            plain_words.change(container.db, who, feature_id, name=body.name, question=body.question, note=body.note)
+        )
+
     return app
 
 
@@ -681,3 +692,12 @@ class FeatureSplit(BaseModel):
     model_config = ConfigDict(extra="forbid")
     feature_id: str
     note: str = Field(min_length=1, max_length=4000)
+
+
+class PlainWordsChange(BaseModel):
+    """E2E1c2: a reviewer's everyday name and question for a detail, and why."""
+
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(max_length=200)
+    question: str = Field(max_length=400)
+    note: str = Field(max_length=4000)

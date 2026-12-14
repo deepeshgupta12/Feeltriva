@@ -10101,3 +10101,32 @@ PostgreSQL, Cassandra and the identity provider 785 passed, 2 skipped (8 min 41 
 `detect_changes`: `_assemble` (critical by its flows, as the impact said), `_ask`, the class `AnthropicProvider` and the
 documents; it also listed `test_the_database_lets_nobody_change_the_texts_of_a_decided_set` and `apps/web/README.md`,
 which `git diff` shows unchanged (lines moved below the preview test's change; the root README's hunk).
+
+### E2E1c2 — A reviewer sees and changes the everyday words
+
+**Why.** E165: the everyday words are shown once they pass the checks, and a reviewer can see and change any of them.
+The indexed commit of E2E1c1 is `f8403cf` (up to date, CI passed).
+
+**Impact.** `create_app`: LOW (one caller, `contract.main`). The interface `LiveReviewApi` of the web app came out HIGH
+(17 direct users); it was not changed: the screen sends a change with the interface's existing `post`, so no
+implementation or user of it is touched. New code: `plain_words.form_problems`, `listing`, `change` (before the module's
+`__main__` guard, which stays last), migration 0028, the route pair, `PlainWordsChange`, `LivePlainWordsPage.tsx`,
+`whoWrote` in `words.ts`; the route and an entry of "More lists to review".
+
+**Tests first.** The API tests (`tests/api/test_plain_words_review.py`: reviewers only; the list beside the stored name,
+searched; a change refused for a question as name, a missing question mark, a code, an empty reason, and kept with
+who and why) failed (no route), then passed; one expectation was wrong and was corrected: a development reviewer is
+recorded as `dev-reviewer:<name>`, as everywhere else. The PostgreSQL test of migration 0027 was rewritten for 0028
+(outside a reviewer's transaction an added row is refused by row-level security and a change changes no row; inside
+both are allowed; nobody deletes). The web test was written before the page but not run before it; it passed with it.
+
+**Checked.** Web: typecheck, lint, format, 242 tests and the build pass. `pnpm e2e:review` (test database, invented rows,
+a temporary API on port 8001, stopped afterwards): the first run 21 passed, 1 failed (the region "Published lists of
+names" did not appear within 30 s); a rerun on the same rows stopped at "No notes yet" (the first run had written
+notes); a run on fresh rows 26 passed, 0 failed. The one failure was not seen again; it is noted, not explained.
+
+**Tests.** `ruff check .` clean; mypy no issues (118 files); SQLite suite 658 passed, 132 skipped (3 min 60 s);
+PostgreSQL, Cassandra and the identity provider 788 passed, 2 skipped (8 min 16 s); full output saved. `detect_changes`:
+the new routes, `refused` (now calling `form_problems`), the web route, the More page and the test's fake service; it also
+listed `MappingPublish`, `app_factory`, `STOP_AFTER` and `LONGEST_NAME`, which `git diff` shows unchanged (lines moved).
+The local database upgraded to 0028; the API on 8000 restarted.

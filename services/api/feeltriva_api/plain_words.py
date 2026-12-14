@@ -30,16 +30,19 @@ import sys
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 from feeltriva_llm import ExtractionError, ExtractionResult, VocabularyTerm
 from feeltriva_llm.grounding import ADVICE, REASSURANCE
-from sqlalchemy import select
+from sqlalchemy import func, or_, select
 
 from . import serving_bundle
+from .auth import Principal
 from .db import Database
-from .models import PlainWords
+from .errors import ApiError
+from .models import Feature, PlainWords
 
 BATCH = 25
 STOP_AFTER = 3
@@ -67,13 +70,7 @@ def _has(text: str, words: str) -> bool:
 
 def refused(original: Sequence[str], name: str, question: str, conditions: Sequence[str]) -> list[str]:
     """Why the everyday words of a detail are refused by rule; none when they pass."""
-    reasons = []
-    if not name.strip() or "?" in name or len(name) > LONGEST_NAME:
-        reasons.append("the name is empty, too long or a question")
-    if not question.rstrip().endswith("?") or question.count("?") != 1 or len(question) > LONGEST_QUESTION:
-        reasons.append("the question is not one question ending with a question mark, or too long")
-    if _CODE.search(name) or _CODE.search(question):
-        reasons.append("a code is written")
+    reasons = form_problems(name, question)
     said = " ".join(original)
     added = sorted(w for w in {*NAMED, *conditions} if _has(f"{name} {question}", w) and not _has(said, w))
     if added:
@@ -204,6 +201,71 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.online and report["to_write"]:
         print("run again with --online to write them (only on the owner's instruction)")
     return 0
+
+
+def form_problems(name: str, question: str) -> list[str]:
+    """What is wrong with the form of the everyday words, whoever wrote them: a short name that is no question, one
+    question ending with a question mark, and no code (E63)."""
+    reasons = []
+    if not name.strip() or "?" in name or len(name) > LONGEST_NAME:
+        reasons.append("the name is empty, too long or a question")
+    if not question.rstrip().endswith("?") or question.count("?") != 1 or len(question) > LONGEST_QUESTION:
+        reasons.append("the question is not one question ending with a question mark, or too long")
+    if _CODE.search(name) or _CODE.search(question):
+        reasons.append("a code is written")
+    return reasons
+
+
+def _row(feature: Feature, words: PlainWords | None) -> dict[str, Any]:
+    return {
+        "feature_id": feature.feature_id,
+        "stored_name": feature.preferred_name,
+        "kind": feature.kind,
+        "review_status": feature.status,
+        "everyday_name": words.name if words else None,
+        "question": words.question if words else None,
+        "written_by": words.written_by if words else None,
+        "written_at": words.written_at.isoformat() if words and words.written_at else None,
+        "note": words.note if words else None,
+    }
+
+
+def listing(db: Database, principal: Principal, *, q: str | None = None, limit: int = 25, offset: int = 0) -> dict:
+    """E2E1c2: every detail with its everyday words, if it has them, for a reviewer; searched in both names."""
+    principal.require_role("reviewer")
+    query = (
+        select(Feature, PlainWords)
+        .outerjoin(PlainWords, PlainWords.feature_id == Feature.feature_id)
+        .where(Feature.redirected_to.is_(None))
+    )
+    if q and q.strip():
+        like = f"%{q.strip().lower()}%"
+        query = query.where(or_(func.lower(Feature.preferred_name).like(like), func.lower(PlainWords.name).like(like)))
+    with db.transaction(principal.subject, role="reviewer") as tx:
+        total = tx.scalar(select(func.count()).select_from(query.subquery())) or 0
+        rows = tx.execute(query.order_by(Feature.preferred_name).limit(max(1, min(limit, 200))).offset(offset)).all()
+        return {"items": [_row(feature, words) for feature, words in rows], "total": total}
+
+
+def change(db: Database, principal: Principal, feature_id: str, *, name: str, question: str, note: str) -> dict:
+    """E2E1c2: a reviewer's everyday words for a detail, checked for their form; kept with who made them and why.
+    Shown to people once the serving bundle is written again."""
+    principal.require_role("reviewer")
+    if not note.strip():
+        raise ApiError(422, "note_required", "Say why the words are changed.")
+    problems = form_problems(name, question)
+    if problems:
+        raise ApiError(422, "wording_refused", "These words cannot be used: " + "; ".join(problems) + ".")
+    with db.transaction(principal.subject, role="reviewer") as tx:
+        feature = tx.get(Feature, feature_id)
+        if feature is None:
+            raise ApiError(404, "feature_not_found", "There is no such symptom or other detail.")
+        words = tx.get(PlainWords, feature_id) or PlainWords(feature_id=feature_id)
+        words.name, words.question, words.note = name.strip(), question.strip(), note.strip()
+        words.written_by, words.instructions_sha256, words.written_at = principal.subject, None, datetime.now(UTC)
+        tx.add(words)
+        tx.flush()
+        return _row(feature, words)
 
 
 if __name__ == "__main__":

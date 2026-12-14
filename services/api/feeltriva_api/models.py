@@ -482,3 +482,4 @@ class PlainWords(Base):
     written_by: Mapped[str] = mapped_column(Text)
     instructions_sha256: Mapped[str | None] = mapped_column(Text)
     written_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+    note: Mapped[str | None] = mapped_column(Text)  # a reviewer's reason for a change (E2E1c2, migration 0028)
