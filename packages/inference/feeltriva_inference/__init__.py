@@ -33,11 +33,11 @@ class BundleCandidateProvider:
         self._defs = [c for c in bundle.candidates if not clinical_mode or c.status == "approved"]
 
     def candidates(self, confirmed: Facts) -> list[CandidateMatch]:
-        """The possible explanations the confirmed details satisfy, in the order of E153: more of the person's details
-        first, then fewer details the person said are not there, then more reviewed sources behind the details that
-        fit, then the name."""
+        """The possible explanations the confirmed details satisfy, in the order of E153 and E162: more of the person's
+        details first, then more of them linked by a source other than archives 11 and 14, then fewer details the
+        person said are not there, then more reviewed sources behind the details that fit, then the name."""
         out = []
-        sources = {}
+        sources, reliable = {}, {}
         for c in self._defs:
             if evaluate(c.condition_ast, confirmed) is not True:
                 continue
@@ -58,7 +58,17 @@ class BundleCandidateProvider:
                 )
             )
             sources[c.disease_id] = len({s for f in out[-1].supporting_features for s in c.link_sources.get(f, [])})
+            # E162: of the details that fit, those a source other than archives 11 and 14 links (as for a "no", E160)
+            reliable[c.disease_id] = sum(
+                c.counts_against is None or f in c.counts_against for f in out[-1].supporting_features
+            )
         return sorted(
             out,
-            key=lambda m: (-len(m.supporting_features), len(m.conflicting_features), -sources[m.disease_id], m.name),
+            key=lambda m: (
+                -len(m.supporting_features),
+                -reliable[m.disease_id],
+                len(m.conflicting_features),
+                -sources[m.disease_id],
+                m.name,
+            ),
         )

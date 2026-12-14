@@ -9981,3 +9981,40 @@ is linked to one condition.
 **Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 633 passed, 131 skipped (4 min 17 s);
 PostgreSQL, Cassandra and the identity provider 762 passed, 2 skipped (8 min 22 s); full output saved. `detect_changes`:
 `_assemble` and the documents, as intended.
+
+### E2E1e — Follow-up questions that stay on the complaint (BUG-055)
+
+**Why.** The owner's conversation of 2026-12-14 (E2E1b's entry): bloating was asked about pleuritic chest pain,
+polyphagia, sneezing, rash and others and reached no result. The owner chose "Where both answers count (Recommended)"
+and, after the first change was measured, "Yes, questions and results (Recommended)" (E162). The indexed commit of
+E2E1b is `712b859` (`gitnexus status` up to date, CI passed).
+
+**Impact.** `follow_up`: LOW (one caller, `next_question`). `BundleCandidateProvider.candidates`: LOW in the graph, which
+does not see its callers across packages (the service's result and, through it, the MCP tools); covered by both suites.
+
+**Tests first.** `test_only_a_detail_whose_no_also_counts_is_asked` failed (the archive-only detail was asked), then
+passed. `test_the_conditions_a_reliable_source_links_to_what_was_said_lead_the_questions` and
+`test_among_equals_more_details_a_reliable_source_links_come_first` failed, then passed.
+
+**Change.** `engine.follow_up`: a leader counts as linked to a question only where a "no" to it counts (its
+`counts_against`); the standing of a condition is (details present, of them linked by a reliable source, minus the "no"s
+that count). `BundleCandidateProvider.candidates`: the same second key in the order shown. The serving bundle is unchanged.
+
+**Measured, step by step (offline on the real bundle, nothing sent).** With the first change alone, the follow-ups left
+archive 14's list but asked headache, shortness of breath, depression: the 31 conditions linked to "abdominal bloating"
+still all led, and their reliable links are elsewhere. Of the 31, a source other than archives 11 and 14 links three
+(dysentery, alcoholic hepatitis, hypoglycemia); "stomach bloating" is linked to 11 conditions, all reliably (intestinal
+obstruction, appendicitis, cholecystitis, indigestion, ...), "bloating" to one, the source's question to one. With both
+changes: "abdominal bloating" is asked abdominal pain, sweating, seizures, fluid overload, bloody diarrhea, distention of
+the abdomen, and stops after 7 "no"s, or after 4 questions when abdominal pain is "yes", with too little for a result;
+"stomach bloating" with nausea and vomiting gives cholecystitis, intestinal obstruction, appendicitis; dry cough, fever and
+sore throat still give influenza, pneumonia, common cold with no follow-up. Left: one symptom under several names splits
+its links; merging them is a reviewer's decision (`duplicates --items` does not group them: the words differ).
+
+**Owner's new request, recorded as E2E1f.** "It should not only be yes or no ... MCQ type followups ... like a doctor
+talking to a patient". Measured: the 644 follow-ups are all yes/no; the source release has 15 questions with several
+answers and their options; 7,026,873 answers of its simulated patients are stored in `case_answers`.
+
+**Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 636 passed, 131 skipped (4 min 37 s);
+PostgreSQL, Cassandra and the identity provider 765 passed, 2 skipped (8 min 21 s); full output saved. `detect_changes`:
+`follow_up`, `standing`, `BundleCandidateProvider.candidates` and the documents, as intended. The API on 8000 restarted.

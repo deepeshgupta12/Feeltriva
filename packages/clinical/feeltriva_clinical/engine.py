@@ -132,11 +132,12 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
         return None
     linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
 
-    def standing(candidate: CandidateDef, features: set[str]) -> tuple[int, int]:
+    def standing(candidate: CandidateDef, features: set[str]) -> tuple[int, int, int]:
         present = sum(facts.presence.get(f) == "present" for f in features)
         against = candidate.counts_against
+        reliable = sum(facts.presence.get(f) == "present" for f in features if against is None or f in against)  # E162
         absent = sum(facts.presence.get(f) == "absent" for f in features if against is None or f in against)  # E160
-        return present, -absent
+        return present, reliable, -absent
 
     if not linked:
         return None
@@ -151,7 +152,11 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
     for q in bundle.questions:
         if not q.narrows or facts.presence.get(q.feature_id) not in (None, "not_asked"):
             continue
-        among = sum(q.feature_id in features for _, features in leaders)
+        # E162: only the links a "no" counts on; a detail only archives 11 and 14 link cannot tell the leaders apart.
+        among = sum(
+            q.feature_id in features and (c.counts_against is None or q.feature_id in c.counts_against)
+            for c, features in leaders
+        )
         if among == 0 or (enough and among == len(leaders)):
             continue  # tells the leaders nothing apart, or helps none of them
         ranked.append((abs(2 * among - len(leaders)) if enough else -among, q.question_id, q))

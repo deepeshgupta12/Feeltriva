@@ -78,3 +78,16 @@ def test_a_no_counts_against_a_condition_only_where_its_counted_sources_link_the
     facts = Facts({"a": "present", "b": "present", "c": "present", "x": "absent", "y": "absent"})
     found = BundleCandidateProvider(bundle, clinical_mode=True).candidates(facts)  # type: ignore[arg-type]
     assert [(m.disease_id, m.conflicting_features) for m in found] == [("d1", ()), ("d2", ("y",))]
+
+
+def test_among_equals_more_details_a_reliable_source_links_come_first():
+    """E2E1e (E162): with as many matching details, more of them linked by a source other than archives 11 and 14 comes
+    first, before fewer contradictions; archives 11 and 14 still count for a "yes"."""
+    bundle = type("B", (), {})()
+    broad = _candidate("d1", "alpha", ["a", "b", "c"], {}).model_copy(update={"counts_against": ["a"]})
+    reliable = _candidate("d2", "zeta", ["a", "b", "c", "x"], {}).model_copy(update={"counts_against": ["a", "b", "x"]})
+    bundle.candidates = [broad, reliable]
+    facts = Facts({"a": "present", "b": "present", "c": "present", "x": "absent"})
+    found = BundleCandidateProvider(bundle, clinical_mode=True).candidates(facts)  # type: ignore[arg-type]
+    # Both have three details; zeta has two of them from a reliable source (and one "no" against it), alpha one.
+    assert [m.disease_id for m in found] == ["d2", "d1"]

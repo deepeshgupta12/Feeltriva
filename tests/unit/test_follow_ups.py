@@ -95,3 +95,31 @@ def test_a_no_to_a_detail_only_archives_11_and_14_link_does_not_push_a_condition
     assert next_question(alike, facts) is not None  # type: ignore[arg-type]
     # x is linked to 'common' only by archive 11 or 14: the "no" does not push it down; it leads alone, nothing more is asked.
     assert next_question(Bundle([common, *others], ASKABLE), facts) is None  # type: ignore[arg-type]
+
+
+def test_only_a_detail_whose_no_also_counts_is_asked():
+    """E2E1e (BUG-055, E162): a follow-up is chosen by the links a "no" counts on. A detail that only archives 11 and 14
+    link to the leaders is not asked: its "no" pushes nothing down, so it cannot tell them apart."""
+
+    def broad(disease_id, counted):
+        return _condition(disease_id, "a", "x", "y", counted).model_copy(update={"counts_against": ["a", counted]})
+
+    # Two conditions lead with "a"; x and y are linked to both by archives 11 and 14 only; b and c by another source.
+    bundle = Bundle([broad("P", "b"), broad("Q", "c")], ASKABLE + [_follow_up("x"), _follow_up("y")])
+    assert next_question(bundle, Facts({"a": "present"})).question_id == "follow-up.b"  # type: ignore[arg-type,union-attr]
+    # Nothing left that a "no" counts on: nothing more is asked.
+    assert next_question(bundle, Facts({"a": "present", "b": "absent", "c": "absent"})) is None  # type: ignore[arg-type]
+
+
+def test_the_conditions_a_reliable_source_links_to_what_was_said_lead_the_questions():
+    """E2E1e (E162): "a" is linked to P, Q and R, to R by a reliable source only; R leads, so R's detail is asked."""
+    only_archives = {"counts_against": ["b", "c", "d"]}
+    bundle = Bundle(
+        [
+            _condition("P", "a", "b", "c").model_copy(update=only_archives),
+            _condition("Q", "a", "b", "d").model_copy(update=only_archives),
+            _condition("R", "a", "e", "f"),
+        ],
+        ASKABLE,
+    )
+    assert next_question(bundle, Facts({"a": "present"})).question_id == "follow-up.e"  # type: ignore[arg-type,union-attr]
