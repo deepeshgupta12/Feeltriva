@@ -9920,3 +9920,25 @@ PostgreSQL run: 549 passed, 213 errors, every one `cassandra.OperationTimedOut` 
 the time the clinical-mode API had just started (its start-up reads the conversation store); Cassandra was healthy
 afterwards. Four test keyspaces and two test roles left by interrupted runs were dropped (test names only). The second
 run: PostgreSQL, Cassandra and the identity provider 760 passed, 2 skipped (8 min 52 s); full output saved.
+
+### E2E1p — The vocabulary cached in the extraction request
+
+**Why.** The owner: "it took a lot of credits … of claude API". Each extraction request sent the whole vocabulary (933
+names). Chosen: "Build caching now (Recommended)".
+
+**Checked first.** The Claude API skill's guide (`shared/prompt-caching.md`, the Python README): caching is a prefix match;
+the marker goes on a content block; `ttl` "1h" exists; the installed SDK (`anthropic` 2.18.0) types the block as
+`BetaTextBlockParam` with `BetaCacheControlEphemeralParam` (`ttl`: "5m" or "1h"). The prefix is stable: the instructions
+are fixed, the vocabulary is serialised in the bundle's order, and the message comes after the marker.
+
+**Impact.** `_ask`: LOW (callers `extract` and `explain`); `extract`: LOW (reached through the service). **Change.** The
+vocabulary block with its marker; `_ask` takes blocks; the record of a request has the cache's tokens. **Test first.**
+`test_the_vocabulary_is_cached_and_the_message_comes_after_it` failed, then passed; the test of the message's place
+changed to the new block.
+
+**Measured on the real API** (2 invented messages, the real vocabulary): the first request 22 input tokens, 39,672 written
+to the cache, $0.32; the second 24 input tokens, 39,672 read from the cache, $0.019 (prices of 2026-12-09: input $4, the
+hour's write $8, read $0.40, output $20 per million). Before: about $0.19 a message.
+
+**Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 632 passed, 131 skipped (4 min 1 s);
+PostgreSQL, Cassandra and the identity provider 761 passed, 2 skipped (9 min 38 s); full output saved.

@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from typing import Any
 
 import anthropic
+from anthropic.types.beta import BetaTextBlockParam
 
 from . import (
     EvidenceItem,
@@ -187,7 +188,12 @@ class AnthropicProvider:
         listed = json.dumps(
             [{"feature_id": term.feature_id, "names": list(term.aliases)} for term in vocabulary], ensure_ascii=False
         )
-        content = f"Vocabulary:\n{listed}\n\n<message>{message}</message>"
+        # The vocabulary is the same in every request: cached for an hour, with the message after the marker, so that
+        # only the message is read at full price (about 48,000 tokens of vocabulary, measured in M5.5).
+        content: list[BetaTextBlockParam] = [
+            {"type": "text", "text": f"Vocabulary:\n{listed}", "cache_control": {"type": "ephemeral", "ttl": "1h"}},
+            {"type": "text", "text": f"<message>{message}</message>"},
+        ]
         data = self._ask(EXTRACTION_SYSTEM, content, EXTRACTION_SCHEMA, ExtractionError)
         observations = [
             self._observation(item, message, known) for item in _items(data, "observations", ExtractionError)
@@ -269,7 +275,11 @@ class AnthropicProvider:
 
     # ---- one request -------------------------------------------------------------------------------------------
     def _ask(
-        self, system: str, content: str, schema: dict[str, Any], error: type[ExtractionError] | type[ExplanationError]
+        self,
+        system: str,
+        content: str | list[BetaTextBlockParam],
+        schema: dict[str, Any],
+        error: type[ExtractionError] | type[ExplanationError],
     ) -> dict[str, Any]:
         started = time.monotonic()
         try:
@@ -296,6 +306,8 @@ class AnthropicProvider:
             {
                 "input_tokens": getattr(usage, "input_tokens", None),
                 "output_tokens": getattr(usage, "output_tokens", None),
+                "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None),
+                "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None),
                 "seconds": round(time.monotonic() - started, 3),
             }
         )

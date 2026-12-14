@@ -118,7 +118,7 @@ def test_a_good_answer_becomes_observations_with_spans_taken_from_the_message():
     asked = client.calls[0]
     assert asked["model"] == "claude-opus-5-5" and asked["output_config"]["format"]["type"] == "json_schema"
     assert asked["fallbacks"] == "default" and asked["betas"] == [ap.FALLBACK_BETA]
-    assert f"<message>{message}</message>" in asked["messages"][0]["content"]
+    assert asked["messages"][0]["content"][1]["text"] == f"<message>{message}</message>"
 
 
 def test_an_answer_with_no_observation_keeps_the_whole_message_as_one_unmapped_detail():
@@ -215,3 +215,30 @@ def test_the_message_with_its_identifiers_replaced_is_asked_for_in_the_same_requ
     result = ap.AnthropicProvider(ALLOWED, client=client).extract(message, VOCAB)
     assert result.redacted == redacted and len(client.calls) == 1
     assert "redacted" in ap.EXTRACTION_SCHEMA["required"] and "[name]" in ap.EXTRACTION_SYSTEM
+
+
+def test_the_vocabulary_is_cached_and_the_message_comes_after_it():
+    """The vocabulary is the same in every extraction request: it is a block of its own with a cache marker of one
+    hour, and the person's message follows it, so that only the message is new in each request. What was written to
+    and read from the cache is recorded with the tokens."""
+    usage = SimpleNamespace(
+        input_tokens=40, output_tokens=12, cache_creation_input_tokens=0, cache_read_input_tokens=48000
+    )
+    response = answer({"observations": [observation("beta", feature="fx.beta")], "reply": "Thanks.", "redacted": "x"})
+    response.usage = usage
+    client = Client(response)
+    provider = ap.AnthropicProvider(ALLOWED, client=client)
+    provider.extract("I have beta", VOCAB)
+    vocabulary, message = client.calls[0]["messages"][0]["content"]
+    assert vocabulary["text"].startswith("Vocabulary:") and vocabulary["cache_control"] == {
+        "type": "ephemeral",
+        "ttl": "1h",
+    }
+    assert message == {"type": "text", "text": "<message>I have beta</message>"}  # after the marker: never cached
+    assert (
+        provider.calls[-1]["cache_read_input_tokens"] == 48000
+        and provider.calls[-1]["cache_creation_input_tokens"] == 0
+    )
+    # The same vocabulary gives the same block, byte for byte, in the next request (a prefix that can be read back).
+    provider.extract("I have beta again", VOCAB)
+    assert client.calls[1]["messages"][0]["content"][0] == vocabulary
