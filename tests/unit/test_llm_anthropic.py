@@ -242,3 +242,37 @@ def test_the_vocabulary_is_cached_and_the_message_comes_after_it():
     # The same vocabulary gives the same block, byte for byte, in the next request (a prefix that can be read back).
     provider.extract("I have beta again", VOCAB)
     assert client.calls[1]["messages"][0]["content"][0] == vocabulary
+
+
+def test_the_evidence_of_an_explanation_is_cached_and_the_persons_details_come_after_it():
+    """E2E1p2: the evidence of a condition is the same for everyone shown it: a block of its own with a cache marker of
+    five minutes (a write that is never read costs 1.25 times the input, not 2), and the assessment, which holds the
+    person's details, after it. The same evidence gives the same block, byte for byte."""
+    good = {"sentences": [{"text": "Alpha often comes with beta.", "evidence_ids": ["ev-1"]}]}
+    client = Client(answer(good))
+    provider = ap.AnthropicProvider(ALLOWED, client=client)
+    provider.explain({"possible_explanation": "Gamma", "details": ["alpha"]}, EVIDENCE)
+    evidence, assessment = client.calls[0]["messages"][0]["content"]
+    assert evidence["text"].startswith("Evidence:") and evidence["cache_control"] == {"type": "ephemeral"}
+    assert json.loads(evidence["text"].removeprefix("Evidence:\n")) == [
+        {"evidence_id": e.evidence_id, "text": e.text} for e in EVIDENCE
+    ]
+    assert assessment == {
+        "type": "text",
+        "text": "Assessment:\n" + json.dumps({"possible_explanation": "Gamma", "details": ["alpha"]}),
+    }
+    provider.explain({"possible_explanation": "Gamma", "details": ["beta"]}, EVIDENCE)
+    assert client.calls[1]["messages"][0]["content"][0] == evidence
+
+
+def test_the_writes_to_the_cache_are_recorded_by_their_lifetime():
+    """E2E1p2: a write of one hour costs 2 times the input and one of five minutes 1.25 times: both are kept apart."""
+    response = answer({"observations": [observation("alpha")], "reply": "Thanks.", "redacted": "x"})
+    response.usage = SimpleNamespace(
+        input_tokens=20, output_tokens=9, cache_creation_input_tokens=700, cache_read_input_tokens=0,
+        cache_creation=SimpleNamespace(ephemeral_5m_input_tokens=300, ephemeral_1h_input_tokens=400),
+    )  # fmt: skip
+    provider = ap.AnthropicProvider(ALLOWED, client=Client(response))
+    provider.extract("I have alpha", VOCAB)
+    (call,) = provider.calls
+    assert (call["cache_write_5m_input_tokens"], call["cache_write_1h_input_tokens"]) == (300, 400)

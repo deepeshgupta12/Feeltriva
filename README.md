@@ -320,6 +320,10 @@ terms are stored as internal candidates. No SNOMED CT name, description or hiera
   provider's data terms; otherwise the service does not start with it. Its answer is checked, not trusted: a quote
   not in the message, an item not in the vocabulary, a refusal, a timeout or malformed output gives "nothing was
   saved, please try again", never "no symptoms" (M5.1). The default extractor is the mock and calls nothing.
+  The part of each request that is the same for everyone is cached by the provider (prompt caching): the
+  vocabulary of the reading of a message for an hour, the evidence of a condition's explanation for five minutes.
+  Measured on 2026-12-14: a message $0.33 when the cache is cold, $0.011 within the hour; an explanation $0.0096,
+  then $0.0039 (E2E1p, E2E1p2).
 - Raw datasets, secrets, model artifacts and session data stay out of Git and the code index.
 
 ## Documentation

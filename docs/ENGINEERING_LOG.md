@@ -10018,3 +10018,44 @@ answers and their options; 7,026,873 answers of its simulated patients are store
 **Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 636 passed, 131 skipped (4 min 37 s);
 PostgreSQL, Cassandra and the identity provider 765 passed, 2 skipped (8 min 21 s); full output saved. `detect_changes`:
 `follow_up`, `standing`, `BundleCandidateProvider.candidates` and the documents, as intended. The API on 8000 restarted.
+
+### E2E1p2 — Prompt caching used fully
+
+**Why.** The owner sent the prompt-caching page: "use this fully, no shortcuts", and gave the go-ahead to the list given
+to them (the explanation requests too, the price corrected, the evaluations' cost counting the cache, the writes by
+lifetime, a measurement with a few real requests). The indexed commit of E2E1e is `f8767b9` (up to date, CI passed).
+
+**Read first.** The prompt-caching page (to its end) and the cache-diagnostics page. What applies here: a prefix of at
+least 512 tokens for Opus 5.5 is cached, a shorter one silently not; up to four marks, on the last block that is the same
+across requests; five minutes (a write at 1.25 times the input) or an hour (2 times); a read at 0.05 times for Opus 5.5
+($0.20 per million, not the $0.40 used in E2E1p); `usage.cache_creation` gives the writes by lifetime; a request with
+structured outputs cannot pre-warm (`max_tokens: 0` is refused); diagnostics compare a request with the one before and
+store only hashes. The installed SDK (2.18.0) has `cache_control`, `diagnostics` and `BetaCacheCreation`.
+
+**Impact.** `explain`: LOW (its callers are in other packages: the service's result and the evaluations); `_ask`: LOW
+(`extract`, `explain`); `evaluations.language.cost`: LOW (`main` of the language measurement and of the harnesses).
+
+**Tests first.** `test_the_evidence_of_an_explanation_is_cached_and_the_persons_details_come_after_it`,
+`test_the_writes_to_the_cache_are_recorded_by_their_lifetime` and
+`test_costs_count_the_reads_and_writes_of_the_cache_and_give_no_money_without_their_price` failed, then passed.
+
+**Change.** `AnthropicProvider.explain`: the evidence a block of its own with a mark of five minutes, then the assessment;
+the explanation instructions name the new order (its hash in the evaluations' versions changes). `_ask` records
+`cache_write_5m_input_tokens` and `cache_write_1h_input_tokens`. `cost` prices the cache and gives no money when tokens
+have no price. Prices of 2026-12-14 with the cache in `data/derived/evaluations/prices_2026-12-14.json` (outside Git).
+
+**Measured, on the owner's go-ahead** (a script in the scratchpad through the provider itself, retries off, every request
+counted; invented messages; each request with the diagnostics marker): 4 requests sent to Anthropic. A message: 22 input,
+40,588 written for an hour, 133 output, $0.3275; the next: 24 input, 40,588 read, 150 output, $0.0112. An explanation of
+the common cold from its two reviewed items: 44 input, 869 written for five minutes, 252 output, $0.0096; the next with
+other details: 46 input, 869 read, 175 output, $0.0039. Diagnostics: none (nothing diverged). Together $0.35. The
+vocabulary grew by 916 tokens with E2E1b's questions. A first attempt of the script failed on an import before any
+request (0 sent).
+
+**Corrected.** E2E1p's second request (24 input, 39,672 read, 144 output) cost $0.0109, not $0.019; the plan row says so.
+
+**Tests.** `ruff check .` clean; mypy no issues (117 files); SQLite suite 639 passed, 131 skipped (3 min 59 s);
+PostgreSQL, Cassandra and the identity provider 768 passed, 2 skipped (8 min 21 s); full output saved. `detect_changes`:
+`explain`, `_ask`, `cost` and the documents; it also listed `apps/web/README.md`, `_sha` and `versions`, which `git diff`
+shows unchanged (the root README's hunks matched to the web README's sections; lines moved below the change). The API on
+8000 restarted.

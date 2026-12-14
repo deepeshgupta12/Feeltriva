@@ -236,17 +236,25 @@ def run_explanations(
 
 
 # ---- time, tokens, money and versions ------------------------------------------------------------------------------
+CACHED = {"cache_read": "cache_read_input_tokens", "cache_write_5m": "cache_write_5m_input_tokens",
+          "cache_write_1h": "cache_write_1h_input_tokens"}  # fmt: skip
+
+
 def cost(calls: Sequence[dict[str, Any]], prices: dict[str, float] | None) -> dict[str, Any]:
-    """Prices are per million tokens: `input` and `output` (Anthropic), or `tokens` (Voyage)."""
+    """Prices are per million tokens: `input` and `output` (Anthropic), or `tokens` (Voyage); for the cache (E2E1p2)
+    `cache_read`, `cache_write_5m` and `cache_write_1h`. Tokens without their price give no money, not a smaller sum."""
     inp = sum(c.get("input_tokens") or 0 for c in calls)
     out = sum(c.get("output_tokens") or 0 for c in calls)
     tok = sum(c.get("tokens") or 0 for c in calls)
+    cached = {key: sum(c.get(field) or 0 for c in calls) for key, field in CACHED.items()}
     seconds = [c["seconds"] for c in calls if c.get("seconds") is not None]
     money = None
-    if prices is not None:
+    if prices is not None and all(key in prices for key, count in cached.items() if count):
         money = (inp * prices.get("input", 0) + out * prices.get("output", 0) + tok * prices.get("tokens", 0)) / 1e6
+        money += sum(count * prices.get(key, 0) for key, count in cached.items()) / 1e6
     totals: dict[str, Any] = {"requests": len(calls)}
     totals.update({"tokens": tok} if tok else {"input_tokens": inp, "output_tokens": out})
+    totals.update({CACHED[key]: count for key, count in cached.items() if count})
     totals.update({"money": money, "seconds_p50": percentile(seconds, 50), "seconds_p95": percentile(seconds, 95)})
     return totals
 

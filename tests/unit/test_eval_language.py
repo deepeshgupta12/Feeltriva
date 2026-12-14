@@ -160,3 +160,18 @@ def test_the_report_names_its_versions(tmp_path: Path):
     assert set(versions) >= {"model", "extraction_prompt_sha256", "explanation_prompt_sha256", "gold_sha256", "commit"}
     path = ev.write_report({"versions": versions, "extraction": None}, tmp_path)
     assert json.loads(path.read_text())["versions"]["knowledge_release"] == "know.r1"
+
+
+def test_costs_count_the_reads_and_writes_of_the_cache_and_give_no_money_without_their_price():
+    """E2E1p2: tokens read from the cache and written to it are priced apart; a count without its price gives no money,
+    never a total that leaves it out."""
+    calls = [
+        {"input_tokens": 1_000_000, "output_tokens": 100_000, "cache_read_input_tokens": 2_000_000,
+         "cache_write_5m_input_tokens": 1_000_000, "cache_write_1h_input_tokens": 500_000, "seconds": 1.0},
+    ]  # fmt: skip
+    prices = {"input": 4.0, "output": 20.0, "cache_read": 0.2, "cache_write_5m": 5.0, "cache_write_1h": 8.0}
+    totals = ev.cost(calls, prices)
+    assert totals["money"] == pytest.approx(4.0 + 2.0 + 0.4 + 5.0 + 4.0)
+    assert (totals["cache_read_input_tokens"], totals["cache_write_5m_input_tokens"]) == (2_000_000, 1_000_000)
+    assert totals["cache_write_1h_input_tokens"] == 500_000
+    assert ev.cost(calls, {"input": 4.0, "output": 20.0})["money"] is None

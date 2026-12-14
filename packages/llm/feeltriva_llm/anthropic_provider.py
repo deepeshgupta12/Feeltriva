@@ -130,8 +130,8 @@ a phone number by [phone] and an email address by [email]. Change nothing else, 
 
 EXPLANATION_SYSTEM = """You explain one possible explanation to the person it is for, in plain words, from reviewed evidence only.
 
-The user turn holds the possible explanation, the details the person confirmed, and a list of evidence items, each with
-an ID. Write two or three short sentences on how the person's details relate to this possible explanation. Every
+The user turn holds a list of evidence items, each with an ID, then the possible explanation and the details the person
+confirmed. Write two or three short sentences on how the person's details relate to this possible explanation. Every
 sentence must name at least one of those details as the evidence names it, rest on one or more of the evidence items
 and list their IDs. Use only what the evidence says. Name no other condition and no medicine or treatment. Say nothing
 about how urgent it is, whether to worry, or what to do: the next step is given to the person separately. Do not write
@@ -248,14 +248,15 @@ class AnthropicProvider:
         given = {item.evidence_id for item in evidence}
         if not given:
             raise ExplanationError("no reviewed evidence to explain from")
-        content = json.dumps(
-            {
-                "assessment": assessment,
-                "evidence": [{"evidence_id": item.evidence_id, "text": item.text} for item in evidence],
-            },
-            ensure_ascii=False,
-            default=str,
+        listed = json.dumps(
+            [{"evidence_id": item.evidence_id, "text": item.text} for item in evidence], ensure_ascii=False, default=str
         )
+        # E2E1p2: a condition's evidence is the same for everyone shown it: cached for five minutes (each read renews
+        # it), the person's details after the marker. A prefix under the model's minimum (512 tokens) is not cached.
+        content: list[BetaTextBlockParam] = [
+            {"type": "text", "text": f"Evidence:\n{listed}", "cache_control": {"type": "ephemeral"}},
+            {"type": "text", "text": "Assessment:\n" + json.dumps(assessment, ensure_ascii=False, default=str)},
+        ]
         data = self._ask(EXPLANATION_SYSTEM, content, EXPLANATION_SCHEMA, ExplanationError)
         sentences = []
         for item in _items(data, "sentences", ExplanationError):
@@ -302,12 +303,15 @@ class AnthropicProvider:
             raise error(f"the provider answered with status {exc.status_code}") from exc
         stop = getattr(response, "stop_reason", None)
         usage = getattr(response, "usage", None)
+        written = getattr(usage, "cache_creation", None)  # by lifetime: an hour's write costs more than five minutes'
         self.calls.append(
             {
                 "input_tokens": getattr(usage, "input_tokens", None),
                 "output_tokens": getattr(usage, "output_tokens", None),
                 "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None),
                 "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None),
+                "cache_write_5m_input_tokens": getattr(written, "ephemeral_5m_input_tokens", None),
+                "cache_write_1h_input_tokens": getattr(written, "ephemeral_1h_input_tokens", None),
                 "seconds": round(time.monotonic() - started, 3),
             }
         )
