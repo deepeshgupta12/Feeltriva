@@ -846,4 +846,58 @@ describe('the review workspace against the review service', () => {
       note: 'Shorter.',
     });
   });
+  it('shows a question with several answers beside the source and lets a reviewer change an answer with a reason (E2E1f2b)', async () => {
+    const { api: fake, rows } = fakeApi();
+    rows['/choice-words'] = [
+      {
+        feature_id: 'feat_pain',
+        stored_name: 'e 54 characterize your pain',
+        source_question: 'Characterize your pain:',
+        question: 'How would you describe your pain?',
+        answer_kind: 'choices',
+        answers: [
+          { answer: 'V_71', source: 'heartbreaking', words: 'tearing' },
+          { answer: 'V_181', source: 'burning', words: 'burning' },
+        ],
+        written_by: 'anthropic:claude-opus-5-5',
+        note: null,
+      },
+      {
+        feature_id: 'feat_strength',
+        stored_name: 'e 56 how intense is the pain',
+        source_question: 'How intense is the pain?',
+        question: 'How strong is the pain, from 0 to 10?',
+        answer_kind: 'number',
+        answers: [],
+        written_by: 'anthropic:claude-opus-5-5',
+        note: null,
+      },
+    ];
+    const post = vi.fn((path: string, body: Record<string, unknown>) => Promise.resolve({ path, ...body }));
+    const user = renderLive('/review/choice-questions', { ...fake, post });
+
+    expect(await screen.findByRole('heading', { name: 'Questions with answers to choose from' })).toBeInTheDocument();
+    const table = await screen.findByRole('table');
+    expect(within(table).getByText('Characterize your pain:')).toBeInTheDocument();
+    expect(within(table).getByText('How would you describe your pain?')).toBeInTheDocument();
+    expect(within(table).getByText('2 answers to choose from')).toBeInTheDocument();
+    expect(within(table).getByText('A number from 0 to 10')).toBeInTheDocument();
+    expect(within(table).getAllByText('Claude (a language model), checked by rules').length).toBe(2);
+
+    await user.click(screen.getByRole('button', { name: 'Review Characterize your pain:' }));
+    const drawer = await screen.findByRole('dialog');
+    expect(within(drawer).getByText('heartbreaking')).toBeInTheDocument();
+    await user.selectOptions(within(drawer).getByLabelText('Answer to change'), 'V_71');
+    expect(within(drawer).getByLabelText('Its words')).toHaveValue('tearing');
+    await user.clear(within(drawer).getByLabelText('Its words'));
+    await user.type(within(drawer).getByLabelText('Its words'), 'a tearing pain');
+    await user.type(within(drawer).getByLabelText('Why you change them'), 'As the French says.');
+    await user.click(within(drawer).getByRole('button', { name: 'Save the wording' }));
+    expect(await within(drawer).findByText(/^Saved\./)).toBeInTheDocument();
+    expect(post).toHaveBeenLastCalledWith('/choice-words/feat_pain', {
+      question: 'How would you describe your pain?',
+      answers: { V_71: 'a tearing pain' },
+      note: 'As the French says.',
+    });
+  });
 });

@@ -15,6 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from . import (
+    choice_review,
     consent,
     conversation_references,
     disease_merges,
@@ -650,6 +651,18 @@ def create_app(settings: Settings | None = None, container: Container | None = N
             plain_words.change(container.db, who, feature_id, name=body.name, question=body.question, note=body.note)
         )
 
+    @app.get("/internal/v1/review/choice-words")
+    def review_choice_words(who: Who, q: str | None = None, limit: int = 25, offset: int = 0) -> JSONResponse:
+        return JSONResponse(choice_review.listing(container.db, who, q=q, limit=limit, offset=offset))
+
+    @app.post("/internal/v1/review/choice-words/{feature_id}")
+    def review_choice_words_change(feature_id: str, body: ChoiceWordsChange, who: Who) -> JSONResponse:
+        return JSONResponse(
+            choice_review.change(
+                container.db, who, feature_id, question=body.question, answers=body.answers, note=body.note
+            )
+        )
+
     return app
 
 
@@ -706,4 +719,13 @@ class PlainWordsChange(BaseModel):
     model_config = ConfigDict(extra="forbid")
     name: str = Field(max_length=200)
     question: str = Field(max_length=400)
+    note: str = Field(max_length=4000)
+
+
+class ChoiceWordsChange(BaseModel):
+    """E2E1f2b: a reviewer's wording of a question with several answers and of any of its answers, and why."""
+
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(max_length=400)
+    answers: dict[str, str] = Field(default_factory=dict, max_length=200)
     note: str = Field(max_length=4000)

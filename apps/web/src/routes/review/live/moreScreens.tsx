@@ -476,6 +476,11 @@ const MORE: ReadonlyArray<{ to: string; label: string; detail: string }> = [
     label: 'Everyday words for symptoms',
     detail: 'What a person sees in place of a medical name, and the question they are asked.',
   },
+  {
+    to: '/review/choice-questions',
+    label: 'Questions with answers to choose from',
+    detail: 'How a question with several answers is asked, and its answers in everyday words.',
+  },
 ];
 
 /** The lists that have no entry of their own in the navigation. */

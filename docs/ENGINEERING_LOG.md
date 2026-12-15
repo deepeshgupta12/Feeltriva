@@ -10276,3 +10276,45 @@ aside by the rules or the read-back. Because the script stopped at the cap, the 
 
 **Bundle.** Written again (passes the clinical-mode checks): 648 names and 549 follow-ups changed to everyday words; the
 API restarted on it, `/readyz` ready in clinical mode.
+
+### E2E1c1 (end) — The last everyday words
+
+On the owner's word ("yes to above", 2026-12-15), the 93 details still without everyday words were sent once more, with
+the same capped script (cap $1.30; the estimate given was $0.90, corrected before sending to about $1.10 because the
+cache might have expired). 12 requests, $0.76 (the cache was still warm: 372,720 tokens read, none written). 61 written,
+32 set aside and listed in `data/derived/plain_words/set_aside.json`: 20 read back as another detail (the same symptom
+under several stored names), 12 refused by the rules, among them a few that are right in substance ("high blood
+pressure" for a detail whose names hold only its medical term): a reviewer can enter those on the screen of E2E1c2.
+901 of 933 details now have everyday words. Bundle written again (passes the clinical-mode checks), the API restarted on
+it. Spent from the owner's $20 so far: $7.75 + $0.31 + $0.76 = $8.82.
+
+### E2E1f2b — A reviewer sees and changes the wording of the questions with several answers (E168)
+
+**Why.** The owner's go-ahead ("yes to above"). The travel question of E2E1f2a lost the English "out of the country"
+by following the French, and is left for a reviewer to correct here.
+
+**Built.** Migration 0030: the application may change a row of `choice_words` only inside a reviewer's transaction
+(row-level security), adds and deletes none; a `note` column. `choice_review.listing` (each question with the source's
+own question and answers, read from the dictionary `load-release` stored on the columns, beside their wording; how it is
+answered: choices, a number from 0 to 10, or a place) and `choice_review.change` (checked for its form and for codes
+only, as E2E1c2; an answer must be one of the source's; the answers not given keep theirs; who and why kept).
+`GET` and `POST /internal/v1/review/choice-words[/{feature_id}]` (reviewers only); the internal contract written again (45
+operations, 2 added). Web: "Questions with answers to choose from" (`/review/choice-questions`, from "More lists to
+review"), in plain words (E97): who wrote it says "checked by rules", not "read back", because only the places were.
+
+**Impact.** `create_app`: LOW (one caller; the contract command's path, so the internal contract was written again).
+`ReviewRoutes`, `MORE`: LOW. `detect_changes`: high, from `app_factory` and `MappingPublish` listed as touched; `git diff`
+shows only added lines in `main.py` (the import, the two routes before `return app`, the request body at the end): the
+known shift of line ranges.
+
+**Tests first.** `tests/api/test_choice_words_review.py` (only a reviewer; the list with the source beside the wording,
+searched; each refused form with its code, an unknown answer, a missing question, a kept change with who and why), the
+PostgreSQL test of E2E1f2a changed to the new rights (a change outside a reviewer's transaction changes nothing; adding
+and deleting refused; a reviewer's change allowed), and the web test failed, then passed.
+
+**Tests.** `ruff check .` clean; mypy no issues (122 files). Web: typecheck, lint, format, 246 tests and the build
+pass. SQLite suite 685 passed, 134 skipped (3 min 58 s); PostgreSQL, Cassandra and the identity provider 817 passed, 2
+skipped (8 min 55 s); full output saved. Browser test of the review workspace (`pnpm e2e:review`, API on 8001 on the test
+database): first run 21 passed, 1 failed at the same step as in E2E1c2 ("Published lists of names": the list chooser
+not found within 30 s), run straight after the PostgreSQL suite on the same test database; seeded again: 26 passed, 0
+failed. Not explained; seen twice, both on a first run.
