@@ -10214,3 +10214,46 @@ Example: spontaneous pneumothorax, of 3,291 train cases with a pain, 76.8 % "a k
 SQLite suite 661 passed, 133 skipped (4 min 11 s); PostgreSQL, Cassandra and the identity provider 792 passed, 2 skipped
 (11 min 1 s); full output saved. `detect_changes`: the ingestion command's `main`, `FACTS`, `howOften`, `factKind`, the
 test helper `fakeApi` and the documents; it also listed `apps/web/README.md`, which `git diff` shows unchanged.
+
+### E2E1f2a — The questions with several answers in a doctor's words (E168)
+
+**Why.** The owner added Anthropic credit ("we need to do this in 20$ credits only") and chose the recommendation for the
+165 places of the body (the person says where in their own words). E2E1f2 was split into E2E1f2a (this) and E2E1f2b (a
+reviewer's screen), as E2E1c was. The indexed commit before it is `d9947ad` (E2E1f1, CI passed).
+
+**Measured first.** The publisher's release has no description of its scales: only its dictionary, its conditions and
+the patient files. Its French originals are in its dictionary beside the English (`question_fr`, `value_meaning.fr`).
+
+**Built.** Migration 0029 `choice_words` (one row per question: the doctor's question and the answers by the source's
+code; read only for the application). `AnthropicProvider.word_choices` (questions and places in one shape, checked
+against what was asked) and `match_places` (lines read as places of the list; the same reading E2E1f3 gives a person's
+answer). `feeltriva_ingestion.choice_words`: the 15 questions from the dictionary, the rules, the read-back of the
+places, offline by default and `--online` counted, retries off, a refused request stops the run with nothing stored. Its
+own entry point, because `feeltriva_ingestion/__main__.py` is 30.9 KB and the code graph cannot read a file over 32 KB.
+
+**Impact.** `AnthropicProvider`: LOW (no direct callers in the graph). `_ask` and `_items`: LOW (3 callers each), called
+by the new methods, not changed (`RewordError` reused, so neither signature changes). `models.py`: a class added at the
+end. `detect_changes`: low; it listed `_ask` and its variables, which `git diff` shows unchanged (two added blocks, no
+line removed: the known shift of the line ranges).
+
+**Tests first.** `tests/unit/test_choice_words.py` (the questions from a dictionary, scales and places told apart; the
+rules for a question and an answer with their reasons; the provider's two requests and what it refuses; offline sends
+nothing; online stores what passes, sets aside what fails by rule or by reading back, counts 3 requests) and
+`tests/postgres/test_choice_words_store.py` (the application reads, may not add, change or delete) failed at
+collection, then passed (21 and 1).
+
+**Bug during the work (fixed before commit).** mypy: the answer codes and words were typed `Any | None` after the run-time
+check; made explicit.
+
+**Run on the real release** (owner's instruction; 3 requests sent to Anthropic, 21,465 input and 10,959 output tokens,
+$0.31 at the prices of 2026-12-14): 15 questions written, 38 answers and 165 places, nothing set aside; every place read
+back as itself. Examples: "Characterize your pain:" is "How would you describe your pain?" with "tearing" (déchirante),
+"shooting" (lancinante), "hard to bear" (pénible); "How fast did the pain appear?" is "How quickly did the pain come on,
+answering with a number from 0 to 10 where a higher number means it came on faster?"; "iliac wing(R)" is "right hip
+bone". Read against the source: the rash's 0 to 10 question asks how raised the skin is, which is the French
+("surélevées"; the English "swollen" was the mistranslation); the travel question followed the French and lost the
+English "out of the country": left for a reviewer (E2E1f2b), not changed by hand.
+
+**Tests.** `ruff check .` clean; mypy no issues (121 files). SQLite suite 682 passed, 134 skipped (4 min 15 s);
+PostgreSQL, Cassandra and the identity provider 814 passed, 2 skipped (10 min 8 s); full output saved. The local
+database migrated to 0029.

@@ -293,6 +293,47 @@ class AnthropicProvider:
             written.append({"feature_id": feature, "name": name.strip(), "question": question.strip()})
         return written
 
+    # ---- questions with several answers (E2E1f2a) --------------------------------------------------------------
+    def word_choices(
+        self, questions: Sequence[Mapping[str, Any]], places: Sequence[Mapping[str, Any]]
+    ) -> tuple[dict[str, tuple[str, dict[str, str]]], dict[str, str]]:
+        """Each question as a doctor asks it with its answers in everyday words, and each place of the body in
+        everyday words; by the IDs and answer codes given. The caller checks them."""
+        content = json.dumps({"questions": list(questions), "places": list(places)}, ensure_ascii=False)
+        data = self._ask(CHOICE_SYSTEM, content, CHOICE_SCHEMA, RewordError)
+        given = {q["id"]: {a["answer"] for a in q.get("answers", [])} for q in questions}
+        worded: dict[str, tuple[str, dict[str, str]]] = {}
+        for item in _items(data, "questions", RewordError):
+            qid, question, answers = item.get("id"), item.get("question"), item.get("answers")
+            if qid not in given or not isinstance(question, str) or not isinstance(answers, list):
+                raise RewordError("a question is malformed or was not asked for")
+            words = {a.get("answer"): a.get("words") for a in answers if isinstance(a, dict)}
+            if not set(words) <= given[qid] or not all(isinstance(w, str) for w in words.values()):
+                raise RewordError("an answer is malformed or was not asked for")
+            worded[str(qid)] = (question.strip(), {str(code): str(text).strip() for code, text in words.items()})
+        known = {p["answer"] for p in places}
+        named = {p.get("answer"): p.get("words") for p in _items(data, "places", RewordError)}
+        if not set(named) <= known or not all(isinstance(w, str) for w in named.values()):
+            raise RewordError("a place is malformed or was not asked for")
+        return worded, {str(code): str(text).strip() for code, text in named.items()}
+
+    def match_places(self, lines: Sequence[str], places: Sequence[Mapping[str, Any]]) -> list[set[str]]:
+        """The places of the body each line names, from the list given (none when it names none)."""
+        content = json.dumps(
+            {"places": list(places), "lines": [{"line": n, "text": t} for n, t in enumerate(lines)]}, ensure_ascii=False
+        )
+        data = self._ask(PLACE_SYSTEM, content, PLACE_SCHEMA, RewordError)
+        known = {p["answer"] for p in places}
+        found: list[set[str]] = [set() for _ in lines]
+        for item in _items(data, "lines", RewordError):
+            number, named = item.get("line"), item.get("places")
+            if not isinstance(number, int) or not 0 <= number < len(lines) or not isinstance(named, list):
+                raise RewordError("a line is malformed or was not given")
+            if not set(named) <= known:
+                raise RewordError("a place was not in the list")
+            found[number] |= set(named)
+        return found
+
     # ---- one request -------------------------------------------------------------------------------------------
     def _ask(
         self,
@@ -410,3 +451,86 @@ Keep the meaning exactly: add nothing and leave nothing out (no body part, time,
 state). When a name is already in everyday words, keep it. Name no illness or condition unless the names do. Give no
 advice; mention no medicine, treatment, doctor or hospital unless the names do; say nothing about urgency or whether to
 worry. Do not write codes or identifiers. Give every item once, with its ID."""
+
+
+# ---- questions with several answers (E2E1f2a, E168) ------------------------------------------------------------------
+_WORDED = {
+    "type": "object",
+    "properties": {"answer": {"type": "string"}, "words": {"type": "string"}},
+    "required": ["answer", "words"],
+    "additionalProperties": False,
+}
+CHOICE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "questions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "id": {"type": "string"},
+                    "question": {"type": "string"},
+                    "answers": {"type": "array", "items": _WORDED},
+                },
+                "required": ["id", "question", "answers"],
+                "additionalProperties": False,
+            },
+        },
+        "places": {"type": "array", "items": _WORDED},
+    },
+    "required": ["questions", "places"],
+    "additionalProperties": False,
+}
+
+CHOICE_SYSTEM = """You help a health questionnaire speak to people in everyday words, as a kind doctor talking with a
+patient would.
+
+The user turn holds "questions" and "places". Each question has an ID and the words a source asked it with, in English and
+in the source's original French. The English is a translation and is sometimes wrong: where the two differ, the French
+says what was meant. A question may come with the source's answers (each with a code, in English and French), may be
+answered with a number ("scale": true), or may be answered by saying where on the body ("asks_for_a_place": true).
+
+For every question give:
+- question: the question as a doctor would ask it, in everyday words, one sentence ending with a question mark. Ask
+  exactly what the source asks: add no body part, time, cause or severity it does not state.
+  - When "scale" is true, the person answers with a number from 0 to 10, and a higher number means more of what the
+    question asks. Say that they answer with a number from 0 to 10 and what a higher number means, in the question's own
+    terms, and nothing else about the numbers.
+  - When "asks_for_a_place" is true, ask the person to say where, in their own words.
+- answers: for every answer code given, words the person would recognise when choosing it, at most six words, without a
+  question mark, keeping the source's meaning (take the French where the English is a poor translation). An answer
+  that says that nothing applies ("NA", "N", "nowhere") is worded as such ("none of these", "no", "nowhere"); "Y" is
+  "yes". Give no answers for a question that has none.
+
+For every place under "places" (a code, its name in English and in French) give words people use for that place of
+the body, at most six words. Keep its side: (R) or (D) is the right side and (L) or (G) the left side; say "right" or
+"left" for it, and neither when the name has no side.
+
+Name no illness or condition. Give no advice; mention no medicine, treatment, doctor or hospital; say nothing about
+urgency or whether to worry. Do not write codes or identifiers. Give every question, answer and place once, with its ID
+or code."""
+
+PLACE_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {
+        "lines": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {"line": {"type": "integer"}, "places": {"type": "array", "items": {"type": "string"}}},
+                "required": ["line", "places"],
+                "additionalProperties": False,
+            },
+        }
+    },
+    "required": ["lines"],
+    "additionalProperties": False,
+}
+
+PLACE_SYSTEM = """You read where on the body a person says something is.
+
+The user turn holds "places", a list of places of the body, each with a code and its name in English and in French
+((R) or (D) is the right side, (L) or (G) the left side), and "lines", numbered lines a person wrote. For every line
+give the codes of the places it names: the place or places of the list it means, and none when it names no place of the
+list. Take a side only when the line says it; when it does not, give the places of both sides. Do not guess beyond what
+the line says. Give every line once, with its number."""

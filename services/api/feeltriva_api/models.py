@@ -483,3 +483,17 @@ class PlainWords(Base):
     instructions_sha256: Mapped[str | None] = mapped_column(Text)
     written_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
     note: Mapped[str | None] = mapped_column(Text)  # a reviewer's reason for a change (E2E1c2, migration 0028)
+
+
+class ChoiceWords(Base):
+    """E2E1f2a (E168): a question with several answers as a doctor asks it, and its answers in everyday words by the
+    source's answer code. Written by the model when the checks pass; the application reads them only (migration 0029).
+    """
+
+    __tablename__ = "choice_words"
+    feature_id: Mapped[str] = mapped_column(ForeignKey("features.feature_id"), primary_key=True)
+    question: Mapped[str] = mapped_column(Text)
+    answers: Mapped[Any] = mapped_column(Json, default=dict)
+    written_by: Mapped[str] = mapped_column(Text)
+    instructions_sha256: Mapped[str | None] = mapped_column(Text)
+    written_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
