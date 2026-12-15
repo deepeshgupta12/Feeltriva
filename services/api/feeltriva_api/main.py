@@ -20,6 +20,7 @@ from . import (
     disease_merges,
     feature_merges,
     plain_words,
+    privacy,
     published_knowledge,
     published_mappings,
     releases,
@@ -219,6 +220,11 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     def get_release(who: Who) -> JSONResponse:
         """M5.8d: whether what is served is sample content (the synthetic fixture), so that the app labels it."""
         return JSONResponse({"sample": container.bundle.synthetic})
+
+    @app.get("/v1/privacy", operation_id="getPrivacy")
+    def get_privacy() -> JSONResponse:
+        """E2E1d: the approved privacy details, read without an account (before signing up)."""
+        return JSONResponse(privacy.details(settings))
 
     @app.post("/v1/sessions", status_code=201, operation_id="startAssessment")
     def start_assessment(body: sc.SessionCreate, who: Who, key: Key) -> JSONResponse:

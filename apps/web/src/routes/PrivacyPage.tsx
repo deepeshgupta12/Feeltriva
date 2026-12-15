@@ -6,6 +6,7 @@ import { forgetDevSubject } from '@/api/http/auth';
 import type { DeletionReceipt } from '@/api/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
 import { DeletionReceiptPanel } from '@/components/DeletionReceiptPanel';
+import { InfoDialog } from '@/components/InfoDialog';
 import { PageHeading } from '@/components/PageHeading';
 import { Button } from '@/components/ui/Button';
 import { LINK_CLASSES } from '@/components/ui/buttonStyles';
@@ -77,6 +78,7 @@ export function PrivacyPage() {
   const { historyEnabled, setHistoryEnabled, trainingConsent, setTrainingConsent } = usePreferences();
   const { mock, config } = useServices();
   const [forgetOpen, setForgetOpen] = useState(false);
+  const [privacyOpen, setPrivacyOpen] = useState(false);
   const entries = useRegistryEntries();
   const active = entries.filter(isActive);
 
@@ -115,13 +117,22 @@ export function PrivacyPage() {
             Choose what is kept, see what an export would contain, and delete your assessments.
           </p>
         </div>
-        <StatusBadge tone="attention">Draft policy</StatusBadge>
+        {mock ? <StatusBadge tone="attention">Draft policy</StatusBadge> : null}
       </div>
 
-      <p className="mt-4 rounded-card border border-attention/30 bg-attention-soft p-4 text-attention">
-        Final privacy and retention policies have not been supplied. The descriptions on this page are drafts and are
-        not commitments.
-      </p>
+      {mock ? (
+        <p className="mt-4 rounded-card border border-attention/30 bg-attention-soft p-4 text-attention">
+          Final privacy and retention policies have not been supplied. The descriptions on this page are drafts and are
+          not commitments.
+        </p>
+      ) : (
+        // E2E1d: in the live service, the privacy details the owner approved.
+        <p className="mt-4">
+          <button type="button" onClick={() => setPrivacyOpen(true)} className={`min-h-11 text-left ${LINK_CLASSES}`}>
+            Read the privacy details
+          </button>
+        </p>
+      )}
 
       <div className="mt-6 space-y-4">
         <SettingsSection id="history-heading" title="Saved history">
@@ -159,16 +170,26 @@ export function PrivacyPage() {
         <SettingsSection
           id="retention-heading"
           title="How long information is kept"
-          badge={<StatusBadge tone="attention">Draft</StatusBadge>}
+          badge={mock ? <StatusBadge tone="attention">Draft</StatusBadge> : undefined}
         >
-          <p>
-            <strong className="font-semibold text-ink">In this demo:</strong> sample sessions exist only in this page’s
-            memory. Reloading or closing the page clears them. Health details are not written to browser storage.
-          </p>
-          <p>
-            <strong className="font-semibold text-ink">In the live service:</strong> what is kept, and for how long, is
-            written in the terms you agree to before a check starts.
-          </p>
+          {mock ? (
+            <>
+              <p>
+                <strong className="font-semibold text-ink">In this demo:</strong> sample sessions exist only in this
+                page’s memory. Reloading or closing the page clears them. Health details are not written to browser
+                storage.
+              </p>
+              <p>
+                <strong className="font-semibold text-ink">In the live service:</strong> what is kept, and for how long,
+                is written in the terms you agree to before a check starts.
+              </p>
+            </>
+          ) : (
+            <p>
+              A conversation is kept for 30 days and then deleted; you can delete it sooner below. The privacy details
+              say what else is kept, and for how long.
+            </p>
+          )}
         </SettingsSection>
 
         <SettingsSection id="export-heading" title="Export your information">
@@ -216,20 +237,33 @@ export function PrivacyPage() {
         </SettingsSection>
 
         <SettingsSection id="training-heading" title="Helping improve Feeltriva">
-          <Switch
-            label="Allow my information to be used to improve the service"
-            description="Separate from using the symptom check, and off unless you turn it on."
-            checked={trainingConsent}
-            onCheckedChange={setTrainingConsent}
-          />
-          <p>
-            The choice is recorded with each check you start from now on, and you are asked again on the first step of a
-            new check. It does not change a check you have already started. In the demo it has no effect: nothing you
-            enter is used for training or analysis, whichever way it is set.
-          </p>
+          {mock ? (
+            <>
+              <Switch
+                label="Allow my information to be used to improve the service"
+                description="Separate from using the symptom check, and off unless you turn it on."
+                checked={trainingConsent}
+                onCheckedChange={setTrainingConsent}
+              />
+              <p>
+                The choice is recorded with each check you start from now on, and you are asked again on the first step
+                of a new check. It does not change a check you have already started. In the demo it has no effect:
+                nothing you enter is used for training or analysis, whichever way it is set.
+              </p>
+            </>
+          ) : (
+            // E2E1d (E156): under the terms of version 2, improving Feeltriva is part of the terms; a switch here
+            // would change nothing.
+            <p>
+              Your conversations are used to improve Feeltriva, as the terms you agreed to say: only a copy without what
+              could identify you is used. There is nothing to turn on or off; to take back your agreement for a
+              conversation, delete it above.
+            </p>
+          )}
         </SettingsSection>
       </div>
 
+      <InfoDialog page={privacyOpen ? 'privacy' : null} onClose={() => setPrivacyOpen(false)} />
       <ConfirmDialog
         open={forgetOpen}
         onOpenChange={setForgetOpen}

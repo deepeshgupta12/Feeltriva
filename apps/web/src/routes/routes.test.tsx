@@ -854,6 +854,61 @@ describe('what lasts between visits', () => {
   });
 });
 
+describe('the privacy details the owner approved (E2E1d)', () => {
+  const DETAILS = {
+    version: 'privacy-in-en-1',
+    title: 'Privacy details',
+    sections: [
+      {
+        heading: 'Who is responsible',
+        blocks: [{ kind: 'paragraph', text: 'An Invented Person is responsible. Write to privacy@example.invalid.' }],
+      },
+      { heading: 'How long we keep it', blocks: [{ kind: 'list', items: ['A conversation is kept for 30 days.'] }] },
+    ],
+  };
+
+  function live() {
+    const service = new MockAssessmentService({ latencyMs: 0 });
+    return createAppServices(
+      { ...TEST_CONFIG, serviceMode: 'http' },
+      { assessment: service, mock: null },
+    ) as ReturnType<typeof createTestServices>;
+  }
+
+  it('shows the approved text from the service, not marked as a draft', async () => {
+    const fetcher = vi.fn((url: string) =>
+      Promise.resolve(
+        new Response(JSON.stringify(url.endsWith('/v1/privacy') ? DETAILS : {}), {
+          status: url.endsWith('/v1/privacy') ? 200 : 404,
+        }),
+      ),
+    );
+    vi.stubGlobal('fetch', fetcher);
+    try {
+      const { user } = renderApp('/settings/privacy', live());
+      expect(await screen.findByRole('heading', { name: 'Privacy' })).toBeInTheDocument();
+      expect(screen.queryByText('Draft policy')).not.toBeInTheDocument();
+      expect(screen.queryByText(/Final privacy and retention policies have not been supplied/)).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Read the privacy details' }));
+      const dialog = await screen.findByRole('dialog', { name: 'Privacy details' });
+      expect(await within(dialog).findByRole('heading', { name: 'Who is responsible' })).toBeInTheDocument();
+      expect(within(dialog).getByText(/privacy@example\.invalid/)).toBeInTheDocument();
+      expect(within(dialog).getByText('A conversation is kept for 30 days.')).toBeInTheDocument();
+      expect(within(dialog).queryByText('Draft')).not.toBeInTheDocument();
+      expect(fetcher).toHaveBeenCalledWith('http://localhost:8000/v1/privacy');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('says that improving Feeltriva is part of the terms instead of offering a switch that does nothing', async () => {
+    renderApp('/settings/privacy', live());
+    expect(await screen.findByRole('heading', { name: 'Helping improve Feeltriva' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: /Allow my information to be used/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/There is nothing to turn on or off/)).toBeInTheDocument();
+  });
+});
+
 describe('sample labels only on sample content (M5.8d)', () => {
   const SAMPLE_LABEL =
     /Design demo|Sample action text|Sample limitation|Sample · not a real condition|Sample information/;

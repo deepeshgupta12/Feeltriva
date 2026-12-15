@@ -1,0 +1,129 @@
+{
+  "version": "privacy-in-en-1",
+  "status": "approved",
+  "note": "Drafted by the assistant on 2026-12-14 from the code and the terms, version 2 (docs/review/privacy_notice_draft.md); approved by the owner word for word on 2026-12-14 (\"Approve as written\"), with hosting, a reply time and the provider's own terms left out for now. {responsible} and {contact} are filled from the settings PRIVACY_RESPONSIBLE_NAME and PRIVACY_CONTACT_EMAIL (E163).",
+  "language": "en",
+  "region": "IN",
+  "title": "Privacy details",
+  "sections": [
+    {
+      "heading": "Who is responsible",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "{responsible} is responsible for the personal data Feeltriva handles (its \"data fiduciary\" under India's Digital Personal Data Protection Act, 2023). For a question, a request or a complaint about your data, write to {contact}."
+        }
+      ]
+    },
+    {
+      "heading": "What we collect",
+      "blocks": [
+        {
+          "kind": "list",
+          "items": [
+            "For your account: your email address and your password. The password is kept only in a protected form that cannot be read back.",
+            "For a check: what you write, your answers, your age and the other details you choose to give, the details we understood from them, and the result shown to you."
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "We do not ask for your name, address or phone number. If you write them in a message, they are handled like the rest of the message."
+        }
+      ]
+    },
+    {
+      "heading": "Why we use it",
+      "blocks": [
+        {
+          "kind": "list",
+          "items": [
+            "To run the check you asked for: to understand what you describe, ask follow-up questions, and show you a result and a summary.",
+            "To keep the service safe and working: we keep a short record of what was done and when, without your words.",
+            "To improve Feeltriva, as the terms you agreed to say: only a copy without what could identify you is used."
+          ]
+        },
+        {
+          "kind": "paragraph",
+          "text": "We do not sell your data, do not use it for advertising, and use no analytics or tracking tools."
+        }
+      ]
+    },
+    {
+      "heading": "Who else handles it",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "What you write is sent to Anthropic, a company in the United States, whose language model reads it to understand your symptoms, and which writes the short explanation of a possible condition from the names of your details and our reviewed sources. Anthropic receives the words you write, never your account or your email address. It handles them on our behalf, outside India."
+        },
+        {
+          "kind": "paragraph",
+          "text": "No one else receives your data, unless the law requires it."
+        }
+      ]
+    },
+    {
+      "heading": "How long we keep it",
+      "blocks": [
+        {
+          "kind": "list",
+          "items": [
+            "A conversation is kept for 30 days and then deleted. You can delete it yourself at any time before that.",
+            "Copies of conversations in our backups are deleted when they are 30 days old.",
+            "Our record of what was done stops naming your conversation after 30 days.",
+            "The copy without what could identify you (no name, account or email address; names, phone numbers, email addresses and places removed from what you wrote; your age as a range) is kept and used to improve Feeltriva, also after the conversation is deleted.",
+            "Your account is kept until you ask us to delete it. To do that, write to {contact}."
+          ]
+        }
+      ]
+    },
+    {
+      "heading": "In your browser",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "While you are signed in, this browser tab keeps your sign-in until you sign out or close the tab. The browser also remembers two display choices (whether the menu is folded, and whether new checks are kept in your list). Your health details are never stored in the browser."
+        }
+      ]
+    },
+    {
+      "heading": "Your rights",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "You can ask us for a summary of the data we hold about you and of who it was shared with; ask us to correct, complete or update it; and ask us to delete it. You can delete a conversation yourself at any time, which is also how you take back your agreement for it; the copy without what could identify you is kept, as the terms say. You can name someone to use these rights for you if you die or cannot act yourself."
+        },
+        {
+          "kind": "paragraph",
+          "text": "Write to {contact}. If you are not satisfied with our answer, you can complain to the Data Protection Board of India."
+        }
+      ]
+    },
+    {
+      "heading": "Keeping it safe",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "Conversations are stored encrypted. Only you can open your own conversations; our staff who review medical content see no conversations."
+        }
+      ]
+    },
+    {
+      "heading": "Who Feeltriva is for",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "Adults aged 18 or over, in India, answering about themselves."
+        }
+      ]
+    },
+    {
+      "heading": "Changes",
+      "blocks": [
+        {
+          "kind": "paragraph",
+          "text": "When these details change, the new version is shown to you before your next check."
+        }
+      ]
+    }
+  ]
+}

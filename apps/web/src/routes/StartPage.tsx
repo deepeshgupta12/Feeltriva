@@ -313,7 +313,7 @@ export function StartPage() {
                     onClick={() => setPrivacyOpen(true)}
                     className={`min-h-11 text-left ${LINK_CLASSES}`}
                   >
-                    Read the privacy details (draft)
+                    {mock ? 'Read the privacy details (draft)' : 'Read the privacy details'}
                   </button>
                 </p>
 

@@ -10130,3 +10130,45 @@ PostgreSQL, Cassandra and the identity provider 788 passed, 2 skipped (8 min 16 
 the new routes, `refused` (now calling `form_problems`), the web route, the More page and the test's fake service; it also
 listed `MappingPublish`, `app_factory`, `STOP_AFTER` and `LONGEST_NAME`, which `git diff` shows unchanged (lines moved).
 The local database upgraded to 0028; the API on 8000 restarted.
+
+### E2E1d — The privacy details (E166; BUG-057)
+
+**Why.** The owner: "Read the privacy details (draft) is not ready till now, complete this as well". The owner named
+themselves responsible for the data and gave a contact; both are kept in `.env`, out of Git (E163). The indexed commit of
+E2E1c2 is `c608180` (up to date, CI passed).
+
+**Checked in the code before drafting.** What reaches Anthropic: a person's message (extraction) and the names of the
+details found with the reviewed evidence (explanation), never the account; Voyage AI is used only by developer commands,
+the running app takes its evidence from the serving bundle. What the browser keeps: the sign-in in the tab's session
+storage, two display choices in local storage, no health detail (`SessionRegistry`). Deletion after 30 days of
+conversations, backups and the audit link (`retention`); message content encrypted before it reaches a store; no account
+deletion in the app.
+
+**Found (BUG-057).** The privacy page of the live app still offered "Allow my information to be used to improve the
+service ... off unless you turn it on" (E115), which terms version 2 (E156) replaced: the switch changed nothing and said
+the opposite of the terms. Cause: the page was written for version 1 and not revisited in L1a. Resolved: in the live app
+the section states what the terms say; the demo keeps its switch.
+
+**Draft and approval.** `docs/review/privacy_notice_draft.md`, approved by the owner as written; four points left out.
+The stored text was compared with the draft paragraph by paragraph by a script: none differs.
+
+**Impact.** `Settings`: HIGH (21 direct users); two optional settings were added, empty by default, nothing else; no user
+changes. `create_app`: LOW. `InfoDialog`, `PrivacyPage`: LOW (their users by search: `StartPage`, `SiteFooter`, the
+app's routes). The assessment service's interface was not changed: the details are read without an account, by a plain
+request, as the sign-in page does.
+
+**Tests first.** `tests/api/test_privacy_details.py` (the approved text with the name and the contact filled, no
+placeholder left; 503 without them) and the two web tests (the live privacy page shows the service's text without a draft
+mark; no switch, the terms' statement) failed, then passed.
+
+**Checked.** Web: typecheck, lint, format, 244 tests and the build pass. On the API on 8000 (no settings in `.env` yet):
+`GET /v1/privacy` answers 503 as intended; the owner sets the two settings to have the text shown.
+
+**Bug found by the suite (and fixed).** The contract test lists every operation the product adds to the supplied
+contract; `getPrivacy` was not yet in it: 1 failed in both suites. Added to the list (an intended addition, E110).
+
+**Tests.** `ruff check .` clean; mypy no issues (119 files); first run: SQLite 1 failed, 659 passed; PostgreSQL 1 failed,
+789 passed (the contract test above). After adding it: SQLite suite 660 passed, 132 skipped (4 min 6 s); PostgreSQL,
+Cassandra and the identity provider 790 passed, 2 skipped (8 min 35 s); full output saved. `detect_changes`: the route,
+the settings, `InfoDialog`, `PrivacyPage`, `StartPage`; it also listed `start_assessment`, `list_sessions`,
+`idempotency_ttl_minutes` and the tests of the sample labels, which `git diff` shows unchanged (lines moved).

@@ -27,6 +27,10 @@ class Settings(BaseSettings):
     session_encryption_key: str = ""
     # L1b: the key of the one-way code that stands for a conversation in the learning copy (E156).
     learning_code_key: str = ""
+    # E2E1d (E163): who is responsible for the data and the address for questions and complaints, shown in the
+    # privacy details; set in .env by the owner, never written in the repository.
+    privacy_responsible_name: str = ""
+    privacy_contact_email: str = ""
     session_ttl_minutes: int = 1440
     idempotency_ttl_minutes: int = 1440
     # The service deletes conversations older than 30 days by itself, when it starts and then at this interval

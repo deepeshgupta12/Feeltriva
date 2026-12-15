@@ -1831,6 +1831,37 @@
         },
         "description": "M6.4a7 (E157): a person creates their own account with an email address and a password; the address is not confirmed. The account is made at the identity provider, then the sign-in request is finished as signIn does. 409 `account_exists` when the address is in use; 400 `password_not_accepted` when the provider's password rules refuse the password, `address_not_accepted` when it refuses the address."
       }
+    },
+    "/v1/privacy": {
+      "get": {
+        "operationId": "getPrivacy",
+        "summary": "The privacy details",
+        "description": "E2E1d (E166): the privacy details the owner approved, with who is responsible for the data and the address for questions and complaints taken from the service's settings (E163). Read without an account, before signing up. 503 `privacy_details_unavailable` while either setting is missing.",
+        "security": [],
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PrivacyDetails"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The privacy details are not available",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -2747,6 +2778,69 @@
         "required": [
           "sample"
         ]
+      },
+      "PrivacyDetails": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "version",
+          "title",
+          "sections"
+        ],
+        "properties": {
+          "version": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "sections": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "heading",
+                "blocks"
+              ],
+              "properties": {
+                "heading": {
+                  "type": "string"
+                },
+                "blocks": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "kind"
+                    ],
+                    "properties": {
+                      "kind": {
+                        "type": "string",
+                        "enum": [
+                          "paragraph",
+                          "list"
+                        ]
+                      },
+                      "text": {
+                        "type": "string",
+                        "description": "For a paragraph."
+                      },
+                      "items": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        },
+                        "description": "For a list."
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
       }
     },
     "securitySchemes": {

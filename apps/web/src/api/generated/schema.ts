@@ -226,6 +226,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/privacy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The privacy details
+         * @description E2E1d (E166): the privacy details the owner approved, with who is responsible for the data and the address for questions and complaints taken from the service's settings (E163). Read without an account, before signing up. 503 `privacy_details_unavailable` while either setting is missing.
+         */
+        get: operations["getPrivacy"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -465,6 +485,21 @@ export interface components {
         Release: {
             /** @description Whether what is served is sample content. */
             sample: boolean;
+        };
+        PrivacyDetails: {
+            version: string;
+            title: string;
+            sections: {
+                heading: string;
+                blocks: {
+                    /** @enum {string} */
+                    kind: "paragraph" | "list";
+                    /** @description For a paragraph. */
+                    text?: string;
+                    /** @description For a list. */
+                    items?: string[];
+                }[];
+            }[];
         };
     };
     responses: never;
@@ -1947,6 +1982,35 @@ export interface operations {
                 };
             };
             /** @description Assessment unavailable */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+        };
+    };
+    getPrivacy: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PrivacyDetails"];
+                };
+            };
+            /** @description The privacy details are not available */
             503: {
                 headers: {
                     [name: string]: unknown;
