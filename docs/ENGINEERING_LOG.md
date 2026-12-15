@@ -10257,3 +10257,22 @@ English "out of the country": left for a reviewer (E2E1f2b), not changed by hand
 **Tests.** `ruff check .` clean; mypy no issues (121 files). SQLite suite 682 passed, 134 skipped (4 min 15 s);
 PostgreSQL, Cassandra and the identity provider 814 passed, 2 skipped (10 min 8 s); full output saved. The local
 database migrated to 0029.
+
+### E2E1c1 (continued) — The everyday words written for the rest of the symptoms
+
+**Why.** The owner added credit with a limit of $20 for this, E2E1f2 and their testing, and asked to continue. The run of
+2026-12-14 had stopped at 48 of 933 when the credit ran out.
+
+**How the money was held to a limit.** The command was run unchanged (`plain_words.run`) from a script outside the
+repository that added up each request's real cost from the provider's own token counts (`AnthropicProvider.calls`, priced
+by `evaluations.language.cost` at the prices of 2026-12-14) and refused to start a batch that could take the spend over
+$8. The vocabulary read back is cached for an hour: one write of 46,590 tokens, then 3,121,530 tokens read from the cache.
+
+**Result.** 102 requests sent, $7.75 (121,293 input, 313,513 output tokens). 840 of 933 details now have everyday words
+(792 written in this run). 93 keep their stored names: two batches were not sent at the cap; one batch's read-back was
+refused (the model named a detail that is not in the vocabulary, so nothing of that batch was kept); the others were set
+aside by the rules or the read-back. Because the script stopped at the cap, the command's list of set-aside wordings
+(`set_aside.json`) was not written for this run. Writing the 93 costs about $0.90; not sent without the owner's word.
+
+**Bundle.** Written again (passes the clinical-mode checks): 648 names and 549 follow-ups changed to everyday words; the
+API restarted on it, `/readyz` ready in clinical mode.
