@@ -402,7 +402,7 @@ function fakeApi(reviewer: string | null = 'tester') {
     decideMany,
     setApplicability: vi.fn(() => Promise.resolve({})),
   };
-  return { api, decide, decideMany, post, requests };
+  return { api, decide, decideMany, post, requests, rows };
 }
 
 function renderLive(route: string, api: LiveReviewApi) {
@@ -700,6 +700,31 @@ describe('the review workspace against the review service', () => {
     const drawer = await screen.findByRole('dialog');
     expect(within(drawer).getAllByText(/sample\.zip\/data\.csv/).length).toBeGreaterThan(0);
     expect(within(drawer).getByText('12')).toBeInTheDocument();
+  });
+
+  it('shows the answer of a fact about an answer and what its share is of (E2E1f1)', async () => {
+    const { api, rows } = fakeApi();
+    rows['/evidence'] = [
+      {
+        evidence_id: 'ev_2',
+        disease: { id: 'dis_flu', term: 'flu' },
+        feature: { id: 'feat_pain', term: 'characterize your pain' },
+        relationship: 'answer_given_in_source_sample',
+        evidence_type: 'dataset_answer_frequency',
+        context: { source: 'sample.zip/train.csv', answer: 'V_20', answer_text: 'sharp', cases_answering_question: 40 },
+        frequency: 0.25,
+        frequency_denominator: 40,
+        review_status: 'pending',
+      },
+    ];
+    renderLive('/review/facts', api);
+
+    const facts = await screen.findByRole('table');
+    expect(within(facts).getByText('An answer counted in a data file')).toBeInTheDocument();
+    expect(within(facts).getByText('characterize your pain, answered “sharp”')).toBeInTheDocument();
+    expect(
+      within(facts).getByText('25.0% of 40 rows with this condition that answered this question'),
+    ).toBeInTheDocument();
   });
 
   it('merges one condition name into another after a note and a second click, and shows a refusal', async () => {

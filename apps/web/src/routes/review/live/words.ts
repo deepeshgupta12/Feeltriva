@@ -92,6 +92,7 @@ export const answerKind = lookup({
 /** Where a fact that links a condition and a symptom comes from. */
 export const factKind = lookup({
   dataset_cooccurrence: 'Counted in a data file',
+  dataset_answer_frequency: 'An answer counted in a data file',
   source_condition_list: 'Listed for the condition by the source',
   narrative_lexical_mention: 'Mentioned in a text about the condition',
   reviewed_claim: 'From a list item a reviewer approved',

@@ -179,6 +179,7 @@ uv run python -m feeltriva_ingestion load-release    # trace archive 15 to its s
 uv run python -m feeltriva_ingestion derive-meanings # proposed kind and zero meaning per column, pending review (about 20 s)
 uv run python -m feeltriva_ingestion load-answers    # the answers behind archive 15's questions that are not yes/no, from the source release (first run about 80 min)
 uv run python -m feeltriva_ingestion load-conditions # what the source release lists per condition: symptoms, antecedents, severity, ICD-10; all pending (1 – 3 min)
+uv run python -m feeltriva_ingestion link-answers   # E2E1f1: how often each answer of the 15 questions with several answers was given per condition, train set only; all pending (about 2 – 4 min; run load-answers first)
 uv run python -m feeltriva_ingestion link-vocabularies # candidate ICD-11 and LOINC codes, from the saved answers; sends nothing (seconds). With --online it asks WHO for what is not saved (a first run about 40 min)
 uv run python -m feeltriva_ingestion link-ontologies   # candidate HPO and MONDO terms from two local files; nothing leaves this machine (about 15 s)
 uv run python -m feeltriva_ingestion import-identifiers # SNOMED CT and ICD-11 identifiers that MONDO marks equivalent, from the saved answers; sends nothing. With --online it asks WHO for what is not saved (a first run about 4 min)

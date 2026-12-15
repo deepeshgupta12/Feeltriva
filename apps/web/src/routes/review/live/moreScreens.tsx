@@ -205,7 +205,9 @@ function howOften(item: ReviewItem): string {
   if (Number.isNaN(share)) {
     return 'Not counted';
   }
-  return `${(share * 100).toFixed(1)}% of ${field(item, 'frequency_denominator') || 'the'} rows with this condition`;
+  // E2E1f1: a fact about an answer counts the rows with the condition that answered the question.
+  const answered = field(part(item, 'context'), 'cases_answering_question') ? ' that answered this question' : '';
+  return `${(share * 100).toFixed(1)}% of ${field(item, 'frequency_denominator') || 'the'} rows with this condition${answered}`;
 }
 
 const FACTS: ListScreen = {
@@ -226,16 +228,20 @@ const FACTS: ListScreen = {
     {
       param: 'evidence_type',
       label: 'Where it comes from',
-      options: ['dataset_cooccurrence', 'source_condition_list', 'narrative_lexical_mention', 'reviewed_claim'].map(
-        (value) => ({ value, label: factKind(value) }),
-      ),
+      options: [
+        'dataset_cooccurrence',
+        'dataset_answer_frequency',
+        'source_condition_list',
+        'narrative_lexical_mention',
+        'reviewed_claim',
+      ].map((value) => ({ value, label: factKind(value) })),
     },
   ],
   titleOf: (item) =>
-    `${field(part(item, 'disease'), 'term')} and ${field(part(item, 'feature'), 'term')}${field(part(item, 'context'), 'source') ? ` (${field(part(item, 'context'), 'source')})` : ''}`,
+    `${field(part(item, 'disease'), 'term')} and ${itemOf(item)}${field(part(item, 'context'), 'source') ? ` (${field(part(item, 'context'), 'source')})` : ''}`,
   columns: [
     { heading: 'Condition', cell: (item) => field(part(item, 'disease'), 'term') },
-    { heading: 'Symptom or other item', cell: (item) => field(part(item, 'feature'), 'term') },
+    { heading: 'Symptom or other item', cell: itemOf },
     { heading: 'Where it comes from', cell: (item) => factKind(field(item, 'evidence_type')) },
     { heading: 'Data file', cell: (item) => field(part(item, 'context'), 'source') || 'Not recorded' },
     { heading: 'How often in that data file', cell: howOften },
@@ -244,7 +250,7 @@ const FACTS: ListScreen = {
     const context = part(item, 'context');
     return [
       { label: 'Condition', value: field(part(item, 'disease'), 'term') },
-      { label: 'Symptom or other item', value: field(part(item, 'feature'), 'term') },
+      { label: 'Symptom or other item', value: itemOf(item) },
       { label: 'Where it comes from', value: factKind(field(item, 'evidence_type')) },
       { label: 'Data file', value: field(context, 'source') || 'Not recorded' },
       { label: 'How often in that data file', value: howOften(item) },
@@ -497,4 +503,10 @@ export function LiveMorePage() {
       </ul>
     </div>
   );
+}
+
+/** The item of a fact, with the answer when the fact is about an answer to a question (E2E1f1). */
+function itemOf(item: ReviewItem): string {
+  const answer = field(part(item, 'context'), 'answer_text');
+  return `${field(part(item, 'feature'), 'term')}${answer ? `, answered “${answer}”` : ''}`;
 }

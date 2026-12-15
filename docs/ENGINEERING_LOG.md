@@ -10172,3 +10172,45 @@ contract; `getPrivacy` was not yet in it: 1 failed in both suites. Added to the 
 Cassandra and the identity provider 790 passed, 2 skipped (8 min 35 s); full output saved. `detect_changes`: the route,
 the settings, `InfoDialog`, `PrivacyPage`, `StartPage`; it also listed `start_assessment`, `list_sessions`,
 `idempotency_ttl_minutes` and the tests of the sample labels, which `git diff` shows unchanged (lines moved).
+
+### E2E1f1 — The answers of the questions with several answers, counted per condition (E167)
+
+**Why.** The owner approved the design of E2E1f on 2026-12-15 ("your proposal looks fine") and set the two privacy
+settings; the API was restarted and `GET /v1/privacy` now answers 200 with the approved text, both placeholders filled
+(checked without printing them). E2E1f was split into E2E1f1 (the counts), E2E1f2 (the wording) and E2E1f3 (asking and
+using them); this entry is E2E1f1 only. The indexed commit before it is `4adae00` (E2E1d, CI passed).
+
+**Measured first.** The 15 questions with several answers are each mapped twice (archive 15's `train.csv` and
+`test.csv`). Their answers: 3,861,347 of the publisher's train set, 1,576,327 of its validation set, 1,589,199 of its test
+set. The places of the body offered by four of them are 165; the source's English answers of "Characterize your pain:"
+are translations such as "heartbreaking" and "haunting"; the scales 0 to 10 carry no words. Both are for E2E1f2.
+
+**Built.** `feeltriva_ingestion link-answers` (`answer_links.py`): for each question, answer and condition of the train
+set, the cases that gave the answer and the condition's cases that answered the question, stored as one pending fact of
+the data file (`dataset_answer_frequency`, relationship `answer_given_in_source_sample`, the whole-file record of the
+source as provenance), the publisher's default answer marked; insert-only. A check compares the pairs counted with the
+facts stored, the answers counted with the cases in the facts, and reports any case without exactly one condition. Review
+workspace, "Facts from the data files": the new type in plain words, a filter choice, the answer beside the symptom
+("characterize your pain, answered “sharp”"), and the share "of the rows with this condition that answered this question".
+
+**Impact.** `_possible_explanations` (for a guard that would keep an approved fact of this type out of the bundle): HIGH,
+one direct caller (`_assemble`) on every path that writes or previews the bundle. The guard was left out instead: a
+pending fact reaches no bundle, E2E1f3 changes the bundle in any case, and E167 records that none is to be approved
+before it (nor entered by `list_approval --approve` unless the approval names them). `feeltriva_ingestion.__main__.main`,
+`howOften`, `factKind`, `FACTS`: LOW. The service's list of facts already sends each fact's stored details; no change.
+
+**Tests first.** `tests/ingestion/test_answer_links.py` (the gaps reported; on PostgreSQL with the crafted release: only
+the train set's answer is counted, the validation and test answers are not; the stored fact; a second run inserts none)
+failed at collection (no module); the web test (the answer and its share on the facts screen) failed; both then passed.
+
+**Bug during the work (fixed before commit).** The first PostgreSQL run of the new test failed: psycopg could not tell the
+type of the split passed into `jsonb_build_object` ("could not determine data type of parameter"). Cast to text.
+
+**Run on the real data** (local PostgreSQL only, nothing sent): 3,861,347 answers, 1,695 facts over 15 questions and 49
+conditions, 212 of them the publisher's default answer, all pending, no difference (128 s); a second run inserted 0.
+Example: spontaneous pneumothorax, of 3,291 train cases with a pain, 76.8 % "a knife stroke", 76.4 % "breast(R)".
+
+**Tests.** `ruff check .` clean; mypy no issues (120 files); web: typecheck, lint, format, 245 tests and the build pass.
+SQLite suite 661 passed, 133 skipped (4 min 11 s); PostgreSQL, Cassandra and the identity provider 792 passed, 2 skipped
+(11 min 1 s); full output saved. `detect_changes`: the ingestion command's `main`, `FACTS`, `howOften`, `factKind`, the
+test helper `fakeApi` and the documents; it also listed `apps/web/README.md`, which `git diff` shows unchanged.
