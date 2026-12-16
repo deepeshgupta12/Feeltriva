@@ -16,6 +16,7 @@ from .conversations_cassandra import CassandraConversationStore
 from .conversations_memory import MemoryConversationStore
 from .crypto import FieldCipher
 from .db import Database
+from .ordering_model import OrderingModel
 from .rate_limit import RateLimiter
 from .review import KnowledgeService, ReviewService
 from .service import AssessmentService
@@ -73,6 +74,7 @@ def build_container(settings: Settings, db: Database | None = None) -> Container
         evidence=BundleEvidenceProvider(bundle, clinical_mode=clinical),
         # The Anthropic provider also writes explanations (M5.3); the mock writes none.
         explainer=cast(Explainer, extractor) if settings.llm_provider == "anthropic" else None,
+        ordering=ordering_model(settings, db),
     )
     return Container(
         settings,
@@ -131,3 +133,20 @@ def build_extractor(settings: Settings) -> Extractor:
         max_retries=settings.llm_max_retries,
     )
     return AnthropicProvider(config)  # raises ProviderNotAllowed (a RuntimeError) when a setting is missing
+
+
+def ordering_model(settings: Settings, db: Database) -> OrderingModel | None:
+    """E2E1f3c2 (E171): the classifier that orders possible explanations a person's details tie, when one is named;
+    its labels are resolved through the current mapping release. A file that does not check stops the service."""
+    if not settings.ordering_model_path:
+        return None
+    from . import publishing
+    from .models import PublishedMapping
+    from .ordering_model import load
+
+    with db.transaction(None) as tx:
+        mapping = publishing.current(tx, PublishedMapping)
+        if mapping is None:
+            raise RuntimeError("ORDERING_MODEL_PATH needs a current mapping release to resolve the model's labels")
+        content = mapping.content
+    return load(settings.ordering_model_path, settings.ordering_model_sha256, content)

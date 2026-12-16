@@ -10467,3 +10467,54 @@ PostgreSQL, Cassandra and the identity provider 830 passed, 2 skipped (8 min 59 
 
 **Bugs.** None in the code. Two test runs failed before passing: the card's sentence said "none is a probability", which
 the test did not find; the sentence now says "a score is not a probability of a disease".
+
+### E2E1f3c2 — The classifier orders the possible explanations a person's details tie (E171, E172)
+
+**Why.** The owner's word: "Next: E2E1f3c2, serving it. - continue with this", with written feedback that asked to
+establish first how the whole system handles all 750 conditions. Asked the order, the owner chose "E2E1f3c2 now"; the
+feedback is decision E172 and the new sub-steps E2E1g1 to E2E1g6 of the plan, urgency first. The indexed commit before it
+is `0f0502c` (E2E1f3c1, CI passed). Nothing was sent to any outside service.
+
+**Built.** `ordering_model` (new): `OrderingModel.row` (the person's confirmed details only: a detail they have 1, an
+answered question 0 in its other answers' columns and 1 in the answers given, its item 1; a "no" and everything unsaid
+unknown; sex unknown; age as given; None when nothing the model reads is known), `OrderingModel.order` (within each group
+of matches with the same number of matching details, the conditions it knows are put in its order among the places they
+hold, merged labels adding up; the others keep their places; nothing known, nothing changed), `load` (the SHA-256 checked
+before the file is read, since reading it runs code; every label must resolve to exactly one condition through the current
+mapping release). Settings `ORDERING_MODEL_PATH` and `ORDERING_MODEL_SHA256` (a path without a 64-character checksum is
+refused). `container.ordering_model` loads it with the current mapping release; `ServiceCore` takes `ordering`;
+`assess_session` orders the matches with it; `versions.model` (already in the contract) names the run. No score is shown.
+
+**Impact.** `assess_session`, `build_container`: LOW. `ServiceCore`: MEDIUM (6, the service classes; an optional
+argument). `Settings`: **HIGH** (22 readers); reported to the owner before the edit with the plan: two optional settings,
+empty by default, no existing reader changed; the full suites ran with them empty. `detect_changes`: critical through
+`build_container` and the start-up flows; `_idempotent`, `is_local`, `get_settings`, `raw_prompt_logging` listed from the
+line shift; `git diff` holds only the intended lines (one line replaced: `model=None`).
+
+**Tests.** Written before the code (not run before it): `tests/unit/test_ordering_model.py` (the row: present, "no" and
+unconfirmed, a choice, a scale's number, age, sex never read, nothing known; the order: the more matching condition never
+moved, the known ones reordered in their places, the unknown one in place, merged labels added, nothing known nothing
+changed; the load: checksum, a label resolving to none or to two conditions; the settings). Written after the code:
+through the API (two conditions tied, a stand-in model prefers the second: given first; `versions.model` names the run;
+no score in the result).
+
+**On the real files** (offline): the model of run `2f49a2a9e1d75fad` loads with the current mapping release; its 49
+labels resolve to 49 conditions, 23 of them possible explanations. On 25 invented people with a result (4 details each
+drawn from those the model and the bundle share), the model changed the order of one (croup before bronchitis, both with 3
+matching details); the answer "like a knife stabbing" changed none further. The API restarted in clinical mode with the
+model switched on: ready.
+
+**Tests.** `ruff check .` clean; mypy no issues (125 files). SQLite suite 703 passed, 134 skipped (4 min 11 s).
+PostgreSQL, Cassandra and the identity provider, first run: 834 passed, 1 failed, 2 skipped (11 min 3 s): the Cassandra
+test of the conversation schema timed out connecting to the node (`NoHostAvailable`, a schema read timed out); that
+file alone then 5 passed; the full suite run again (below). Full output of both runs saved.
+Second full run: 835 passed, 2 skipped (9 min 28 s).
+
+**Bugs.** None found in the code. The Cassandra timeout is logged as an intermittent failure of the test node; it did not
+recur.
+
+**Limits.** The model knows 49 conditions, 23 of them possible explanations (E172: the other 26 have no reviewed
+description); it acts only where two or more of them tie on matching details, which happened for 1 of 25 invented people.
+Its cases are simulated and it has no test result (E141). To switch it on, the API is started with
+`ORDERING_MODEL_PATH` and `ORDERING_MODEL_SHA256`; scikit-learn and joblib come from the "training" dependency group,
+which `uv sync` installs by default.

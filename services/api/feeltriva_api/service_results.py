@@ -77,6 +77,8 @@ class ResultOperations(ServiceCore):
                 confirmed = self._facts(current, session.demographics, confirmed_only=True)
                 try:
                     matches = self._candidates.candidates(confirmed)
+                    if self._ordering is not None:  # E171: within ties on matching details only, in place
+                        matches = self._ordering.order(matches, current, session.demographics)
                     found = self._evidence.get_many(sorted({e for m in matches for e in m.evidence_ids}))
                 except Exception as exc:  # provider outage: abstain, never guess
                     raise ProviderFailure() from exc
@@ -142,7 +144,7 @@ class ResultOperations(ServiceCore):
                 versions=sc.Versions(
                     knowledge=self._bundle.knowledge_version,
                     rules=self._bundle.rules_version,
-                    model=None,
+                    model=self._ordering.run_id if self._ordering is not None else None,
                     prompt=self._extractor.version,
                 ),
                 evidence=evidence,

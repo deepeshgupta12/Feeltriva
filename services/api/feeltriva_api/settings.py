@@ -102,6 +102,10 @@ class Settings(BaseSettings):
     rerank_model_id: str = ""
     embedding_data_terms_record: str = ""
     rule_bundle_path: str = ""
+    # E2E1f3c2 (E171): the classifier that orders possible explanations a person's details tie; off when empty. The file
+    # (outside Git) is read only when its SHA-256 is this one.
+    ordering_model_path: str = ""
+    ordering_model_sha256: str = ""
     allow_external_health_data_processing: bool = False
     raw_prompt_logging: bool = False
 
@@ -140,6 +144,8 @@ class Settings(BaseSettings):
             )
         if self.conversation_store == "memory" and self.app_env != "test":
             raise ValueError("CONVERSATION_STORE=memory keeps nothing and is only permitted in tests")
+        if self.ordering_model_path and len(self.ordering_model_sha256) != 64:
+            raise ValueError("ORDERING_MODEL_PATH needs ORDERING_MODEL_SHA256, the file's SHA-256")
         if self.clinical_mode_enabled and not self.rule_bundle_path:
             raise ValueError("clinical mode requires RULE_BUNDLE_PATH pointing at an approved release bundle")
         return self

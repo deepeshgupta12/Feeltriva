@@ -183,3 +183,39 @@ def test_a_place_said_in_the_persons_own_words_is_kept_as_the_places_it_names(se
     (kept,) = [o for o in answered.json()["observations"] if o["feature_id"] == "fx.signal_epsilon"]
     assert (kept["presence"], kept["value"], kept["value_label"], kept["raw_phrase"]) == (
         "present", ["V_2"], "left knee", "the left knee, mostly")  # fmt: skip
+
+
+def test_the_classifier_reorders_the_conditions_it_knows_among_those_tied_and_is_named(settings, db, api: Api):
+    """E2E1f3c2 (E171): two possible explanations match the same details; the stand-in classifier prefers the second,
+    so it is given first; the result names the model's run and shows no score."""
+    import numpy as np
+    from feeltriva_api.ordering_model import OrderingModel
+
+    class StandIn:
+        classes_ = np.arange(2)
+
+        def predict_proba(self, X):
+            return np.array([[0.2, 0.8]])
+
+    container = build_container(settings, db)
+    service = container.assessments
+    tied = [
+        _condition("first by name", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma"),
+        _condition("second by name", "fx.signal_alpha", "fx.signal_beta", "fx.signal_gamma"),
+    ]
+    bundle = service._bundle.model_copy(update={"candidates": tied, "evidence": CITED})
+    service._bundle = bundle
+    service._candidates = BundleCandidateProvider(bundle, clinical_mode=True)
+    service._evidence = BundleEvidenceProvider(bundle, clinical_mode=True)
+    served = Api(TestClient(create_app(settings, container), raise_server_exceptions=False), subject=api.subject)
+    _, before = _to_result(served, text="I have alpha and gamma")
+    assert [c["name"] for c in before["candidates"]] == ["first by name", "second by name"]
+    assert before["versions"]["model"] is None
+    service._ordering = OrderingModel(
+        run_id="run-stand-in", model=StandIn(), items=["fx.signal_alpha"], answer_columns=[], has_age=False, width=1,
+        disease_of_label={0: "first by name", 1: "second by name"},
+    )  # fmt: skip
+    _, after = _to_result(served, text="I have alpha and gamma")
+    assert [c["name"] for c in after["candidates"]] == ["second by name", "first by name"]
+    assert after["versions"]["model"] == "run-stand-in"
+    assert "0.8" not in str(after) and "score" not in str(after)  # no score is shown
