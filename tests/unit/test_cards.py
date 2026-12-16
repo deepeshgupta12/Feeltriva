@@ -116,3 +116,27 @@ def test_a_learning_curve_goes_on_where_it_stopped_and_takes_the_full_point_from
         "from": "the run itself",
     }
     assert json.loads(cache.read_text()) == curve
+
+
+def test_the_model_served_to_order_says_so_with_what_it_does_on_few_details_and_that_it_has_no_test(tmp_path):
+    """E2E1f3c1 (E171): the owner chose to serve a model to order possible explanations only; its card says so, that
+    it has no test result (E141), that its cases are simulated, and how it does with few details known (validation)."""
+    import json
+
+    from feeltriva_training import few_details
+
+    views, runs, reports, out = tmp_path / "views", tmp_path / "runs", tmp_path / "reports", tmp_path / "cards"
+    views.mkdir()
+    _views(views)
+    records = train.run(views, sources=["archive 14"], models=["gradient_boosted_trees"], output=runs, missing="unknown",
+                        say=lambda _: None)  # fmt: skip
+    run_id = records[0]["run_id"]
+    found = few_details.measure(views, run_id, runs, sample=50)
+    assert set(found) >= {"kept_3", "kept_5", "kept_10", "kept_all", "most_common_label_top1"}
+    assert found["partition"] == "validation"
+    (runs / f"few-details-{run_id}.json").write_text(json.dumps(found))
+    cards.write_cards(views, runs, reports, out, served={run_id: "E171"})
+    text = (out / f"{cards.card_stem(records[0])}.md").read_text()
+    assert "Served to order possible explanations only (E171)" in text
+    assert "no test result" in text and "simulated" in text and "not a probability" in text
+    assert "with 3 things said" in text

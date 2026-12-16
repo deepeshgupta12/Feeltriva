@@ -271,6 +271,12 @@ Measures only, no case; not a clinical result. SVG and PNG in [`docs/images/m4/`
 `python -m feeltriva_training.figures` and drawn to PNG by `pnpm figures:png ../../docs/images/m4` (in `apps/web`).
 Archive 15's cases are simulated by their publisher.
 
+The owner chose to serve one archive-15 model (run `2f49a2a9e1d75fad`, gradient boosted trees with unsaid details left
+unknown) to order possible explanations only, from E2E1f3c2 on (E171): never shown, not a probability, measured on
+validation only. With few details known it is right first 40 % of the time with 3, 55 % with 5 and 80 % with 10
+(`python -m feeltriva_training.few_details --views data/derived/m4_3/<manifest> --run <run_id>`; its card is
+[`docs/model_cards/archive-15--gradient_boosted_trees--unknown.md`](docs/model_cards/archive-15--gradient_boosted_trees--unknown.md)).
+
 ![Validation: first choice right, by source and model](docs/images/m4/validation-top1-by-model.png)
 
 ![Test: first choice right, chosen model against the most common label, with 95 % intervals](docs/images/m4/test-top1-with-intervals.png)

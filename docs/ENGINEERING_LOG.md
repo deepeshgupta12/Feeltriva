@@ -10422,3 +10422,48 @@ PostgreSQL, Cassandra and the identity provider 828 passed, 2 skipped (8 min 53 
 **Limits.** The model's reading of a real answer was not measured here (each costs a request; the owner's test does it,
 about $0.02 an answer). A place answer is read for places only, not for other symptoms or the urgency rules, as every
 free-text answer since M3. The app's text for a failed reading (503) is its general "service unavailable" text.
+
+### E2E1f3c1 — The classifier to serve, measured on few details (E171)
+
+**Why.** The owner's go-ahead for E2E1f3c and the owner's answers (E171): the answers should change the order through
+a trained classifier ("model dependent", then "Trained classifier"), after the matching details, measured on validation
+only, reordering in place; the owner approves the answer counts. E2E1f3c is split into E2E1f3c1 (this entry: the model
+and its card), E2E1f3c2 (serving it) and E2E1f3c3 (the approval and the suggested places). The indexed commit before it
+is `a8e47b5` (E2E1f3b, CI passed). Nothing was sent to any outside service; no test partition was read.
+
+**What reading the code showed first.** The archive-15 model of M4 (run `0934aa66d110e70a`) was trained with every
+unlisted item read as "no" (`missing="as recorded"`). A person says a handful of things; serving that model would read
+everything unsaid as "no", which the project's instructions forbid ("do not infer absence from unmentioned symptoms").
+M4.4 already has the other reading (`--missing unknown`): an unlisted item stays unknown, an answered question is 0 in
+its other answer columns.
+
+**Run.** `feeltriva_training.train --views data/derived/m4_3/e192bc3db9e002e8 --sources "archive 15" --models
+gradient_boosted_trees --missing unknown`: run `2f49a2a9e1d75fad`, the chosen model's settings, 343,054 training cases,
+1,226.8 s; validation (52,536 cases) first choice right 99.70 %, among the first three 100.00 %, macro F1 0.9966. Model
+file in `data/derived/m4_4/models/` (outside Git).
+
+**Measured on few details** (new `feeltriva_training.few_details`, 5,000 validation cases, seed 42; each case keeps
+only k of its present items and answered questions, a question whole; age kept; sex unknown since the service never reads
+the self-described gender; 25 s): first choice right 39.80 % with 3 things said (among the first three 51.28 %), 55.46 %
+with 5 (70.36 %), 79.88 % with 10 (91.28 %), 99.66 % with everything; always the most common label 8.24 %. Written to
+`data/derived/m4_4/few-details-2f49a2a9e1d75fad.json`.
+
+**Card.** `cards.write_cards` takes the served runs (`SERVED_FOR_ORDERING`, the run with E171) and adds `served_note`:
+served to order only, never shown, not a probability, simulated cases, no test result (E141), and the few-details
+numbers. The cards written again: one new card (`archive-15--gradient_boosted_trees--unknown.md`), every other card
+unchanged. Not calibrated: an order does not change with calibration and no score is shown (offered to the owner as
+part of "Validation only"; left out for that reason, said in the report).
+
+**Impact.** `write_cards`: LOW (1 caller, `main`). New: `few_details` (uses `evaluate.Chosen` and `load_source`
+unchanged). `detect_changes`: low; `main` listed from the line shift, `apps/web/README.md` listed without a diff.
+
+**Tests first** (each failed before the code): `tests/unit/test_few_details.py` (only k things kept, a question whole,
+age kept and sex never read, fewer than k kept whole, nothing unknown filled in, the same seed the same cases);
+`tests/unit/test_cards.py` (an invented run trained with unknown cells, measured on few details, its card says it is
+served to order only, has no test result, is simulated, is not a probability, with the numbers).
+
+**Tests.** `ruff check .` clean; mypy no issues (124 files). SQLite suite 698 passed, 134 skipped (4 min 2 s);
+PostgreSQL, Cassandra and the identity provider 830 passed, 2 skipped (8 min 59 s); full output saved.
+
+**Bugs.** None in the code. Two test runs failed before passing: the card's sentence said "none is a probability", which
+the test did not find; the sentence now says "a score is not a probability of a disease".

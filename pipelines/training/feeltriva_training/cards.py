@@ -324,7 +324,9 @@ def model_card(
     return "\n".join(lines) + "\n"
 
 
-def write_cards(views: Path, runs: Path, reports: Path, out: Path, curves: bool = True) -> list[dict[str, Any]]:
+def write_cards(
+    views: Path, runs: Path, reports: Path, out: Path, curves: bool = True, served: dict[str, str] | None = None
+) -> list[dict[str, Any]]:
     out.mkdir(parents=True, exist_ok=True)
     records = [json.loads(p.read_text()) for p in sorted((runs / "runs").glob("*.json"))]
     decisions = []
@@ -379,7 +381,11 @@ def write_cards(views: Path, runs: Path, reports: Path, out: Path, curves: bool 
                 )
                 charts.append(f"{stem}--learning-curve.svg")
             decisions.append({"source": record["source"], "model": record["model"], **(decision or {})})
-        (out / f"{stem}.md").write_text(model_card(record, report, decision, curve, charts))
+        text = model_card(record, report, decision, curve, charts)
+        decided = (SERVED_FOR_ORDERING if served is None else served).get(record["run_id"])
+        if decided is not None:
+            text += served_note(decided, runs / f"few-details-{record['run_id']}.json")
+        (out / f"{stem}.md").write_text(text)
     return decisions
 
 
@@ -397,6 +403,34 @@ def main() -> int:
             + (f" ({'; '.join(d['reasons_it_is_not'])})" if d["reasons_it_is_not"] else "")
         )
     return 0
+
+
+# E2E1f3c1 (E171): the run the owner chose to serve to order possible explanations only, with the decision that says so.
+SERVED_FOR_ORDERING: dict[str, str] = {"2f49a2a9e1d75fad": "E171"}  # archive 15, trees, unknown cells unknown
+
+
+def served_note(decision: str, few: Path) -> str:
+    """What the card of a served model says of its use, and how it does with few details known."""
+    lines = [
+        "",
+        f"## Served to order possible explanations only ({decision})",
+        "",
+        "The owner chose to serve this model in the assessment service. It orders only the conditions it knows among "
+        "possible explanations that match the same number of a person's details, within the places they already hold. "
+        "No score of it is shown to anyone; a score is not a probability of a disease. Its cases are simulated (E55): a "
+        "result on them is not a result on people. Measured on validation only: the test partition was read once for "
+        "the model chosen before (E141), so this model has no test result.",
+    ]
+    if few.exists():
+        f = json.loads(few.read_text())
+        lines += [
+            "",
+            f"With few details known ({f['cases']} validation cases, sex unknown, age kept): first choice right "
+            + ", ".join(f"{_pct(f[f'kept_{k}']['top1'])} with {k} things said" for k in (3, 5, 10))
+            + f", {_pct(f['kept_all']['top1'])} with everything said; always the most common label "
+            f"{_pct(f['most_common_label_top1'])}.",
+        ]
+    return "\n".join(lines) + "\n"
 
 
 if __name__ == "__main__":
