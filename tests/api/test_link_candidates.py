@@ -151,3 +151,35 @@ def test_a_question_with_several_answers_follows_its_detail_and_its_answer_is_ke
     assert served.next_question(sid, session["observation_version"]).status_code == 204
     result = served.assess(session["session_id"], session["observation_version"]).json()
     assert [c["name"] for c in result["candidates"]] == ["Illustrative linked possibility"]
+
+
+def test_a_place_said_in_the_persons_own_words_is_kept_as_the_places_it_names(settings, db, api: Api):
+    """E2E1f3b (E170): a question asking where is answered in the person's words, read as the places it lists (here by
+    the stand-in reader, which sends nothing); words naming no place are refused with nothing stored."""
+    from feeltriva_clinical.bundle import Question
+
+    container = build_container(settings, db)
+    service = container.assessments
+    where = Question(
+        question_id="choice.fx.signal_epsilon", feature_id="fx.signal_epsilon", wording="Where is alpha?",
+        answer_schema={"type": "free_text", "allow_not_sure": True, "options": [
+            {"value": "V_1", "label": "right knee"}, {"value": "V_2", "label": "left knee"},
+            {"value": "V_123", "label": "nowhere"}]},
+        option_presence={"V_123": "absent"}, applicability={"op": "present", "feature": "fx.signal_alpha"},
+        narrows=True, status="approved",
+    )  # fmt: skip
+    service._bundle = service._bundle.model_copy(update={"questions": [*service._bundle.questions, where]})
+    served = Api(TestClient(create_app(settings, container), raise_server_exceptions=False), subject=api.subject)
+    session = served.start({"age_years": 30}).json()
+    session = served.confirm_all(served.text(session["session_id"], 0, "I have alpha").json())
+    sid = session["session_id"]
+    while (asked := served.next_question(sid, session["observation_version"]).json())["question_id"] in DEFAULT_ANSWERS:
+        answer = DEFAULT_ANSWERS[asked["question_id"]]
+        session = served.answer(sid, session["observation_version"], asked["question_id"], answer).json()
+    assert asked["question_id"] == "choice.fx.signal_epsilon"
+    refused = served.answer(sid, session["observation_version"], asked["question_id"], "on my elbow")
+    assert (refused.status_code, refused.json()["code"]) == (422, "place_not_understood")
+    answered = served.answer(sid, session["observation_version"], asked["question_id"], "the left knee, mostly")
+    (kept,) = [o for o in answered.json()["observations"] if o["feature_id"] == "fx.signal_epsilon"]
+    assert (kept["presence"], kept["value"], kept["value_label"], kept["raw_phrase"]) == (
+        "present", ["V_2"], "left knee", "the left knee, mostly")  # fmt: skip

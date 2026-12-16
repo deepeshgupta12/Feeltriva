@@ -412,7 +412,7 @@ def source_questions(mapping: dict[str, Any]) -> dict[str, str]:
 # E2E1f3a (E169): what the published mapping says a 1 means in a column of a question with several answers.
 ANSWER_RECORDED = "an answer was recorded"
 CHOICE_TYPES = {"one_of_several": "single_choice", "several_of_several": "multiple_choice"}
-PLACES_OVER = 100  # a question that asks where on the body (165 places) is answered in a person's words: E2E1f3b
+PLACES_OVER = 100  # a question that asks where on the body (165 places) is answered in a person's words (E2E1f3b)
 
 
 def answered_only(mapping: dict[str, Any]) -> set[str]:
@@ -429,9 +429,9 @@ def answered_only(mapping: dict[str, Any]) -> set[str]:
 def _choice_questions(rows: list[ChoiceWords], mapping: dict[str, Any], known: set[str]) -> list[Question]:
     """E2E1f3a (E169): each question with several answers that its source asks after a detail, in its stored wording,
     asked once that detail is there. Its choices are the source's answers in their everyday words, the source's default
-    answer ("none of these", "no") meaning the detail is not there; a scale is a number between the source's own ends.
-    Not served: a question asking where on the body (E2E1f3b), one that follows no other, one with an answer that has
-    no words."""
+    answer ("none of these", "no", "nowhere") meaning the detail is not there; a scale is a number between the source's
+    own ends; a question asking where on the body is answered in the person's words, read as the places it lists
+    (E2E1f3b, `place_answers`). Not served: one that follows no other, one with an answer that has no words."""
     dictionaries: dict[str, dict[str, Any]] = {}
     for column in sorted(mapping["feature_mappings"], key=lambda c: c["mapping_id"]):
         dictionary = (column.get("details") or {}).get("source_dictionary") or {}
@@ -443,15 +443,14 @@ def _choice_questions(rows: list[ChoiceWords], mapping: dict[str, Any], known: s
         if dictionary is None or row.follows is None or not {row.feature_id, row.follows} <= known:
             continue
         values, words = dictionary.get("values") or {}, row.answers or {}
-        if len(values) > PLACES_OVER:
-            continue
         presence: dict[str, str] = {}
         if not any(values.values()):  # a scale: the publisher gives numbers and no words
             ends = sorted(int(value) for value in values)
             schema = {"type": "number", "min": ends[0], "max": ends[-1]}
         elif set(values) <= set(words):
             options = [{"value": code, "label": words[code]} for code in values]
-            schema = {"type": CHOICE_TYPES[dictionary["answer_type"]], "options": options}
+            kind = "free_text" if len(values) > PLACES_OVER else CHOICE_TYPES[dictionary["answer_type"]]
+            schema = {"type": kind, "options": options}
             default = str(dictionary.get("default_value"))
             presence = {default: "absent"} if default in values else {}
         else:

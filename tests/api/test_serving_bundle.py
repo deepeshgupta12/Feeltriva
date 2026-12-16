@@ -627,8 +627,9 @@ def test_a_detail_is_shown_in_its_everyday_words_and_keeps_its_stored_name_for_r
 def test_the_questions_with_several_answers_follow_their_detail_and_an_answer_counts_for_no_condition_yet(world):
     """E2E1f3a (E169): a question with several answers is served in its reviewed wording, asked after the detail its
     source asks it after; choices as the source's answers in their everyday words, the source's default answer meaning
-    the detail is not there; a scale as a number between the source's own ends. A place (E2E1f3b) and a question that
-    follows no other are not served yet. A column whose 1 means only that an answer was recorded links no condition."""
+    the detail is not there; a scale as a number between the source's own ends; a place of the body as the person's own
+    words, read as the places listed (E2E1f3b). A question that follows no other is not served. A column whose 1 means
+    only that an answer was recorded links no condition."""
     db = world
     from feeltriva_api.models import ChoiceWords, Disease, FeatureMapping, Source
 
@@ -640,14 +641,14 @@ def test_the_questions_with_several_answers_follow_their_detail_and_an_answer_co
         "strength": ({"code": "E_56", "answer_type": "one_of_several", "default_value": 0,
                       "values": {str(n): "" for n in range(11)}}, answered),
         "where": ({"code": "E_55", "answer_type": "several_of_several", "default_value": "V_123",
-                   "values": {f"V_{n}": f"place {n}" for n in range(101)}}, answered),
+                   "values": {**{f"V_{n}": f"place {n}" for n in range(100)}, "V_123": "nowhere"}}, answered),
         "trip": ({"code": "E_204", "answer_type": "one_of_several", "default_value": "V_10",
                   "values": {"V_10": "N", "V_9": "Europe"}}, answered),
     }  # fmt: skip
     worded = {
         "kind": ("How would you describe your pain?", {"V_11": "none of these", "V_71": "tearing", "V_181": "burning"}),
         "strength": ("How strong is the pain, from 0 to 10?", {}),
-        "where": ("Where is the pain?", {}),
+        "where": ("Where is the pain?", {**{f"V_{n}": f"spot {n}" for n in range(100)}, "V_123": "nowhere"}),
         "trip": ("Have you travelled abroad?", {"V_10": "no", "V_9": "Europe"}),
     }
     with db.transaction(None, role="migration") as tx:
@@ -702,6 +703,10 @@ def test_the_questions_with_several_answers_follow_their_detail_and_an_answer_co
           {"value": "V_71", "label": "tearing"}, {"value": "V_181", "label": "burning"}], "allow_not_sure": True,
           "help_text": why},
          {"V_11": "absent"}, {"op": "present", "feature": "feat_pain"}, 54, True),
+        ("choice.feat_where", "Where is the pain?",
+         {"type": "free_text", "options": [*({"value": f"V_{n}", "label": f"spot {n}"} for n in range(100)),
+          {"value": "V_123", "label": "nowhere"}], "allow_not_sure": True, "help_text": why},
+         {"V_123": "absent"}, {"op": "present", "feature": "feat_pain"}, 55, True),
         ("choice.feat_strength", "How strong is the pain, from 0 to 10?",
          {"type": "number", "min": 0, "max": 10, "allow_not_sure": True, "help_text": why},
          {}, {"op": "present", "feature": "feat_pain"}, 56, True),

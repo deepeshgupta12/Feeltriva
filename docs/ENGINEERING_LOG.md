@@ -10377,3 +10377,48 @@ being read from the person's message; the model reads it, and that was not measu
 these questions read from a message ("strong pain") is kept as said but no longer moves a condition. The everyday name of
 the intensity question is "strong pain" (E2E1c1), shown beside a number that may be low: a reviewer can change it under
 "Everyday words for symptoms".
+
+### E2E1f3b — The places of the body from the person's own words (E170)
+
+**Why.** The owner's go-ahead ("go ahead"). The design is E168's: the person says where in their own words and the
+model reads it as one or more of the 165 places. The indexed commit before it is `f5e184a` (E2E1f3a, CI passed). Nothing
+was sent to any outside service.
+
+**Built.** Serving bundle (`_choice_questions`): the four questions that ask where (E_55 where the pain is, E_57 where it
+spreads, E_133 where the skin is affected, E_152 where the swelling is) are served as free-text questions carrying their
+165 places in everyday words, asked after their detail as in E2E1f3a, "nowhere" meaning not there. `place_answers`
+(new): `asks_where` and `read`, called in `submit_answer` after the free text is checked: the configured reader reads
+the words as places (the model's `match_places`, one request; the mock's `match_places`, new, finds a place only where its
+words are written and sends nothing; the unavailable stand-in refuses). No place named: 422 `place_not_understood`, a
+request to say it another way, nothing stored; a place with "nowhere": 422; a failed reading: 503
+`place_reading_unavailable`, nothing stored. Kept: the places in the question's order as the value, the person's words
+encrypted as the phrase. `PlaceReader`, a protocol for the reader. No web change: the app shows a text box for a free-text
+question and the service's message for a refused answer.
+
+**Moved to E2E1f3c (E170).** The 4 to 6 places shown under the answer box: what "matters most for the conditions still
+possible" can only come from the answer counts of E2E1f1, which E167 lets be used only once reviewed; none is.
+
+**Impact.** `submit_answer`: LOW (1 caller; the MCP tool passes the answer through to it, and `tests/mcp` pass).
+`MockExtractor`, `UnavailableExtractor`: MEDIUM by count (10 importing files); a method added changes none of them.
+`_choice_questions`: HIGH (the bundle path, as in E2E1f3a): the bundle written again and the API restarted.
+`detect_changes`: low; `EvidenceItem` and `UnavailableExtractor.extract` listed from the line shift, `git diff` holds only
+added lines.
+
+**Tests first** (each failed before the code): `tests/unit/test_place_answers.py` (only a free-text question with places
+is read so; the stand-in reads a place only where its words are written; the places kept in the question's order with
+the person's words; "nowhere" not there; no place, a place with nowhere and a failed reader refused with their codes);
+through the API (asked after its detail; "on my elbow" refused with nothing stored; "the left knee, mostly" kept as
+"left knee" with the person's words); the bundle test of E2E1f3a changed: the place question is now served.
+
+**Real bundle.** 658 questions (654 + the 4 that ask where, each with 165 places, "nowhere" as not there); features,
+rules, possible explanations, evidence, texts and the other questions unchanged. The API restarted on it in clinical
+mode: ready.
+
+**Tests.** `ruff check .` clean; mypy no issues (123 files). SQLite suite 696 passed, 134 skipped (4 min 6 s);
+PostgreSQL, Cassandra and the identity provider 828 passed, 2 skipped (8 min 53 s); full output saved.
+
+**Bugs.** None found.
+
+**Limits.** The model's reading of a real answer was not measured here (each costs a request; the owner's test does it,
+about $0.02 an answer). A place answer is read for places only, not for other symptoms or the urgency rules, as every
+free-text answer since M3. The app's text for a failed reading (503) is its general "service unavailable" text.

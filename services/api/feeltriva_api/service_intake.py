@@ -18,7 +18,7 @@ from feeltriva_clinical import (
 from feeltriva_llm import ExtractionError, MockExtractor, stated_absent
 from feeltriva_llm.grounding import check_reply, said_back
 
-from . import consent
+from . import consent, place_answers
 from . import schemas as sc
 from .auth import Principal
 from .conversations import Change, Replay, StoredAnswer, StoredMessage, StoredObservation, StoredSession
@@ -321,6 +321,10 @@ class IntakeOperations(ServiceCore):
                 )
             except AnswerValidationError as exc:
                 raise ApiError(422, "invalid_answer", f"The answer is not valid for this question: {exc}.") from exc
+            if outcome.raw_phrase and place_answers.asks_where(question.answer_schema):  # E2E1f3b: where, in words
+                outcome = place_answers.read(
+                    self._extractor, question.answer_schema, question.option_presence, outcome.raw_phrase
+                )
             version, stamp = payload.observation_version + 1, self._now()
             change = Change(
                 answers=[

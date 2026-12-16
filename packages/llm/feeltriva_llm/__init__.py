@@ -89,6 +89,13 @@ class MockExtractor:
             observations = [ExtractedObservation(None, start, start + len(stripped), stripped, "uncertain")]
         return ExtractionResult(tuple(observations), self.version)
 
+    def match_places(self, lines: Sequence[str], places: Sequence[Mapping[str, str]]) -> list[set[str]]:
+        """E2E1f3b: the places of the list each line names, where a place's words are written in it (no model)."""
+        return [
+            {p["answer"] for p in places if re.search(rf"(?<![\w-]){re.escape(p['en'])}(?![\w-])", line, re.I)}
+            for line in lines
+        ]
+
 
 class UnavailableExtractor:
     """Stands in for an unconfigured or failing provider."""
@@ -96,6 +103,9 @@ class UnavailableExtractor:
     version = "unavailable"
 
     def extract(self, message: str, vocabulary: list[VocabularyTerm]) -> ExtractionResult:
+        raise ExtractionError("extraction provider is not available")
+
+    def match_places(self, lines: Sequence[str], places: Sequence[Mapping[str, str]]) -> list[set[str]]:
         raise ExtractionError("extraction provider is not available")
 
 
@@ -135,3 +145,9 @@ def stated_absent(message: str, end: int) -> bool:
     it in the same clause ("no fever", "I do not have fever"). A model may only mark a detail absent on such words; a
     hidden instruction to mark everything absent cannot (M5.4, E149)."""
     return _NEGATED.search(message[:end]) is not None
+
+
+class PlaceReader(Protocol):
+    """E2E1f3b: reads where on the body each line says something is, from the places given."""
+
+    def match_places(self, lines: Sequence[str], places: Sequence[Mapping[str, str]]) -> list[set[str]]: ...
