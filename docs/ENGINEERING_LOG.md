@@ -10318,3 +10318,62 @@ skipped (8 min 55 s); full output saved. Browser test of the review workspace (`
 database): first run 21 passed, 1 failed at the same step as in E2E1c2 ("Published lists of names": the list chooser
 not found within 30 s), run straight after the PostgreSQL suite on the same test database; seeded again: 26 passed, 0
 failed. Not explained; seen twice, both on a first run.
+
+### E2E1f3a — The choices and the scales asked after their detail (E169)
+
+**Why.** The owner's go-ahead for E2E1f3 ("go ahead"). E2E1f3 is split into E2E1f3a (choices and scales), E2E1f3b (the
+places of the body, from the person's words) and E2E1f3c (reviewed answer facts in the result); this entry is E2E1f3a
+only. The indexed commit before it is `bce62f3` (E2E1f2b, CI passed). Nothing was sent to any outside service.
+
+**What reading the data showed first.** (1) The publisher's dictionary names, for each question, the question it is
+asked after (`code_question`): E_54 to E_59 after E_53 "Do you have pain somewhere, related to your reason for
+consulting?", E_130 to E_136 after E_129 (the skin), E_152 after E_151 (swelling); E_204 (travel) after itself. It was
+not stored anywhere of ours. (2) The 15 details of these questions were linked to 16 possible explanations as yes/no
+details, by archive 15's columns and by the release's own list of each condition's details; the published mapping says of
+their columns that a 1 means only "an answer was recorded" (M2.13a measured it: travel has a 1 in every case, mostly "N").
+So an answered question, or such a detail read from a message, counted as a symptom that is there. Answering four pain
+questions would have raised those 16 conditions by four, whatever the answers.
+
+**Built.** Migration 0031: `choice_words.follows`, the detail a question is asked after (the source's: not among the
+columns a reviewer may change). `feeltriva_ingestion.choice_words`: `follows` and `store_follows`, run by every
+invocation, offline (14 stored on the real data, travel none; a second run 0). Serving bundle: `answered_only` (the
+details whose columns say "an answer was recorded") links no condition, from any source; `_choice_questions` serves each
+question that follows a detail, in its stored wording (a reviewer's change included), asked once that detail is there:
+choices as the source's answers in their everyday words, the default answer ("none of these", "no") meaning not there,
+"not sure" allowed; a scale as a number between the ends the source lists (0 to 10). Places (E2E1f3b) and travel are not
+served. `built_from.choice_words` names the wordings, so a reviewer's change makes the API refuse an old bundle. Engine:
+`follow_up` asks such a question first, in the publisher's order, once, within the 10 follow-ups. The web app already
+shows multiple and single choices and numbers with "not sure"; no web change.
+
+**Impact.** `follow_up`: LOW (1 caller). `choice_words.main`: LOW. `ChoiceWords`: HIGH by count, but the 23 are files
+importing `models.py`; a nullable column changes neither reader. `_assemble` and `_possible_explanations`: **HIGH**
+(callers `assemble` → `preview`, `verify_serving`, `build_container`, `write`, `main`); reported to the owner before the
+edit with the plan: they all build the one bundle, the file is written again and the API restarted. `detect_changes`:
+critical (the bundle flows), `shown_and_read` and `asked_as` listed from the line shift, `apps/web/README.md` listed
+without a diff; `git diff` holds only the intended lines.
+
+**Tests first** (each failed before the code): the engine (asked first once its detail is there, in order, once, not
+when the detail is not there, within the limit); the bundle (choices with words and the default meaning not there, the
+scale's ends, a place and a question that follows none not served, the answered details linking no condition whether
+from a column or from a source's list, a reviewer's change refusing the old bundle); through the API (asked with its
+choices after the reviewed questions, "none of these" with "tearing" refused, the answer kept in its words "burning,
+tearing", no condition moved by it); the command (the detail each is asked after, stored once); PostgreSQL (a reviewer
+cannot change `follows`). One existing test changed: the bundle preview now names `choice_words` among its parts.
+
+**Real bundle.** Written again: 750 possible explanations as before, none lost; 16 lose the links of these details and
+keep at least 10 each; nothing else in them changed; 654 questions (644 + 10: how the pain feels, how strong, how
+precisely placed, how fast it came, and the skin's colour, peeling, how raised, how painful, larger than 1 cm, how
+itchy); features, rules, evidence and texts unchanged. The API restarted on it in clinical mode: ready.
+
+**Tests.** `ruff check .` clean; mypy no issues (122 files). SQLite suite 689 passed, 134 skipped (4 min 5 s);
+PostgreSQL, Cassandra and the identity provider 821 passed, 2 skipped (9 min 17 s); full output saved.
+
+**Bugs.** One, found on the real data before the commit: the first filter dropped only the archive-15 columns' links,
+and the 16 conditions kept the same details through the release's list of each condition's details; the test now holds
+such a link and the filter is by detail.
+
+**Limits.** Whether the questions appear depends on the detail "pain linked to the problem you're asking about" (E_53)
+being read from the person's message; the model reads it, and that was not measured here (it costs a request). A detail of
+these questions read from a message ("strong pain") is kept as said but no longer moves a condition. The everyday name of
+the intensity question is "strong pain" (E2E1c1), shown beside a number that may be low: a reviewer can change it under
+"Everyday words for symptoms".

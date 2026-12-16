@@ -48,6 +48,10 @@ def test_the_application_reads_the_wording_of_a_question_and_only_a_reviewer_cha
                     tx.execute(text(statement), {"f": feature})
         with db.transaction("a-reviewer", role="reviewer") as tx:
             assert tx.execute(text(CHANGE), {"f": feature}).rowcount == 1
+        # E2E1f3a (migration 0031): which detail a question is asked after is the source's; a reviewer cannot change it.
+        with pytest.raises(DBAPIError, match="permission denied"):
+            with db.transaction("a-reviewer", role="reviewer") as tx:
+                tx.execute(text("UPDATE choice_words SET follows = :f WHERE feature_id = :f"), {"f": feature})
     finally:
         with owner_db.transaction(None, role="migration") as tx:
             tx.execute(text("DELETE FROM choice_words WHERE feature_id = :f"), {"f": feature})

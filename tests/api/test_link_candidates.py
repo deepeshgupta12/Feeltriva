@@ -103,3 +103,51 @@ def test_a_follow_up_narrows_the_possible_explanations(settings, db, api: Api):
     asked = [o for o in session["observations"] if o["feature_id"] == "fx.signal_epsilon"]
     assert [o["presence"] for o in asked] == ["absent"]  # it was asked, and the answer is kept
     assert [c["name"] for c in result["candidates"]] == ["without one", "without two", "with epsilon one"]
+
+
+def test_a_question_with_several_answers_follows_its_detail_and_its_answer_is_kept_in_words(settings, db, api: Api):
+    """E2E1f3a (E169): once alpha is there, the question its source asks after alpha is asked with its choices; the
+    answer is kept with its words and changes no condition by itself (only reviewed answer facts will, E2E1f3c)."""
+    from feeltriva_clinical.bundle import Question
+
+    container = build_container(settings, db)
+    service = container.assessments
+    choice = Question(
+        question_id="choice.fx.signal_epsilon", feature_id="fx.signal_epsilon", wording="How does alpha feel?",
+        answer_schema={"type": "multiple_choice", "allow_not_sure": True, "options": [
+            {"value": "V_1", "label": "none of these"}, {"value": "V_2", "label": "tearing"},
+            {"value": "V_3", "label": "burning"}]},
+        option_presence={"V_1": "absent"}, applicability={"op": "present", "feature": "fx.signal_alpha"},
+        narrows=True, status="approved",
+    )  # fmt: skip
+    bundle = service._bundle.model_copy(
+        update={"candidates": [LINKED], "evidence": CITED, "questions": [*service._bundle.questions, choice]}
+    )
+    service._bundle = bundle
+    service._candidates = BundleCandidateProvider(bundle, clinical_mode=True)
+    service._evidence = BundleEvidenceProvider(bundle, clinical_mode=True)
+    served = Api(TestClient(create_app(settings, container), raise_server_exceptions=False), subject=api.subject)
+    session = served.start({"age_years": 30}).json()
+    session = served.confirm_all(served.text(session["session_id"], 0, "I have alpha and gamma").json())
+    # The reviewed questions come first; then the question with several answers.
+    while (asked := served.next_question(session["session_id"], session["observation_version"]).json())[
+        "question_id"
+    ] in DEFAULT_ANSWERS:
+        answer = DEFAULT_ANSWERS[asked["question_id"]]
+        session = served.answer(session["session_id"], session["observation_version"], asked["question_id"], answer)
+        session = session.json()
+    assert (asked["question_id"], [o["label"] for o in asked["answer_schema"]["options"]]) == (
+        "choice.fx.signal_epsilon", ["none of these", "tearing", "burning"])  # fmt: skip
+    refused = served.answer(session["session_id"], session["observation_version"], asked["question_id"], ["V_1", "V_2"])
+    assert refused.status_code == 422  # "none of these" with "tearing": they contradict each other
+    session = served.answer(session["session_id"], session["observation_version"], asked["question_id"], ["V_3", "V_2"])
+    session = session.json()
+    (kept,) = [o for o in session["observations"] if o["feature_id"] == "fx.signal_epsilon"]
+    assert (kept["presence"], kept["value"], kept["value_label"]) == ("present", ["V_3", "V_2"], "burning, tearing")
+    # Now epsilon is there, the fixture's reviewed question that applies after it is asked; then nothing more.
+    sid = session["session_id"]
+    assert served.next_question(sid, session["observation_version"]).json()["question_id"] == "fx.q.context"
+    session = served.answer(sid, session["observation_version"], "fx.q.context", "prefer_not_to_answer").json()
+    assert served.next_question(sid, session["observation_version"]).status_code == 204
+    result = served.assess(session["session_id"], session["observation_version"]).json()
+    assert [c["name"] for c in result["candidates"]] == ["Illustrative linked possibility"]

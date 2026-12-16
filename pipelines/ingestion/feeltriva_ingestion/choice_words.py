@@ -294,6 +294,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             )
         )
     report = run(db, provider, dictionary, features, conditions, online=args.online)
+    report["follows_stored"] = store_follows(db, follows(dictionary, features))  # sends nothing (E2E1f3a)
     print(json.dumps(report, indent=1))
     if provider is not None:
         print("tokens:", json.dumps(list(provider.calls)))
@@ -301,6 +302,28 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not args.online and report["to_write"]:
         print("run again with --online to write them (only on the owner's instruction)")
     return 0
+
+
+def follows(dictionary: dict[str, dict[str, Any]], features: dict[str, str]) -> dict[str, str | None]:
+    """E2E1f3a (E169): for each question with several answers, the detail of ours the publisher asks it after
+    (`code_question`), or None when it names itself or a question that is not one detail of ours."""
+    found = {}
+    for code, entry in dictionary.items():
+        if entry.get("data_type") == "B" or code not in features:
+            continue
+        parent = entry.get("code_question")
+        found[features[code]] = features.get(parent) if parent and parent != code else None
+    return found
+
+
+def store_follows(db: Database, found: dict[str, str | None]) -> int:
+    """Store beside each stored wording the detail it is asked after; how many rows changed."""
+    changed = 0
+    with db.transaction(None, role="migration") as tx:
+        for row in tx.scalars(select(ChoiceWords).where(ChoiceWords.feature_id.in_(list(found)))):
+            if row.follows != found[row.feature_id]:
+                row.follows, changed = found[row.feature_id], changed + 1
+    return changed
 
 
 if __name__ == "__main__":

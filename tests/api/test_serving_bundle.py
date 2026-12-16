@@ -304,6 +304,7 @@ def test_the_routes_for_the_texts_and_the_serving_bundle_are_for_reviewers_only(
         "response_texts",
         "knowledge_release",
         "plain_words",
+        "choice_words",
     }
 
 
@@ -621,3 +622,95 @@ def test_a_detail_is_shown_in_its_everyday_words_and_keeps_its_stored_name_for_r
     with db.transaction(None, role="migration") as tx:
         assert tx.get(Feature, "feat_coat").preferred_name == "coat"  # the stored name is kept
     serving_bundle.verify_serving(db, bundle)
+
+
+def test_the_questions_with_several_answers_follow_their_detail_and_an_answer_counts_for_no_condition_yet(world):
+    """E2E1f3a (E169): a question with several answers is served in its reviewed wording, asked after the detail its
+    source asks it after; choices as the source's answers in their everyday words, the source's default answer meaning
+    the detail is not there; a scale as a number between the source's own ends. A place (E2E1f3b) and a question that
+    follows no other are not served yet. A column whose 1 means only that an answer was recorded links no condition."""
+    db = world
+    from feeltriva_api.models import ChoiceWords, Disease, FeatureMapping, Source
+
+    answered = {"one_means": "an answer was recorded"}
+    dictionaries = {
+        "pain": ({"code": "E_53", "answer_type": "yes_no", "default_value": 0}, {"one_means": "affirmed"}),
+        "kind": ({"code": "E_54", "answer_type": "several_of_several", "default_value": "V_11",
+                  "values": {"V_11": "NA", "V_71": "heartbreaking", "V_181": "burning"}}, answered),
+        "strength": ({"code": "E_56", "answer_type": "one_of_several", "default_value": 0,
+                      "values": {str(n): "" for n in range(11)}}, answered),
+        "where": ({"code": "E_55", "answer_type": "several_of_several", "default_value": "V_123",
+                   "values": {f"V_{n}": f"place {n}" for n in range(101)}}, answered),
+        "trip": ({"code": "E_204", "answer_type": "one_of_several", "default_value": "V_10",
+                  "values": {"V_10": "N", "V_9": "Europe"}}, answered),
+    }  # fmt: skip
+    worded = {
+        "kind": ("How would you describe your pain?", {"V_11": "none of these", "V_71": "tearing", "V_181": "burning"}),
+        "strength": ("How strong is the pain, from 0 to 10?", {}),
+        "where": ("Where is the pain?", {}),
+        "trip": ("Have you travelled abroad?", {"V_10": "no", "V_9": "Europe"}),
+    }
+    with db.transaction(None, role="migration") as tx:
+        tx.add(Source(source_id="src1", source_name="Invented src1", version="t", sha256="0" * 64))
+        tx.add(Disease(disease_id="dis_a", preferred_name="dis_a condition", status="approved"))
+        for n, (name, (dictionary, meaning)) in enumerate(dictionaries.items()):
+            tx.add(Feature(feature_id=f"feat_{name}", preferred_name=name, kind="symptom", value_type="boolean"))
+            tx.flush()
+            tx.add(FeatureMapping(mapping_id=f"fm_{name}", release_id="map-own", source_id="src1", file_path="f.csv",
+                                  column_index=n, original_term=dictionary["code"], feature_id=f"feat_{name}",
+                                  status="approved",
+                                  transformation={"source_dictionary": dictionary, "meaning": meaning}))  # fmt: skip
+        for name, (question, answers) in worded.items():
+            follows = None if name == "trip" else "feat_pain"
+            tx.add(ChoiceWords(feature_id=f"feat_{name}", question=question, answers=answers, follows=follows,
+                               written_by="stand-in"))  # fmt: skip
+    _publish_rules(db)
+    mapping = _publish_features(db, *NAMES, *dictionaries)
+    _approve_texts(db)
+    evidence = [
+        {"evidence_id": f"ev{n}", "resolves_to": "dis_a", "disease_id": "dis_a", "feature_id": f"feat_{name}",
+         "relationship": "co_occurs_in_source_sample", "source_id": "src1", "statement_id": None}
+        for n, name in enumerate((*NAMES, "pain", "kind", "strength"))
+    ]  # fmt: skip
+    # The source's list of a condition's details names the question too: it links nothing either (the release, src2).
+    evidence.append({**evidence[-1], "evidence_id": "ev_listed", "relationship": "listed_as_symptom_by_source",
+                     "source_id": "src2"})  # fmt: skip
+    statement = {"statement_id": "st_a", "disease_id": "dis_a", "resolves_to": "dis_a", "statement_type": "description",
+                 "text": "Invented description.", "applicability": {}, "expires_at": None,
+                 "sources": [{"source_id": "src1", "text_span": {"file": "d.txt", "char_start": 0}}]}  # fmt: skip
+    with db.transaction(None, role="migration") as tx:
+        tx.add(KnowledgeRelease(release_id="know-own", version="know-own-0", manifest_uri="test://know-own"))
+        tx.flush()
+        tx.add(
+            PublishedKnowledge(
+                release_id="know-own.r1", working_id="know-own", mapping_release=mapping, number=1,
+                content={"statements": [statement], "evidence": evidence, "sources": []}, sha256="sample",
+                published_by="dev-reviewer:someone", is_current=True,
+            )
+        )  # fmt: skip
+    bundle, described_bundle = serving_bundle.assemble(db)
+    assert bundle is not None, described_bundle["problems"]
+    # The pain links the condition; what kind of pain and how strong were only recorded as answered: they link nothing.
+    assert [c.condition_ast["features"] for c in bundle.candidates] == [["feat_coat", "feat_hat", "feat_pain",
+                                                                         "feat_scarf"]]  # fmt: skip
+    why = serving_bundle.WHY_ASKED
+    choices = [q for q in bundle.questions if q.question_id.startswith("choice.")]
+    assert [(q.question_id, q.wording, q.answer_schema, q.option_presence, q.applicability, q.priority, q.narrows)
+            for q in choices] == [
+        ("choice.feat_kind", "How would you describe your pain?",
+         {"type": "multiple_choice", "options": [{"value": "V_11", "label": "none of these"},
+          {"value": "V_71", "label": "tearing"}, {"value": "V_181", "label": "burning"}], "allow_not_sure": True,
+          "help_text": why},
+         {"V_11": "absent"}, {"op": "present", "feature": "feat_pain"}, 54, True),
+        ("choice.feat_strength", "How strong is the pain, from 0 to 10?",
+         {"type": "number", "min": 0, "max": 10, "allow_not_sure": True, "help_text": why},
+         {}, {"op": "present", "feature": "feat_pain"}, 56, True),
+    ]  # fmt: skip
+    assert described_bundle["built_from"]["choice_words"]["count"] == 4
+    validate_bundle(bundle, clinical_mode=True)
+    serving_bundle.verify_serving(db, bundle)
+    # A reviewer's change of the wording is what the current releases give from then on: the old bundle is refused.
+    with db.transaction(None, role="migration") as tx:
+        tx.get(ChoiceWords, "feat_kind").question = "What does the pain feel like?"
+    with pytest.raises(RuntimeError, match="questions"):
+        serving_bundle.verify_serving(db, bundle)

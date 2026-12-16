@@ -39,7 +39,7 @@ from sqlalchemy import select
 from . import publishing
 from .auth import Principal
 from .db import Database
-from .models import PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
+from .models import ChoiceWords, PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
 
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "data" / "derived" / "serving_bundle.json"
 
@@ -97,6 +97,11 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         "count": len(plain),
         "sha256": publishing.digest({r.feature_id: [r.name, r.question] for r in plain.values()}),
     }
+    choices = list(tx.scalars(select(ChoiceWords).order_by(ChoiceWords.feature_id)))
+    parts["choice_words"] = {  # E2E1f3a: the wording of the questions with several answers, a reviewer's included
+        "count": len(choices),
+        "sha256": publishing.digest({r.feature_id: [r.question, r.answers, r.follows] for r in choices}),
+    }
     if rule is None or mapping is None or texts is None:
         return None, parts, problems
     asked_as = source_questions(mapping.content)
@@ -144,6 +149,7 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         q.model_copy(update={"wording": plain[q.feature_id].question}) if q.narrows and q.feature_id in plain else q
         for q in questions
     ]
+    questions += _choice_questions(choices, mapping.content, {feature.feature_id for feature in features})
     bundle = ReleaseBundle(
         bundle_id=rule.bundle_id,
         rules_version=rule.release_id,
@@ -298,6 +304,7 @@ def _possible_explanations(
     names = {d["disease_id"]: d["preferred_name"] for d in mapping["diseases"]}
     source_names = {s["source_id"]: s["source_name"] for s in knowledge.get("sources") or []}
     not_against = {source for source, name in source_names.items() if name.startswith(NOT_AGAINST)}
+    answered = answered_only(mapping)
     # A link named in a reviewed statement has no source of its own: its sources are the statement's.
     of_statement = {st["statement_id"]: {s["source_id"] for s in st["sources"]} for st in knowledge["statements"]}
     links: dict[str, dict[str, set[str]]] = defaultdict(lambda: defaultdict(set))
@@ -308,8 +315,8 @@ def _possible_explanations(
         disease = row["resolves_to"]
         if row["relationship"] == "listed_as_antecedent_by_source" or kinds.get(feature) != "symptom":
             continue
-        if disease not in names:
-            continue
+        if disease not in names or row["feature_id"] in answered:
+            continue  # E2E1f3a (E169): a question with several answers links no condition as a detail that is there
         sources = {row["source_id"]} if row["source_id"] else of_statement.get(row["statement_id"] or "", set())
         links[disease][feature].update(sources)
         (seen if row["relationship"] == "co_occurs_in_source_sample" else stated).add(disease)
@@ -400,6 +407,69 @@ def source_questions(mapping: dict[str, Any]) -> dict[str, str]:
         if column["feature_id"] in codes and question:
             found[column["feature_id"]].add(question)
     return {feature_id: min(questions) for feature_id, questions in found.items()}
+
+
+# E2E1f3a (E169): what the published mapping says a 1 means in a column of a question with several answers.
+ANSWER_RECORDED = "an answer was recorded"
+CHOICE_TYPES = {"one_of_several": "single_choice", "several_of_several": "multiple_choice"}
+PLACES_OVER = 100  # a question that asks where on the body (165 places) is answered in a person's words: E2E1f3b
+
+
+def answered_only(mapping: dict[str, Any]) -> set[str]:
+    """The details that are questions with several answers: a column of theirs says by its 1 only that an answer was
+    recorded, not that the detail is there (measured in M2.13a: "Have you traveled out of the country?" has a 1 in every
+    case, mostly answered "N"). A source that lists such a detail for a condition names the question, not an answer."""
+    return {
+        column["feature_id"]
+        for column in mapping["feature_mappings"]
+        if ((column.get("details") or {}).get("meaning") or {}).get("one_means") == ANSWER_RECORDED
+    }
+
+
+def _choice_questions(rows: list[ChoiceWords], mapping: dict[str, Any], known: set[str]) -> list[Question]:
+    """E2E1f3a (E169): each question with several answers that its source asks after a detail, in its stored wording,
+    asked once that detail is there. Its choices are the source's answers in their everyday words, the source's default
+    answer ("none of these", "no") meaning the detail is not there; a scale is a number between the source's own ends.
+    Not served: a question asking where on the body (E2E1f3b), one that follows no other, one with an answer that has
+    no words."""
+    dictionaries: dict[str, dict[str, Any]] = {}
+    for column in sorted(mapping["feature_mappings"], key=lambda c: c["mapping_id"]):
+        dictionary = (column.get("details") or {}).get("source_dictionary") or {}
+        if dictionary.get("answer_type") in CHOICE_TYPES:
+            dictionaries.setdefault(column["feature_id"], dictionary)
+    served = []
+    for row in rows:
+        dictionary = dictionaries.get(row.feature_id)
+        if dictionary is None or row.follows is None or not {row.feature_id, row.follows} <= known:
+            continue
+        values, words = dictionary.get("values") or {}, row.answers or {}
+        if len(values) > PLACES_OVER:
+            continue
+        presence: dict[str, str] = {}
+        if not any(values.values()):  # a scale: the publisher gives numbers and no words
+            ends = sorted(int(value) for value in values)
+            schema = {"type": "number", "min": ends[0], "max": ends[-1]}
+        elif set(values) <= set(words):
+            options = [{"value": code, "label": words[code]} for code in values]
+            schema = {"type": CHOICE_TYPES[dictionary["answer_type"]], "options": options}
+            default = str(dictionary.get("default_value"))
+            presence = {default: "absent"} if default in values else {}
+        else:
+            continue
+        served.append(
+            Question(
+                question_id=f"choice.{row.feature_id}",
+                feature_id=row.feature_id,
+                wording=row.question,
+                answer_schema={**schema, "allow_not_sure": True, "help_text": WHY_ASKED},
+                option_presence=presence,
+                applicability={"op": "present", "feature": row.follows},
+                priority=int(dictionary["code"].removeprefix("E_")),
+                narrows=True,
+                status="approved",
+            )
+        )
+    return sorted(served, key=lambda q: (q.priority, q.question_id))
 
 
 if __name__ == "__main__":

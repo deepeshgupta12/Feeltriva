@@ -123,3 +123,27 @@ def test_the_conditions_a_reliable_source_links_to_what_was_said_lead_the_questi
         ASKABLE,
     )
     assert next_question(bundle, Facts({"a": "present"})).question_id == "follow-up.e"  # type: ignore[arg-type,union-attr]
+
+
+def _asked_after(feature, parent, priority):
+    return Question(
+        question_id=f"choice.{feature}", feature_id=feature, wording=f"How is {feature}?",
+        answer_schema={"type": "number", "min": 0, "max": 10}, applicability={"op": "present", "feature": parent},
+        priority=priority, narrows=True, status="approved",
+    )  # fmt: skip
+
+
+def test_a_question_its_source_asks_after_a_detail_is_asked_first_once_that_detail_is_there():
+    """E2E1f3a (E169): a question with several answers follows the detail its source asks it after ("a pain is followed
+    by how strong it is"), in the source's order, before the follow-ups that split the leaders; once only, and among
+    the follow-ups a conversation is limited to."""
+    choices = [_asked_after("y", "a", 59), _asked_after("x", "a", 54), _asked_after("w", "z", 1)]
+    bundle = Bundle(FOUR, ASKABLE + choices)
+    assert next_question(bundle, Facts(THREE)).question_id == "choice.x"  # type: ignore[arg-type,union-attr]
+    assert next_question(bundle, Facts({**THREE, "x": "present"})).question_id == "choice.y"  # type: ignore[arg-type,union-attr]
+    # Answered ("not sure" too): never asked again; then the follow-up that splits the leaders, as before.
+    answered = Facts({**THREE, "x": "present", "y": "uncertain"})
+    assert next_question(bundle, answered).question_id == "follow-up.d"  # type: ignore[arg-type,union-attr]
+    # w follows z, which nobody said: not asked. Nothing follows a detail that is not there.
+    assert next_question(bundle, Facts({**THREE, "a": "absent"})).question_id != "choice.w"  # type: ignore[arg-type,union-attr]
+    assert next_question(bundle, Facts(THREE), asked=MAX_FOLLOW_UPS) is None  # type: ignore[arg-type]

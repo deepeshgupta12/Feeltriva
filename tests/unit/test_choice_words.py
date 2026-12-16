@@ -192,3 +192,25 @@ def test_online_what_passes_is_stored_what_fails_is_set_aside_and_every_request_
     assert {item["id"] for item in aside} == {"f.intensity", "f.character:V_181", "places:V_2", "places:V_3"}
     again = cw.run(db, None, DICTIONARY, FEATURES, CONDITIONS, online=False)
     assert (again["with_words"], again["to_write"]) == (2, 1)
+
+
+def test_the_detail_a_question_is_asked_after_is_stored_from_the_dictionary_and_sends_nothing():
+    """E2E1f3a (E169): the publisher names the question each one is asked after (`code_question`); a question that
+    names itself, or one that is not ours, follows none. Stored beside the wording; a second run changes nothing."""
+    from feeltriva_api.models import ChoiceWords
+
+    dictionary = {
+        "E_1": {**DICTIONARY["E_1"], "code_question": "E_1"},
+        "E_2": {**DICTIONARY["E_2"], "code_question": "E_1"},
+        "E_3": {**DICTIONARY["E_3"], "code_question": "E_3"},
+        "E_4": {**DICTIONARY["E_4"], "code_question": "E_9"},
+    }
+    assert cw.follows(dictionary, FEATURES) == {"f.character": "f.fever", "f.intensity": None, "f.where": None}
+    db = _db()
+    with db.transaction(None, role="migration") as tx:
+        for feature_id in ("f.character", "f.intensity"):
+            tx.add(ChoiceWords(feature_id=feature_id, question="x?", answers={}, written_by="stand-in"))
+    assert cw.store_follows(db, cw.follows(dictionary, FEATURES)) == 1  # f.where has no wording: nothing to add it to
+    assert cw.store_follows(db, cw.follows(dictionary, FEATURES)) == 0
+    with db.transaction(None) as tx:
+        assert [tx.get(ChoiceWords, f).follows for f in ("f.character", "f.intensity")] == ["f.fever", None]

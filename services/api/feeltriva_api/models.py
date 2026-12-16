@@ -498,3 +498,5 @@ class ChoiceWords(Base):
     instructions_sha256: Mapped[str | None] = mapped_column(Text)
     written_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
     note: Mapped[str | None] = mapped_column(Text)  # a reviewer's reason for a change (E2E1f2b, migration 0030)
+    # The detail the source asks this question after (E2E1f3a, migration 0031); None: it follows no other.
+    follows: Mapped[str | None] = mapped_column(ForeignKey("features.feature_id"))

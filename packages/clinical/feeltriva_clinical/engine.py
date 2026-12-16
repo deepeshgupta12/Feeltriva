@@ -127,9 +127,16 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
     MAX_FOLLOW_UPS, or once at most SHOWN conditions lead and each has the details it needs. While the leaders lack
     details, the detail linked to most of them is asked; once they have them, the one that splits them most evenly.
     A detail already known is never asked again.
+
+    E2E1f3a (E169): first, a question its source asks after a detail ("how strong is the pain", after a pain) once that
+    detail is there, in the source's order.
     """
     if asked >= MAX_FOLLOW_UPS:
         return None
+    for q in sorted(bundle.questions, key=lambda q: (q.priority, q.question_id)):
+        if q.narrows and q.applicability and facts.presence.get(q.feature_id) in (None, "not_asked"):
+            if evaluate(q.applicability, facts) is True:
+                return q
     linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
 
     def standing(candidate: CandidateDef, features: set[str]) -> tuple[int, int, int]:
