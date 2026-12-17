@@ -10560,3 +10560,43 @@ PostgreSQL, Cassandra and the identity provider 838 passed, 2 skipped (10 min 11
 **Limits.** The rules still have no doctor's review (E78); E172 makes it a requirement before patients use the product.
 A sign written in a free-text answer is not checked (the review document asks whether it should be). Wordings other
 than a sign's stored name, aliases and everyday words rest on the model.
+
+### E2E1g2 — The coverage audit of the conditions (E172 (2), E173)
+
+**Why.** The owner's go-ahead ("go ahead") for the second sub-step of E172: per condition its identity, sources, aliases,
+symptom links, description and review status, classifier support, urgency coverage and how it is ranked; how those the
+classifier does not know are found and ranked; why the other archives were not used for the classifier. The indexed
+commit before it is `21b3899` (E2E1g1, CI passed). Before it, the owner had three files made by another tool checked
+(an HTML report and two CSV files in the owner's Downloads folder): opened in a headless browser they gave no error, and
+their main counts agreed with the serving bundle and the model (750, 23, 26, 167, 10,804). The project's working tree
+was untouched by that tool. Nothing was sent to any outside service.
+
+**Implementation.** `feeltriva_api/coverage_audit.py` (12 KB): `audit()` gives one row per condition of the mapping
+release from the serving bundle the current releases give (`serving_bundle._assemble`, unchanged), the mapping and
+knowledge releases and, when the settings name it, the ordering classifier (`container.ordering_model`, as the service
+loads it). Urgency coverage: each escalating rule evaluated with all the condition's linked symptoms present. Ranking:
+the same facts through `BundleCandidateProvider.candidates` and `screen`, then `OrderingModel.order`. `totals()` gives the
+counts; `main()` writes `data/derived/coverage_audit/conditions.csv` (outside Git) and prints them. Report for the owner:
+`docs/review/condition_coverage.md`. The plan row's 701 is corrected to 727.
+
+**Measured** (releases `urgency-draft.r1`, `mapping-lexical-0.r2`, `knowledge-import-0.r1`; run `2f49a2a9e1d75fad`;
+about 20 s). 917 conditions; 750 possible explanations; 167 not (87 a description but fewer than 3 links, 80 no reviewed
+description); 10,804 links, none below 3. The classifier: 49 labels, 49 conditions, 23 possible explanations, 727 ordered
+without it; the 26 it knows that are not possible explanations all lack a description. Named in each source: archive 11
+33, 12 660, 13 69, 14 24, 15 23, 16 744. Urgency: the linked symptoms can satisfy a rule for 277, share signs only for
+165, none for 308. All its symptoms confirmed: first 711, second or third 23, below third 16 (each has conditions linked
+to all of the same symptoms and more, mostly through archives 11 and 14); the classifier changed no place. Two runs gave
+the same counts.
+
+**Impact.** Nothing existing was changed. The callers it adds: `serving_bundle._assemble` HIGH (1 direct caller, 4 flows:
+the risk of changing it; it is only called), `container.ordering_model` LOW, `BundleCandidateProvider.candidates` LOW,
+`engine.screen` LOW, `OrderingModel.order` LOW.
+
+**Bugs.** None in the product. While writing: a test expected the sources in the wrong order (the code sorts them by
+name; the test was corrected); mypy refused a feature name read through `bundle.feature()`, which may give None (read
+from the bundle's own features instead).
+
+**Tests.** `tests/unit/test_coverage_audit.py` (3, synthetic conditions over the fixture bundle): each row's identity, reasons, sources and description; urgency coverage and the place with all symptoms said; the classifier's columns with a stand-in and the totals. `ruff check .` clean; mypy no issues (126 files). SQLite suite 709 passed, 134 skipped (4 min 5 s). PostgreSQL, Cassandra and the identity provider 841 passed, 2 skipped (11 min 3 s); full output saved.
+
+**Limits.** The ranking is measured with every linked symptom confirmed (the best case), not with smaller sets. The links
+of a condition without a description are not counted. Urgency overlap is about rules and links, not missed emergencies.

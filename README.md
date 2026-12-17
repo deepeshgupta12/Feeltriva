@@ -189,6 +189,7 @@ uv run python -m feeltriva_ingestion extract-claims    # every statement split i
 uv run python -m feeltriva_api.rule_drafts             # the draft urgency rules checked against the feature vocabulary and stored pending (nothing approved, nothing served)
 uv run python -m feeltriva_api.response_text_sets      # the four response texts stored as the file has them, for a reviewer's decision (seconds)
 uv run python -m feeltriva_api.serving_bundle          # the serving bundle assembled from the current releases, written to data/derived/ (seconds)
+uv run python -m feeltriva_api.coverage_audit         # E2E1g2: how each condition is covered, one row per condition in data/derived/coverage_audit/ (outside Git); reads only, sends nothing (about 20 s; with ORDERING_MODEL_PATH and ORDERING_MODEL_SHA256 also the classifier's columns)
 uv run python -m feeltriva_api.plain_words             # E2E1c1: how many symptoms have everyday words; sends nothing. With --online (owner's instruction only) Claude writes the missing ones, each checked by rule and read back, every request counted
 ```
 
@@ -276,6 +277,8 @@ unknown) to order possible explanations only, from E2E1f3c2 on (E171): never sho
 validation only. With few details known it is right first 40 % of the time with 3, 55 % with 5 and 80 % with 10
 (`python -m feeltriva_training.few_details --views data/derived/m4_3/<manifest> --run <run_id>`; its card is
 [`docs/model_cards/archive-15--gradient_boosted_trees--unknown.md`](docs/model_cards/archive-15--gradient_boosted_trees--unknown.md)).
+It knows 23 of the 750 possible explanations; the other 727 are found and ordered by their reviewed symptom links alone
+(the coverage audit, [`docs/review/condition_coverage.md`](docs/review/condition_coverage.md), E2E1g2).
 
 ![Validation: first choice right, by source and model](docs/images/m4/validation-top1-by-model.png)
 
