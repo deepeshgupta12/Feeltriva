@@ -10518,3 +10518,45 @@ description); it acts only where two or more of them tie on matching details, wh
 Its cases are simulated and it has no test result (E141). To switch it on, the API is started with
 `ORDERING_MODEL_PATH` and `ORDERING_MODEL_SHA256`; scikit-learn and joblib come from the "training" dependency group,
 which `uv sync` installs by default.
+
+### E2E1g1 — Urgency screening shown to stand on its own (E172; BUG-058)
+
+**Why.** The owner's go-ahead ("go ahead") for the first of the sub-steps of E172, which the owner put first:
+"Emergency screening should operate independently of classifier predictions, condition availability, description
+availability, ranking position, prediction confidence, number of matching conditions." The indexed commit before it is
+`96fbaf1` (E2E1f3c2, CI passed). Nothing was sent to any outside service.
+
+**Shown, with tests** (`tests/api/test_urgency_stands_alone.py`). The service is built with the parts after the check
+(possible explanations, citations, explanations, the classifier's ordering) replaced by one that fails the test if it is
+called at all; a message is sent and assessed without being confirmed. The fixture's sign gives the urgent message (in
+CI). Where the serving bundle file is (outside Git), each of its 20 rules is made to fire from the words of its signs: in
+a stored name (read by the word matcher and the extractor) and in the everyday words with a model that finds nothing.
+Each gives the urgent message of the rule itself (measured: every one of the 20 showed its own text), no condition, and
+no next question. That the test can fail was checked: without a sign the failing parts are reached and the assessment
+answers 503.
+
+**Found (BUG-058).** The word matcher (E149, the part of the check that uses no model) read only a sign's stored name and
+aliases, not the everyday words the app shows (E2E1c1). Measured on the served bundle: of the 85 signs the rules name, 26
+were recognised in their everyday words ("coughing up blood", "trouble breathing", "bleeding too much", "black, sticky,
+tar-like stools" were not). Said in everyday words with a model that finds nothing, "chest pain with a feeling of
+pressure" gave the urgent chest-pain message, not the emergency one, because only "chest pain" was recognised. Cause:
+E2E1c1 changed the name a person sees but kept the matcher's words. Fix: `ServiceCore._matcher_vocabulary`, the
+matcher's words: for each sign an urgency rule names its stored name, aliases and everyday words; every other detail as
+before (nothing else a message says changes). The test failed before the fix and passes after it.
+
+**Written for the reviewing doctor.** `docs/review/urgency_clinical_review.md`: where the rules stand (approved by the
+owner without a doctor's review, E78), what was shown, what the check does not cover (a sign written in a free-text
+answer, other wordings resting on the model, severity and duration, who is assessed, the number 108), and what a review
+must decide per rule and for the set.
+
+**Impact.** `submit_observations` (intake): LOW (the REST route; the MCP tool calls the same service: `tests/mcp` pass).
+`ServiceCore.__init__`: LOW. `detect_changes`: medium; `_idempotent` listed from the line shift; `git diff` holds the
+lines above only.
+
+**Tests.** `ruff check .` clean; mypy no issues (125 files). SQLite suite 706 passed, 134 skipped (4 min 12 s; the
+real-bundle test ran, the file being here).
+PostgreSQL, Cassandra and the identity provider 838 passed, 2 skipped (10 min 11 s); full output saved.
+
+**Limits.** The rules still have no doctor's review (E78); E172 makes it a requirement before patients use the product.
+A sign written in a free-text answer is not checked (the review document asks whether it should be). Wordings other
+than a sign's stored name, aliases and everyday words rest on the model.

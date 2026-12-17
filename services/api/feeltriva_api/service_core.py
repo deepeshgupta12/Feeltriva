@@ -19,6 +19,7 @@ from feeltriva_clinical import (
     Facts,
     ReleaseBundle,
     answer_in_words,
+    referenced_features,
     screen,
 )
 from feeltriva_inference import CandidateProvider
@@ -85,6 +86,15 @@ class ServiceCore:
         self._explainer = explainer  # M5.3: writes the explanation of a possible explanation; None with the mock
         self._ordering = ordering  # E2E1f3c2 (E171): orders possible explanations the person's details tie; or None
         self._vocabulary = [VocabularyTerm(f.feature_id, tuple(f.aliases)) for f in bundle.features]
+        # BUG-058 (E2E1g1): the word matcher also reads, in the everyday words the app shows, the details an urgency
+        # rule names; only those, so that nothing else a message says changes.
+        signs = {feature for rule in bundle.rules for feature in referenced_features(rule.condition_ast)}
+        self._matcher_vocabulary = [
+            VocabularyTerm(f.feature_id, tuple(dict.fromkeys([*f.aliases, f.preferred_name])))
+            if f.feature_id in signs
+            else term
+            for f, term in zip(bundle.features, self._vocabulary, strict=True)
+        ]
 
     # ------------------------------------------------------------------ helpers
     def _idempotent(

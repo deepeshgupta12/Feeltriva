@@ -124,7 +124,7 @@ class IntakeOperations(ServiceCore):
                 # it as present until the person confirms or corrects it, and one the model left out is added.
                 matched = {
                     o.feature_id: o
-                    for o in MockExtractor().extract(payload.text, self._vocabulary).observations
+                    for o in MockExtractor().extract(payload.text, self._matcher_vocabulary).observations
                     if o.feature_id and o.presence == "present"
                 }
                 items = list(extraction.observations)
