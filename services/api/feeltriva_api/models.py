@@ -500,3 +500,22 @@ class ChoiceWords(Base):
     note: Mapped[str | None] = mapped_column(Text)  # a reviewer's reason for a change (E2E1f2b, migration 0030)
     # The detail the source asks this question after (E2E1f3a, migration 0031); None: it follows no other.
     follows: Mapped[str | None] = mapped_column(ForeignKey("features.feature_id"))
+
+
+class ConditionRelationship(Base):
+    """E2E1g3a (E172 (3), E174): a typed relationship between two conditions, proposed with its evidence, approved by
+    a reviewer only with its clinical implication stated. Nothing passes through it from one condition to the other
+    (migration 0032)."""
+
+    __tablename__ = "condition_relationships"
+    relationship_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    left_id: Mapped[str] = mapped_column(ForeignKey("diseases.disease_id"))
+    relation: Mapped[str] = mapped_column(Text)  # the left condition stands so to the right one
+    right_id: Mapped[str] = mapped_column(ForeignKey("diseases.disease_id"))
+    left_label: Mapped[str] = mapped_column(Text)
+    right_label: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[Any] = mapped_column(Json, default=list)
+    clinical_implication: Mapped[str | None] = mapped_column(Text)
+    proposed_by: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(ReviewState, default="pending")
+    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())

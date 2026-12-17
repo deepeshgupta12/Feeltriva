@@ -189,6 +189,8 @@ uv run python -m feeltriva_ingestion extract-claims    # every statement split i
 uv run python -m feeltriva_api.rule_drafts             # the draft urgency rules checked against the feature vocabulary and stored pending (nothing approved, nothing served)
 uv run python -m feeltriva_api.response_text_sets      # the four response texts stored as the file has them, for a reviewer's decision (seconds)
 uv run python -m feeltriva_api.serving_bundle          # the serving bundle assembled from the current releases, written to data/derived/ (seconds)
+uv run python -m feeltriva_ingestion.condition_relationships  # E2E1g3a: typed relationships between conditions proposed for review (the owner's pairs and MONDO's hierarchy, offline; sends nothing; a second run adds nothing)
+uv run python -m feeltriva_api.condition_relationships  # E2E1g3a: lists them (--q words, --status); --approve or --reject ID with --reviewer, --note (and --implication: an approval needs a clinical implication)
 uv run python -m feeltriva_api.coverage_audit         # E2E1g2: how each condition is covered, one row per condition in data/derived/coverage_audit/ (outside Git); reads only, sends nothing (about 20 s; with ORDERING_MODEL_PATH and ORDERING_MODEL_SHA256 also the classifier's columns)
 uv run python -m feeltriva_api.plain_words             # E2E1c1: how many symptoms have everyday words; sends nothing. With --online (owner's instruction only) Claude writes the missing ones, each checked by rule and read back, every request counted
 ```

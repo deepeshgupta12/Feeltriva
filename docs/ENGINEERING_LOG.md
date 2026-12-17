@@ -10600,3 +10600,42 @@ from the bundle's own features instead).
 
 **Limits.** The ranking is measured with every linked symptom confirmed (the best case), not with smaller sets. The links
 of a condition without a description are not counted. Urgency overlap is about rules and links, not missed emergencies.
+
+### E2E1g3a — Typed relationships between conditions, proposed and decided (E172 (3), E174)
+
+**Why.** The owner's go-ahead ("go ahead") for E2E1g3. Asked four questions before building, the owner chose their
+pairs and MONDO's for all conditions, public pages as evidence as well, a command for decisions, and the assistant's
+reading for the 7 pairs without a type (E174). The public pages are E2E1g3b. The indexed commit before it is `d9ba3c4`
+(E2E1g2, CI passed). Nothing was sent to any outside service.
+
+**Implementation.** Migration 0032: `condition_relationships` (left condition, one of the six relations, right
+condition, both names, evidence, clinical implication, who proposed it, review status; one row per left, relation and
+right; the application's role reads the rows and sets the status and the implication only as a reviewer).
+`ConditionRelationship` at the end of `models.py`. `feeltriva_ingestion/condition_relationships.py` (its own command:
+the ingestion entry point is 30.9 KB): `propose()` from the owner's 14 pairs and MONDO's hierarchy, `store()` adds
+only what is new. `feeltriva_api/condition_relationships.py`: `listed()`, `decide()` through the review decision
+(`decide_in`, with a guard that refuses an approval without a clinical implication), and the command.
+
+**Measured** (mapping `mapping-lexical-0.r2`, MONDO 2026-11-03, 641 conditions with an approved MONDO link, 519 of them
+by their own name). Through every approved link MONDO's hierarchy gave 1,076 pairs, many absurd (measles under "yeast
+infection", whose name is linked to "infectious disease"); through links by a condition's own name, 365, of which 3 are
+the owner's pairs: 362 MONDO proposals stored with the owner's 14. MONDO also relates 6 of the owner's pairs (through
+loose links for some: spontaneous pneumothorax is linked to "familial spontaneous pneumothorax"); that is in their
+evidence. A second run stored nothing.
+
+**Impact.** The ingestion entry point `main` LOW (unchanged in the end), `decide_in` LOW (3 callers, called only),
+`read_vocabulary` LOW (called only). `models.py` gains a class at its end; no existing symbol changed.
+
+**Bugs.** BUG-059 (in this sub-step's own code, found before commit): the check that keeps MONDO from proposing a pair
+the owner proposed read the loop's previous condition instead of the one being compared, so 2 of the owner's pairs were
+also stored the other way round by MONDO (acute bronchiolitis a subtype of bronchiolitis; pancreatic cancer a subtype
+of pancreatic neoplasm) and one stored twice was dropped silently. A test written for it failed before the fix and
+passes after. The 378 proposals of that run, all pending and undecided (no review note named them), were deleted from
+the local database and stored again: 376.
+
+**Tests.** `tests/unit/test_condition_relationship_proposals.py` (3) and `tests/api/test_condition_relationships.py` (4, one on PostgreSQL only). `ruff check .` clean; mypy no issues (128 files). SQLite suite 715 passed, 135 skipped (4 min 21 s). PostgreSQL, Cassandra and the identity provider 848 passed, 2 skipped (9 min 32 s), after the fix below; full output saved.
+
+A fault in the new PostgreSQL test (not in the product): it found its rows by the fixed names "left" and "right", and the test database keeps rows between runs, so the full suite's run found the row an earlier run had approved (1 failed). It now names its conditions by the run's own identifiers; it passed twice in a row on the same database.
+
+**Limits.** Evidence is the owner's words and MONDO; no authoritative page is quoted yet (E2E1g3b). MONDO's pairs carry
+no clinical implication: each needs a reviewer's before approval. Nothing uses an approved relationship yet, by design.
