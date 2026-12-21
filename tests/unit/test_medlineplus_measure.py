@@ -73,3 +73,40 @@ def test_the_pinned_source_file_is_read_and_a_newer_or_changed_one_is_not(tmp_pa
     (tmp_path / PINNED["source_file"]).write_bytes(b"changed")
     with pytest.raises(FrozenFileChanged, match="SHA-256"):
         pinned(None, PINNED, tmp_path)
+
+
+def _measured(monkeypatch, capsys, stored: dict[str, str | None]) -> tuple[int, str]:
+    """The command run on one invented reference row whose stored readings are `stored`, its page read in memory."""
+    import sys
+
+    import feeltriva_api.db
+    from feeltriva_ingestion import medlineplus_measure
+    from feeltriva_ingestion.medlineplus_audit import CONFIGURATIONS
+
+    page = Topic("Alpha Condition", "https://example.org/a", (), tuple(_sentences(
+        "<p>There are two types of alpha condition:</p><ul><li>Gamma condition is the rarer one.</li></ul>")))  # fmt: skip
+    row = {"review_id": "R001", "set": "evaluation", "stratum": "s", "relationship_id": "rel_1", "relation": "subtype_of",
+           "left_id": "dis_c", "right_id": "dis_a", "says": "gamma — subtype of — alpha", "label": "Directly supported",
+           "passages": "Gamma condition is the rarer one.", **dict(zip(CONFIGURATIONS, stored.values(), strict=True))}  # fmt: skip
+    context = {"names": {"dis_a": ["alpha condition"], "dis_c": ["gamma condition"]}, "aliases": {}, "topics": [page]}
+    monkeypatch.setattr(medlineplus_measure, "load", lambda db: ([row], {}, context))
+    monkeypatch.setattr(feeltriva_api.db, "Database", lambda url: None)
+    monkeypatch.setattr(sys, "argv", ["medlineplus_measure"])
+    code = medlineplus_measure.main()
+    return code, capsys.readouterr().out
+
+
+def test_a_missing_stored_reading_stops_the_measurement_and_is_named(monkeypatch, capsys):
+    """E2E1g3d0 follow-up (E181), the owner's finding: a row without a reading was left out and the rest measured."""
+    full = dict.fromkeys(("first", "plain", "current"), "directly_supported")
+    assert _measured(monkeypatch, capsys, full)[0] == 0
+    code, out = _measured(monkeypatch, capsys, {**full, "plain": None})
+    assert code == 1 and "R001 (rel_1) rules-2 without other names: no stored reading" in out and "precision" not in out
+
+
+def test_a_stored_reading_the_code_does_not_reproduce_stops_the_measurement_and_is_named(monkeypatch, capsys):
+    """E2E1g3d0 follow-up (E181), the owner's finding: 119 of 120 reproduced was reported and the measurement went on."""
+    stored = {"first": "directly_supported", "plain": "no_evidence_found", "current": "directly_supported"}
+    code, out = _measured(monkeypatch, capsys, stored)
+    assert code == 1 and "precision" not in out
+    assert "R001 (rel_1) rules-2 without other names: stored no_evidence_found, re-read directly_supported" in out

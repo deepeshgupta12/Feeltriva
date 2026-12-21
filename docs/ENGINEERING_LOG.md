@@ -10888,3 +10888,28 @@ callers in the measurement module); `load` LOW (one caller, the measurement's `m
 **Tests.** `tests/unit/test_medlineplus_measure.py` gains 2 (F1 at zero; the pinned file read and a newer or changed
 one refused) and `tests/api/test_relationship_evidence.py` 1 (the pinned release, other name and methods read whatever
 was rejected or stored after, and each wrong pin refused); all three failed on the code before the change and pass after it. `ruff check .` clean; mypy no issues (133 files). SQLite suite 742 passed, 137 skipped (4 min 3 s). PostgreSQL, Cassandra and the identity provider 877 passed, 2 skipped (9 min 13 s); full output saved. `detect_changes` HIGH: 8 flows, all of the measurement and audit commands; the symbols listed are `readings`, `scores`, `load`, `report` and variables inside them, as `git diff` shows.
+
+### E2E1g3d0 follow-up — Incomplete or unreproduced baselines refused (E181)
+
+**Why.** The owner verified E2E1g3d0 (commit `8622e58`: report identical, 9 tests passed, F1 0.0, the changed file
+refused, both baselines 120 of 120, requests still 3) and reproduced two faults with in-memory tests of
+`medlineplus_measure.py` (BUG-063, BUG-064). The owner asked for them to be fixed in a separate commit before E2E1g3d1.
+
+**BUG-063 (found by the owner).** A reference row without a stored reading in a configuration was skipped by
+`scores()`, and the measurement succeeded with 116 rows scored instead of 117. **BUG-064 (found by the owner).** The
+ablation's reproduction lines were reported only (119 of 120 was printed and the measurement went on). Cause of both:
+the safeguards counted and reported, but nothing refused. Resolution: `check(rows, context)`, run by `main` before
+anything is scored, requires each of the 133 reference rows to have a stored reading in each of the three
+configurations and re-reads each with that configuration's rules and names (rules-1 and rules-2 with the conditions'
+names, rules-2 with the pinned other name as well); any gap or difference is named (review row, relationship,
+configuration, stored and re-read status) and the command exits 1. Rules-1 and rules-2 are unchanged.
+
+**Measured** (offline, 0 requests). On the real data all 399 stored readings are present and reproduced; the report
+is byte-for-byte as committed.
+
+**Impact.** `main` LOW (no caller: the command's entry point); `load` LOW (one caller, `main`; it now also returns the
+pinned other names).
+
+**Tests.** `tests/unit/test_medlineplus_measure.py` gains 2, through `main` with an in-memory load: a missing reading,
+and a stored reading the rules do not give; both exited 0 on the code before the change (shown) and exit 1 naming the
+row after it. `ruff check .` clean; mypy no issues (133 files). SQLite suite 744 passed, 137 skipped (4 min 26 s). PostgreSQL, Cassandra and the identity provider 879 passed, 2 skipped (11 min 9 s); full output saved. `detect_changes` HIGH: 7 flows, all of the measurement command's own `main`; the symbols listed are `main` and `load`, as `git diff` shows (`check` and `IncompleteMeasurement` were added at the end of the file).

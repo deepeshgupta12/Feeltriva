@@ -170,7 +170,7 @@ def load(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
     coverage = Counter(e.coverage for e in current.values() if e is not None)
     statuses = {c: Counter(s for _, f in by_relationship.values() if (s := _status(f[c]))) for c in CONFIGURATIONS}
     outside = Counter(e.status for rid, e in current.items() if e is not None and rid not in inside)
-    return rows, key, {"names": names, "topics": topics, "coverage": coverage, "statuses": statuses,
+    return rows, key, {"names": names, "aliases": aliases, "topics": topics, "coverage": coverage, "statuses": statuses,
                        "outside": outside}  # fmt: skip
 
 
@@ -365,7 +365,8 @@ def main() -> int:
     db = Database(settings.migration_database_url or settings.database_url)
     try:
         rows, key, context = load(db)
-    except FrozenFileChanged as error:
+        check(rows, context)
+    except (FrozenFileChanged, IncompleteMeasurement) as error:
         print(error)
         return 1
     evaluation = [r for r in rows if r["set"] == "evaluation"]
@@ -425,6 +426,36 @@ def pinned(
     for disease, other in aliases.items():
         names.setdefault(disease, []).extend(other)
     return names, read_topics(path)[1], aliases
+
+
+class IncompleteMeasurement(RuntimeError):
+    pass
+
+
+def check(rows: list[dict[str, Any]], context: dict[str, Any]) -> None:
+    """E181: every reference row has a stored reading in each configuration, and re-reading it in memory with that
+    configuration's rules and names gives that reading again; otherwise nothing is measured and the rows are named."""
+    from .medlineplus_audit import CONFIGURATIONS
+
+    topics, aliases = context["topics"], context["aliases"]
+    longer = frozenset(_norm(n) for t in topics for n in (t.title, *t.also_called))
+    plain = {d: [n for n in ns if n not in aliases.get(d, [])] for d, ns in context["names"].items()}
+    setting = dict(zip(CONFIGURATIONS, ((tables_without(*RULES_TWO), plain), (tables_without(), plain),
+                                        (tables_without(), context["names"])), strict=True))  # fmt: skip
+    problems = []
+    for r in rows:
+        for c, (tables, names) in setting.items():
+            where = f"{r['review_id']} ({r['relationship_id']}) {c}"
+            if r[c] is None:
+                problems.append(f"{where}: no stored reading")
+                continue
+            again = classify(r["relation"], names[r["left_id"]], names[r["right_id"]], topics, longer, tables)["status"]
+            if again != r[c]:
+                problems.append(f"{where}: stored {r[c]}, re-read {again}")
+    if problems:
+        raise IncompleteMeasurement(
+            f"nothing is measured: {len(problems)} reading(s) missing or not reproduced\n" + "\n".join(problems)
+        )
 
 
 if __name__ == "__main__":
