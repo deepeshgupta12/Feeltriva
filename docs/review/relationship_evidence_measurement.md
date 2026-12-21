@@ -4,6 +4,7 @@
 
 ## Disclosures: what was seen before measuring
 
+- Pinned (E180): the MedlinePlus file `mplus_topics_compressed_2026-12-19.zip` (SHA-256 `4b69ce9fea96…`), the mapping release `mapping-lexical-0.r2` (SHA-256 `0a45da267c8e…`), the methods medlineplus-rules-1 and medlineplus-rules-2, and 1 other name(s) for configuration 3; a later download, release or decision does not change this measurement.
 - The labels (133 rows, SHA-256 `60ac2efd5ce5…`, frozen on arrival) are by "ChatGPT (AI engineering review, prior exposure to some v1 results)": an AI-assisted engineering review; the reviewer had seen some rules-1 results before labelling (the owner's statement). They are measured as they are, never changed.
 - Rules version 2 was written after its author (the assistant) had seen the labels, and its readings of all 376 relationships, the sample included, were read to find mechanical faults (E177). Its scores here may be optimistic; a second, independent evaluation is proposed below.
 - The one approved other name ("acute HIV infection", E178) concerns a regression row only: on the evaluation set the two rules-2 configurations are expected to score the same.
@@ -47,8 +48,9 @@ Weighted, an estimate over the 372 relationships outside the regression cases (w
 
 ## The share of each rules-2 pattern
 
-Each evaluation row re-read in memory from the cached file with one rules-2 pattern taken out (nothing stored), against rules-2 with approved other names. Taking all of them out must give rules-1 again:
+Each evaluation row re-read in memory from the cached file with one rules-2 pattern taken out (nothing stored), against rules-2 with approved other names. Taking none out must give the stored rules-2 reading again, and taking all of them out the stored rules-1 reading (the code still reads as those two methods did):
 
+- Re-read with all rules-2 patterns: 120 of 120 rows equal the stored rules-2 reading.
 - Re-read without all rules-2 patterns: 120 of 120 rows equal the stored rules-1 reading.
 
 | Taken out | Direct: TP lost | Direct: FP removed | Evidence: TP lost | Evidence: FP removed |

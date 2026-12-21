@@ -94,7 +94,7 @@ def scores(
     tp, fp, fn = counts["tp"], counts["fp"], counts["fn"]
     precision = tp / (tp + fp) if behind["tp"] + behind["fp"] >= MIN_CASES else None
     recall = tp / (tp + fn) if behind["tp"] + behind["fn"] >= MIN_CASES else None
-    f1 = 2 * precision * recall / (precision + recall) if precision and recall else None
+    f1 = None if precision is None or recall is None else 2 * tp / (2 * tp + fp + fn) if tp else 0.0  # 0 is a score
     return {"tp": tp, "fp": fp, "fn": fn, "tn": counts["tn"], "n": behind["n"],
             "said": behind["tp"] + behind["fp"], "true": behind["tp"] + behind["fn"],
             "precision": precision, "recall": recall, "f1": f1}  # fmt: skip
@@ -149,16 +149,13 @@ def _status(e: Any) -> str | None:
 def load(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]:
     """One row per labelled relationship (label, set, stratum, the three readings, the reviewer's passages), the
     key, and what re-reading needs (the conditions' names and the cached topics)."""
-    from feeltriva_api import publishing
-    from feeltriva_api.condition_aliases import approved
-    from feeltriva_api.models import PublishedMapping
-
     from .medlineplus_audit import CONFIGURATIONS, readings
-    from .medlineplus_evidence import Fetcher, read_topics, topics_file
 
     labels = list(csv.DictReader(io.StringIO(frozen(LABELS, LABELS_SHA256).decode("utf-8-sig"))))  # fields span lines
     key = json.loads(frozen(KEY, KEY_SHA256))
-    by_relationship = {r.relationship_id: (r, found) for r, found in readings(db, key["source_version"])}
+    names, topics, aliases = pinned(db, PINNED)
+    by_relationship = {r.relationship_id: (r, found) for r, found in
+                       readings(db, key["source_version"], aliases, PINNED["methods"])}  # fmt: skip
     rows = []
     for label in labels:
         k = next(x for x in key["rows"] if x["review_id"] == label["Review ID"])
@@ -168,14 +165,6 @@ def load(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
                      "right_id": r.right_id, "says": f"{r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label}",
                      "label": label["Your label"], "passages": label["The passage your label rests on"],
                      **{c: _status(found[c]) for c in CONFIGURATIONS}})  # fmt: skip
-    with db.transaction(None, role="migration") as tx:
-        mapping = publishing.current(tx, PublishedMapping)
-        names = {d["disease_id"]: [d["preferred_name"], *(d.get("synonyms") or []), *(d.get("merged_labels") or [])]
-                 for d in (mapping.content["diseases"] if mapping else [])}  # fmt: skip
-    for disease, other in approved(db).items():
-        names.setdefault(disease, []).extend(other)
-    path = topics_file(Fetcher(online=False))
-    _, topics = read_topics(path) if path else ("", [])
     current = {rid: found[CONFIGURATIONS[2]] for rid, (_, found) in by_relationship.items()}
     inside = {k["relationship_id"] for k in key["rows"]}
     coverage = Counter(e.coverage for e in current.values() if e is not None)
@@ -190,7 +179,8 @@ def shares(rows: list[dict[str, Any]], context: dict[str, Any]) -> dict[str, lis
     topics = context["topics"]
     longer = frozenset(_norm(n) for t in topics for n in (t.title, *t.also_called))
     names = context["names"]
-    variants = {**{f"without {n}": (n,) for n in RULES_TWO}, "without all of them (rules-1)": tuple(RULES_TWO)}
+    variants = {**{f"without {n}": (n,) for n in RULES_TWO}, "without all of them (rules-1)": tuple(RULES_TWO),
+                "with all of them (rules-2)": ()}  # fmt: skip
     out: dict[str, list[str | None]] = {}
     for label, taken in variants.items():
         tables = tables_without(*taken)
@@ -216,6 +206,10 @@ def report(rows: list[dict[str, Any]], key: dict[str, Any], context: dict[str, A
              "readings of the MedlinePlus file of " + key["source_version"] + ". An engineering review of what a "
              "source states, **not a clinical validation**. Nothing was sent; nothing was changed.", "",
              "## Disclosures: what was seen before measuring", "",
+             f"- Pinned (E180): the MedlinePlus file `{PINNED['source_file']}` (SHA-256 `{PINNED['source_sha256'][:12]}…`), "
+             f"the mapping release `{PINNED['mapping_release']}` (SHA-256 `{PINNED['mapping_sha256'][:12]}…`), the methods "
+             f"{' and '.join(PINNED['methods'])}, and {len(PINNED['aliases'])} other name(s) for configuration 3; a later "
+             "download, release or decision does not change this measurement.",
              f"- The labels ({len(rows)} rows, SHA-256 `{LABELS_SHA256[:12]}…`, frozen on arrival) are by \"{reviewer}\": "
              "an AI-assisted engineering review; the reviewer had seen some rules-1 results before labelling (the "
              "owner's statement). They are measured as they are, never changed.",
@@ -251,17 +245,21 @@ def report(rows: list[dict[str, Any]], key: dict[str, Any], context: dict[str, A
         lines.append("")
     lines += ["## The share of each rules-2 pattern", "",
               "Each evaluation row re-read in memory from the cached file with one rules-2 pattern taken out (nothing "
-              "stored), against rules-2 with approved other names. Taking all of them out must give rules-1 again:", ""]  # fmt: skip
+              "stored), against rules-2 with approved other names. Taking none out must give the stored rules-2 "
+              "reading again, and taking all of them out the stored rules-1 reading (the code still reads as those "
+              "two methods did):", ""]  # fmt: skip
     variants = shares(evaluation, context)
     full = CONFIGURATIONS[2]
     same = sum(
         v == r[CONFIGURATIONS[0]] for v, r in zip(variants["without all of them (rules-1)"], evaluation, strict=True)
     )
-    lines += [f"- Re-read without all rules-2 patterns: {same} of {len(evaluation)} rows equal the stored rules-1 reading.", "",
+    kept = sum(v == r[full] for v, r in zip(variants["with all of them (rules-2)"], evaluation, strict=True))
+    lines += [f"- Re-read with all rules-2 patterns: {kept} of {len(evaluation)} rows equal the stored rules-2 reading.",
+              f"- Re-read without all rules-2 patterns: {same} of {len(evaluation)} rows equal the stored rules-1 reading.", "",
               "| Taken out | Direct: TP lost | Direct: FP removed | Evidence: TP lost | Evidence: FP removed |",
               "|---|---|---|---|---|"]  # fmt: skip
     for name, statuses in variants.items():
-        if name.startswith("without all"):
+        if name.startswith(("without all", "with all")):
             continue
         shadow = [{**r, "variant": s} for r, s in zip(evaluation, statuses, strict=True)]
         row = []
@@ -381,6 +379,52 @@ def main() -> int:
         print(f"written: {args.report}")
     print("nothing was sent and nothing was changed")
     return 0
+
+
+PINNED: dict[str, Any] = {  # E180: the setting the measurement of E179 was made with, so that it never moves
+    "source_file": "mplus_topics_compressed_2026-12-19.zip",
+    "source_sha256": "4b69ce9fea96fb8e070e2585ac9c65fabaf95cfb8028f5806a743a80557af867",
+    "mapping_release": "mapping-lexical-0.r2",
+    "mapping_sha256": "0a45da267c8e4ab8ebabc2b459edd01717b355809c45b75b850ba597c1abb8f5",
+    "methods": ("medlineplus-rules-1", "medlineplus-rules-2"),
+    "aliases": {"ali_b03487fc5905bfbea9b6": "acute HIV infection"},  # the other names of configuration 3
+}
+
+
+def pinned(
+    db: Any, pin: dict[str, Any], cache: Path | None = None
+) -> tuple[dict[str, list[str]], list[Any], dict[str, list[str]]]:
+    """The conditions' names from the pinned mapping release with the pinned other names, the pinned MedlinePlus
+    file's topics, and those other names by condition: whatever was downloaded, published or decided since. Stops
+    when one of them is missing or not what was pinned."""
+    from feeltriva_api import publishing
+    from feeltriva_api.models import ConditionAlias, PublishedMapping
+
+    from .medlineplus_evidence import Fetcher, read_topics
+
+    path = (cache or Fetcher(online=False).cache) / pin["source_file"]
+    if not path.exists():
+        raise FrozenFileChanged(f"{path} is missing: the pinned source file is needed to measure again")
+    frozen(path, pin["source_sha256"])
+    with db.transaction(None, role="migration") as tx:
+        mapping = tx.get(PublishedMapping, pin["mapping_release"])
+        if (
+            mapping is None
+            or mapping.sha256 != pin["mapping_sha256"]
+            or publishing.digest(mapping.content) != mapping.sha256
+        ):
+            raise FrozenFileChanged(f"the mapping release {pin['mapping_release']} is missing or not the one pinned")
+        names = {d["disease_id"]: [d["preferred_name"], *(d.get("synonyms") or []), *(d.get("merged_labels") or [])]
+                 for d in mapping.content["diseases"]}  # fmt: skip
+        aliases: dict[str, list[str]] = {}
+        for alias_id, text in pin["aliases"].items():
+            row = tx.get(ConditionAlias, alias_id)
+            if row is None or row.alias != text:
+                raise FrozenFileChanged(f"the other name {alias_id} is missing or not the one pinned")
+            aliases.setdefault(row.disease_id, []).append(row.alias)  # as pinned, whatever its decision now
+    for disease, other in aliases.items():
+        names.setdefault(disease, []).extend(other)
+    return names, read_topics(path)[1], aliases
 
 
 if __name__ == "__main__":

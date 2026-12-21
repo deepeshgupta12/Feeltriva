@@ -345,14 +345,17 @@ def main() -> int:
 CONFIGURATIONS = ("rules-1", "rules-2 without other names", "rules-2 with approved other names")
 
 
-def readings(db: Database, version: str) -> list[tuple[ConditionRelationship, dict[str, RelationshipEvidence | None]]]:
+def readings(
+    db: Database, version: str, aliases: dict[str, list[str]] | None = None, methods: tuple[str, str] = (FIRST, METHOD)
+) -> list[tuple[ConditionRelationship, dict[str, RelationshipEvidence | None]]]:
     """Every relationship, the owner's first, with its reading in each configuration, from the file `version`:
-    rules-1 and rules-2 without other names, their first reading with no other name; rules-2 with approved other
-    names, its latest reading with the other names approved now. Readings are ordered by their time and then their
-    identifier, so the choice is the same on every run."""
+    the two `methods` without other names, their first reading with no other name; the second with the other names
+    `aliases` (by default those approved now), its latest reading with them. Readings are ordered by their time and
+    then their identifier, so the choice is the same on every run."""
     from feeltriva_api.condition_aliases import approved
 
-    aliases = approved(db)
+    aliases = approved(db) if aliases is None else aliases
+    first_method, method = methods
     with db.transaction(None, role="migration") as tx:
         history: dict[str, list[RelationshipEvidence]] = {}
         query = select(RelationshipEvidence).where(RelationshipEvidence.source_version == version)
@@ -365,8 +368,8 @@ def readings(db: Database, version: str) -> list[tuple[ConditionRelationship, di
     for r in relationships:
         found = history.get(r.relationship_id, [])
         now = alias_fingerprint(aliases.get(r.left_id, []), aliases.get(r.right_id, []))
-        first = next((e for e in found if e.method == FIRST and not e.alias_fingerprint), None)
-        plain = next((e for e in found if e.method == METHOD and not e.alias_fingerprint), None)
-        current = next((e for e in reversed(found) if e.method == METHOD and e.alias_fingerprint == now), None)
+        first = next((e for e in found if e.method == first_method and not e.alias_fingerprint), None)
+        plain = next((e for e in found if e.method == method and not e.alias_fingerprint), None)
+        current = next((e for e in reversed(found) if e.method == method and e.alias_fingerprint == now), None)
         out.append((r, dict(zip(CONFIGURATIONS, (first, plain, current), strict=True))))
     return out

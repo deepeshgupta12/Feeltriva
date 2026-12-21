@@ -10852,3 +10852,39 @@ the text the reviewer read. Afterwards every cited passage is found. Tested.
 
 **Tests.** `tests/unit/test_medlineplus_measure.py` (3: the arithmetic and the unavailable rule, the refusal of a
 changed frozen file, the cause of a missed passage, including a passage that spans lines). `ruff check .` clean; mypy no issues (133 files). SQLite suite 739 passed, 137 skipped (4 min 9 s). PostgreSQL, Cassandra and the identity provider 874 passed, 2 skipped (9 min 8 s); full output saved. `detect_changes` HIGH: 8 flows, all from the audit command's own `main` through `classify`, the code meant to change; `main` is listed as touched because `CONFIGURATIONS` and `readings()` were added after it at the end of the file, `b`, `x` and `status` are inside `classify`, and `apps/web/README.md` was listed although `git diff` shows no change to it.
+
+### E2E1g3d0 — Measurement corrections: F1 at zero, measurements pinned (E180)
+
+**Why.** The owner verified E2E1g3c4 (commit `2c6f51e`) independently: the rerun was identical to the committed
+report, the labels unchanged, the four regression rows directly supported, R069 and R129 reported, no request sent. The
+owner found two faults (BUG-061, BUG-062 below), reconciled the 312 relationships still without evidence, and set
+E2E1g3d as four sub-steps, d0 to d3; this is d0. The indexed commit before it is `2c6f51e`.
+
+**BUG-061 (found by the owner).** With 0 true positives, 12 false positives and 12 false negatives, precision and
+recall are both 0 % but F1 was reported unavailable. Cause: `if precision and recall` treats 0.0 as missing.
+Resolution: F1 = 2·TP / (2·TP + FP + FN), 0 without a true positive, unavailable only when precision or recall is. No
+reported score changes (none had both at 0). Tested with the owner's 24-row case.
+
+**BUG-062 (found by the owner).** A measurement re-read with the newest cached MedlinePlus file, the current mapping
+release and the other names approved now; `readings()` chose configuration 3 by today's fingerprint and the rules-2
+configurations by the module's current method. A later download, release, decision or rules version would have
+changed a past measurement. Resolution: `medlineplus_measure.PINNED` names the file (and its SHA-256), the mapping
+release (and its SHA-256, the content checked against it), the two methods and the other name (identifier and text,
+read whatever its decision now); `pinned()` reads exactly these or stops; `readings(db, version, aliases, methods)`
+chooses by them (the audit's `compared()` keeps the current ones). The ablation now also checks the rules-2 baseline:
+re-reading with every rules-2 pattern gives the stored rules-2 reading on 120 of 120 rows, as taking all of them out
+gives rules-1 on 120 of 120.
+
+**Found while building.** `PINNED` and `pinned()` were first added after the module's `if __name__ == "__main__":`
+lines, so the command stopped with a NameError while the tests (which import the module) passed; the guard was moved to
+the end of the file. The measurement then ran on the real data.
+
+**Measured** (offline, 0 requests; `requests.jsonl` still 3). The rerun of `medlineplus_measure` reproduces every
+number of the E2E1g3c4 report; the report gains the pinned setting and the rules-2 check only.
+
+**Impact.** `readings` LOW (two callers: the audit's `compared` and the measurement's `load`); `scores` LOW (three
+callers in the measurement module); `load` LOW (one caller, the measurement's `main`).
+
+**Tests.** `tests/unit/test_medlineplus_measure.py` gains 2 (F1 at zero; the pinned file read and a newer or changed
+one refused) and `tests/api/test_relationship_evidence.py` 1 (the pinned release, other name and methods read whatever
+was rejected or stored after, and each wrong pin refused); all three failed on the code before the change and pass after it. TESTS_LINE

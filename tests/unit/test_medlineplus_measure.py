@@ -52,3 +52,24 @@ def test_a_missed_passage_is_given_its_cause_in_the_text_the_reviewer_read():
     assert cause("Pollen can trigger a type of allergy called hay fever.", ({"pollen allergy"}, {"allergy"}), text,
                  longer) == "terminology"  # fmt: skip
     assert cause("A sentence nowhere in the file.", names, text, longer) == "not found"
+
+
+def test_f1_is_zero_when_nothing_said_is_true_and_unavailable_only_when_a_part_is():
+    """E2E1g3d0 (E180), the owner's case: 24 rows, 0 true positives, 12 false positives, 12 false negatives."""
+    rows = [_row("No evidence found", "directly_supported")] * 12 + [
+        _row("Directly supported", "no_evidence_found")
+    ] * 12
+    s = scores(rows, "direct relationship identification", C)
+    assert (s["tp"], s["fp"], s["fn"], s["precision"], s["recall"], s["f1"]) == (0, 12, 12, 0.0, 0.0, 0.0)
+    assert scores(rows[:12], "direct relationship identification", C)["f1"] is None  # recall has no case behind it
+
+
+def test_the_pinned_source_file_is_read_and_a_newer_or_changed_one_is_not(tmp_path):
+    from feeltriva_ingestion.medlineplus_measure import PINNED, pinned
+
+    (tmp_path / "mplus_topics_compressed_2099-01-01.zip").write_bytes(b"newer")  # a later download is ignored
+    with pytest.raises(FrozenFileChanged, match="missing"):
+        pinned(None, PINNED, tmp_path)  # the pinned file is checked before anything else is read
+    (tmp_path / PINNED["source_file"]).write_bytes(b"changed")
+    with pytest.raises(FrozenFileChanged, match="SHA-256"):
+        pinned(None, PINNED, tmp_path)

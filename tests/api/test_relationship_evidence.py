@@ -113,3 +113,48 @@ def test_an_approved_other_name_gives_a_new_reading_and_a_rejected_one_another_t
         assert [(r.status, bool(r.alias_fingerprint)) for r in rows] == [
             ("no_evidence_found", False), ("directly_supported", True), ("no_evidence_found", False)]  # fmt: skip
         assert len({r.evidence_id for r in rows}) == 3
+
+
+def test_a_measurement_reads_its_pinned_release_other_names_and_methods_whatever_came_after(world, tmp_path):  # noqa: F811
+    """E2E1g3d0 (E180): the measurement reads the pinned mapping release, the pinned other names (even once rejected)
+    and the pinned methods' readings (even once a newer method stored its own); anything not as pinned stops it."""
+    from feeltriva_api.condition_aliases import decide, propose
+    from feeltriva_api.models import PublishedMapping
+    from feeltriva_ingestion import medlineplus_audit
+    from feeltriva_ingestion.medlineplus_audit import FIRST, METHOD, readings
+    from feeltriva_ingestion.medlineplus_measure import FrozenFileChanged, pinned
+
+    _released(world)
+    store(world, [PROPOSAL], {"dis_a": "dis_a condition", "dis_c": "dis_c condition"})
+    page = Topic("Alpha Condition", "https://example.org/a", (), tuple(_sentences(
+        "<p>There are two types of alpha condition:</p><ul><li>Delta condition is the rarer one.</li></ul>")))  # fmt: skip
+    evidence = {"source": "invented", "url": "https://example.org/a", "passage": "Delta condition is the rarer one."}
+    aid = propose(world, "dis_c", "delta condition", "exact_synonym", evidence, "invented")
+    decide(world, WHO, aid, "approved", "Agreed for the test.", "Evidence retrieval only.")
+    gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN)
+    gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN, aliases={"dis_c": ["delta condition"]})
+    decide(world, WHO, aid, "rejected", "Rejected afterwards.")
+    medlineplus_audit.METHOD = "medlineplus-rules-3"  # a later method stores its own, later readings
+    try:
+        gather(world, NAMES, [SILENT], "2026-12-19", "sha-1", WHEN)
+    finally:
+        medlineplus_audit.METHOD = METHOD
+    with world.transaction(None, role="migration") as tx:
+        (release,) = tx.scalars(select(PublishedMapping)).all()
+        release_id, release_sha = release.release_id, release.sha256
+    source = tmp_path / "topics.zip"
+    source.write_bytes(b"invented")
+    pin = {"source_file": "topics.zip", "source_sha256": __import__("hashlib").sha256(b"invented").hexdigest(),
+           "mapping_release": release_id, "mapping_sha256": release_sha, "methods": (FIRST, METHOD),
+           "aliases": {aid: "delta condition"}}  # fmt: skip
+    with pytest.raises(Exception, match="zip"):  # the pins pass and the invented file is then read as a zip
+        pinned(world, pin, tmp_path)
+    for wrong in ({"mapping_sha256": "0" * 64}, {"mapping_release": "no-such-release"}, {"aliases": {aid: "other"}},
+                  {"source_file": "missing.zip"}, {"source_sha256": "0" * 64}):  # fmt: skip
+        with pytest.raises(FrozenFileChanged):
+            pinned(world, {**pin, **wrong}, tmp_path)
+    ((_, found),) = readings(world, "2026-12-19", {"dis_c": ["delta condition"]}, (FIRST, METHOD))
+    assert found["rules-2 with approved other names"].status == "directly_supported"  # the pinned name's reading
+    assert found["rules-2 without other names"].method == METHOD  # not the later method's reading
+    ((_, now),) = readings(world, "2026-12-19", methods=(FIRST, "medlineplus-rules-3"))
+    assert now["rules-2 with approved other names"].status == "no_evidence_found"  # unpinned: what is true today
