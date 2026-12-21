@@ -543,3 +543,21 @@ class RelationshipEvidence(Base):
     changes: Mapped[str | None] = mapped_column(Text)  # what differs from the row of the version before; None: nothing
     error: Mapped[str | None] = mapped_column(Text)  # why reading it failed, when it did
     checked_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+
+
+class ConditionAlias(Base):
+    """E2E1g3c2 (E176): an other name of a condition, proposed with its evidence and decided by a reviewer; used only
+    to find passages in outside sources, never shown and never merging conditions (migration 0034)."""
+
+    __tablename__ = "condition_aliases"
+    alias_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    disease_id: Mapped[str] = mapped_column(ForeignKey("diseases.disease_id"))
+    original_name: Mapped[str] = mapped_column(Text)
+    alias: Mapped[str] = mapped_column(Text)
+    relation: Mapped[str] = mapped_column(Text)
+    evidence: Mapped[Any] = mapped_column(Json, default=list)
+    proposed_by: Mapped[str] = mapped_column(Text)
+    clinical_implication: Mapped[str | None] = mapped_column(Text)
+    scope: Mapped[str] = mapped_column(Text, default="evidence_retrieval")
+    status: Mapped[str] = mapped_column(ReviewState, default="pending")
+    created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())

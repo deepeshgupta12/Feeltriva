@@ -10717,3 +10717,33 @@ characters.
 
 **Limits.** The labels are an engineering review of what MedlinePlus states, by the owner; they are not a clinical
 validation. The strata come from the first reading, which the measurement (E2E1g3c4) accounts for with the weights.
+
+### E2E1g3c2 — Other names of conditions, proposed and reviewed, for finding evidence only (E176)
+
+**Why.** The owner's decision (E176, point 4): a separate mechanism to propose and review other names (the original
+name, the other name, its evidence and citation, the proposed relation, the reviewer's decision, the clinical
+implication, the history of decisions), and the safeguard that an approved other name serves evidence retrieval only,
+with no inheritance of clinical information. The indexed commit before it is `ca2ec65` (E2E1g3c1). Nothing was sent
+to any outside service.
+
+**Implementation.** Migration 0034 (`condition_aliases`; one row per condition and other name, case ignored; the scope
+column can only say `evidence_retrieval`; the application's role reads the rows and sets the status and the implication
+only as a reviewer). `ConditionAlias` at the end of `models.py`. `feeltriva_api/condition_aliases.py`: `propose()`
+(owner's role; refused without a source, an address and the passage), `decide()` through the review decision with a
+guard that refuses an approval without a clinical implication, `listed()`, `approved()` (what E2E1g3c3 reads), and
+the command.
+
+**Stored.** One proposal, pending the owner's decision: "acute HIV infection" as another name for "hiv (initial
+infection)", citing MedlinePlus's HIV page ("These symptoms may come and go within two to four weeks. This stage is
+called acute HIV infection.", present in the cached file of 2026-12-19). Whether the two are the same is the owner's
+engineering decision for evidence retrieval; any patient-facing use would need a clinician's approval.
+
+**Impact.** `decide_in` LOW (called only). `models.py` gains a class at its end. Nothing existing changed.
+
+**Tests.** `tests/api/test_condition_aliases.py` (3, one on PostgreSQL only). `ruff check .` clean; mypy no issues (132
+files). SQLite suite 730 passed, 137 skipped (4 min 18 s). PostgreSQL, Cassandra and the identity provider 865 passed, 2
+skipped, 1 error (12 min 12 s; full output saved): the error was in the teardown of
+`test_of_requests_that_arrive_together_with_one_key_one_holds_it[cassandra]`, Cassandra timing out while dropping the
+test's keyspace (`OperationTimedOut`), right after a suite run stopped half-way had left the node busy; the test file
+passed in full twice afterwards (28 passed each). Not in this sub-step's code; noted as an intermittent of the local
+node.
