@@ -37,7 +37,7 @@ def test_evidence_is_stored_once_per_version_and_a_newer_version_names_what_chan
     assert gather(world, NAMES, [SILENT], "2026-12-20", "sha-2", WHEN) == {"stored": 1}
     ((r, e),) = latest(world)
     assert e.changes == (
-        "to be reviewed again: status directly_supported in 2026-12-19 (medlineplus-rules-2), now no_evidence_found; "
+        "to be reviewed again: status directly_supported in 2026-12-19 (medlineplus-rules-3), now no_evidence_found; "
         "1 supporting or contradicting passage(s) no longer found"
     )
     with world.transaction(None, role="migration") as tx:
@@ -131,21 +131,22 @@ def test_a_measurement_reads_its_pinned_release_other_names_and_methods_whatever
     evidence = {"source": "invented", "url": "https://example.org/a", "passage": "Delta condition is the rarer one."}
     aid = propose(world, "dis_c", "delta condition", "exact_synonym", evidence, "invented")
     decide(world, WHO, aid, "approved", "Agreed for the test.", "Evidence retrieval only.")
-    gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN)
-    gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN, aliases={"dis_c": ["delta condition"]})
-    decide(world, WHO, aid, "rejected", "Rejected afterwards.")
-    medlineplus_audit.METHOD = "medlineplus-rules-3"  # a later method stores its own, later readings
+    pinned_method = "medlineplus-rules-2"
+    medlineplus_audit.METHOD = pinned_method  # the pinned method's readings
     try:
-        gather(world, NAMES, [SILENT], "2026-12-19", "sha-1", WHEN)
+        gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN)
+        gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN, aliases={"dis_c": ["delta condition"]})
     finally:
         medlineplus_audit.METHOD = METHOD
+    decide(world, WHO, aid, "rejected", "Rejected afterwards.")
+    gather(world, NAMES, [SILENT], "2026-12-19", "sha-1", WHEN)  # a later method stores its own, later readings
     with world.transaction(None, role="migration") as tx:
         (release,) = tx.scalars(select(PublishedMapping)).all()
         release_id, release_sha = release.release_id, release.sha256
     source = tmp_path / "topics.zip"
     source.write_bytes(b"invented")
     pin = {"source_file": "topics.zip", "source_sha256": __import__("hashlib").sha256(b"invented").hexdigest(),
-           "mapping_release": release_id, "mapping_sha256": release_sha, "methods": (FIRST, METHOD),
+           "mapping_release": release_id, "mapping_sha256": release_sha, "methods": (FIRST, pinned_method),
            "aliases": {aid: "delta condition"}}  # fmt: skip
     with pytest.raises(Exception, match="zip"):  # the pins pass and the invented file is then read as a zip
         pinned(world, pin, tmp_path)
@@ -153,8 +154,20 @@ def test_a_measurement_reads_its_pinned_release_other_names_and_methods_whatever
                   {"source_file": "missing.zip"}, {"source_sha256": "0" * 64}):  # fmt: skip
         with pytest.raises(FrozenFileChanged):
             pinned(world, {**pin, **wrong}, tmp_path)
-    ((_, found),) = readings(world, "2026-12-19", {"dis_c": ["delta condition"]}, (FIRST, METHOD))
+    ((_, found),) = readings(world, "2026-12-19", {"dis_c": ["delta condition"]}, (FIRST, pinned_method))
     assert found["rules-2 with approved other names"].status == "directly_supported"  # the pinned name's reading
-    assert found["rules-2 without other names"].method == METHOD  # not the later method's reading
-    ((_, now),) = readings(world, "2026-12-19", methods=(FIRST, "medlineplus-rules-3"))
+    assert found["rules-2 without other names"].method == pinned_method  # not the later method's reading
+    ((_, now),) = readings(world, "2026-12-19", methods=(FIRST, METHOD))
     assert now["rules-2 with approved other names"].status == "no_evidence_found"  # unpinned: what is true today
+
+
+def test_a_comparison_that_makes_a_reading_ambiguous_is_shown_to_the_reviewer(world):  # noqa: F811
+    """E2E1g3d1 (E182): rules version 3 stores the comparison beside the support, and the review list shows both."""
+    _released(world)
+    store(world, [PROPOSAL], {"dis_a": "dis_a condition", "dis_c": "dis_c condition"})
+    pages = [SAYS, Topic("Gamma Condition", "https://example.org/c", (), tuple(_sentences(
+        "<p>Another condition that's similar to an alpha condition is a gamma condition.</p>")))]  # fmt: skip
+    assert gather(world, NAMES, pages, "2026-12-19", "sha-1", WHEN) == {"stored": 1}
+    (row,) = listed(world, WHO)
+    assert row["outside"]["status"] == "ambiguous"
+    assert any(p.startswith("compares:") and "https://example.org/c" in p for p in row["outside"]["passages"])

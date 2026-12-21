@@ -34,12 +34,13 @@ from .medlineplus_evidence import (
     STATUSES,
     Fetcher,
     Topic,
-    classify,
     read_topics,
     topics_file,
 )
+from .medlineplus_rules_three import classify3, parse
 
-METHOD = "medlineplus-rules-2"  # a change of the rules is a new method: its rows are new, the old ones stay
+METHOD = "medlineplus-rules-3"  # a change of the rules is a new method: its rows are new, the old ones stay
+PREVIOUS = "medlineplus-rules-2"  # the method before it, set beside it in the audit (E2E1g3d1)
 FIRST = "medlineplus-rules-1"  # the first reading, kept as it was (E2E1g3b)
 STRONG = ("supports", "contradicts")
 RELATIONS = ("exact_synonym", "subtype_of", "exacerbation_of", "stage_of", "associated_with", "broader_than")
@@ -92,6 +93,7 @@ def gather(
     sha256: str,
     retrieved: datetime,
     aliases: dict[str, list[str]] | None = None,
+    parsed: dict[str, Any] | None = None,
 ) -> Counter[str]:
     """Read every relationship whose latest row was not read with this file, these rules and its conditions' current
     approved other names (`aliases`), and store the reading as a new row; nothing stored is changed (E2E1g3c3b)."""
@@ -112,7 +114,7 @@ def gather(
                 continue
             eid = evidence_id(r.relationship_id, version, METHOD, fingerprint, len(rows))
             try:
-                found = classify(r.relation, names[r.left_id] + left, names[r.right_id] + right, topics)
+                found = classify3(r.relation, names[r.left_id] + left, names[r.right_id] + right, topics, parsed=parsed)
                 error = None
             except Exception as failure:  # noqa: BLE001 - one relationship's failure is recorded, the rest go on
                 found = {"status": "no_evidence_found", "coverage": "extraction_failed", "citations": [], "topics": {}}
@@ -189,9 +191,12 @@ def write_csv(path: Path, rows: list[tuple[ConditionRelationship, RelationshipEv
 def compared(
     db: Database, version: str
 ) -> list[tuple[ConditionRelationship, RelationshipEvidence | None, RelationshipEvidence | None]]:
-    """Every relationship with its reading by the first rules and by these with the approved other names of now, from
-    the same file (E2E1g3c3; the choice of reading is `readings()`, E2E1g3c4)."""
-    return [(r, found[CONFIGURATIONS[0]], found[CONFIGURATIONS[2]]) for r, found in readings(db, version)]
+    """Every relationship with its reading by the previous rules and by these, each with the approved other names of
+    now, from the same file (E2E1g3d1; the choice of reading is `readings()`, E2E1g3c4)."""
+    before = {
+        r.relationship_id: found[CONFIGURATIONS[2]] for r, found in readings(db, version, methods=(FIRST, PREVIOUS))
+    }
+    return [(r, before[r.relationship_id], found[CONFIGURATIONS[2]]) for r, found in readings(db, version)]
 
 
 def before_after(
@@ -205,19 +210,19 @@ def before_after(
 
     changed = [(r, a, b) for r, a, b in pairs if a is not None and b is not None and a.status != b.status]
     owner = [(r, a, b) for r, a, b in pairs if r.proposed_by.startswith("the owner")]
-    lines = ["## Rules version 1 and version 2, on the same file", "",
-             f"- Version 1 (`{FIRST}`): {counts([a for _, a, _ in pairs])}",
-             f"- Version 2 (`{METHOD}`): {counts([b for _, _, b in pairs])}",
-             f"- Statuses changed: {len(changed)}. These are readings by rules, not measurements: precision and recall "
-             f"are measured against the frozen reference labels in E2E1g3c4.", "",
-             "### The owner's 14", "", "| Relationship | Version 1 | Version 2 |", "|---|---|---|"]  # fmt: skip
+    lines = ["## Rules version 2 and version 3, on the same file", "",
+             f"- Version 2 (`{PREVIOUS}`): {counts([a for _, a, _ in pairs])}",
+             f"- Version 3 (`{METHOD}`): {counts([b for _, _, b in pairs])}",
+             f"- Statuses changed: {len(changed)}. These are readings by rules, not measurements: the development "
+             f"results against the frozen reference labels are in `relationship_evidence_rules_three.md` (E2E1g3d1).", "",
+             "### The owner's 14", "", "| Relationship | Version 2 | Version 3 |", "|---|---|---|"]  # fmt: skip
     lines += [f"| {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label} | {WORDS[a.status] if a else ''} "
               f"| {WORDS[b.status] if b else ''} |" for r, a, b in owner]  # fmt: skip
     lines += ["", "### Every changed status", ""]
     for r, a, b in changed:
         lines.append(f"- {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label}: {WORDS[a.status]} → "  # type: ignore[union-attr]
                      f"**{WORDS[b.status]}**")  # fmt: skip
-        lines += [f"  - {p}" for p in _passages(b, STRONG)]
+        lines += [f"  - {p}" for p in _passages(b, (*STRONG, "compares"))]  # a comparison makes it ambiguous (E182)
     return [*lines, ""]
 
 
@@ -322,7 +327,7 @@ def main() -> int:
 
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
     retrieved = datetime.fromtimestamp(path.stat().st_mtime, UTC)
-    added = gather(db, names, topics, version, sha, retrieved, aliases=approved(db))
+    added = gather(db, names, topics, version, sha, retrieved, aliases=approved(db), parsed=parse(path))
     rows = latest(db)
     log = [json.loads(x) for x in (CACHE / "requests.jsonl").read_text().splitlines()] if (CACHE / "requests.jsonl").exists() else []  # fmt: skip
     requests = {"sent": fetcher.sent, "failed": fetcher.failed, "downloaded": path not in cached, "all": len(log),

@@ -10913,3 +10913,55 @@ pinned other names).
 **Tests.** `tests/unit/test_medlineplus_measure.py` gains 2, through `main` with an in-memory load: a missing reading,
 and a stored reading the rules do not give; both exited 0 on the code before the change (shown) and exit 1 naming the
 row after it. `ruff check .` clean; mypy no issues (133 files). SQLite suite 744 passed, 137 skipped (4 min 26 s). PostgreSQL, Cassandra and the identity provider 879 passed, 2 skipped (11 min 9 s); full output saved. `detect_changes` HIGH: 7 flows, all of the measurement command's own `main`; the symbols listed are `main` and `load`, as `git diff` shows (`check` and `IncompleteMeasurement` were added at the end of the file).
+
+### E2E1g3d1 — Rules version 3 of the MedlinePlus evidence (E182)
+
+**Why.** The owner's go-ahead after verifying E2E1g3d0, with the scope listed in E182. The indexed commit before it is
+`5f0e6c5` (the d0 follow-up).
+
+**Implementation.** New `medlineplus_rules_three.py` (method `medlineplus-rules-3`): `sentences()` reads a summary as
+rules-1 and rules-2 do but follows nested lists (an inner list is led by its item; the items after it keep their
+list's lead); `parse()` reads the cached file's summaries that way; `classify3()` reuses the helpers of
+`medlineplus_evidence` (unchanged) and adds the section heading "types of y" and pronoun sentences in a paragraph opened
+by the condition (partial at most, all sentences cited as written), a shared name kept as the own name of its
+condition, the eight forms of `NEW` and three comparisons; a comparison beside a support gives "ambiguous". In
+`medlineplus_audit.py`: `METHOD` is rules-3, `PREVIOUS` rules-2; `gather` reads with `classify3` and the parsed
+summaries; `compared` and `before_after` set rules-2 beside rules-3; the changed-status list also shows comparison
+passages, as does the review list of `condition_relationships` (one stance added). New `medlineplus_measure_three.py`:
+the development measurement (baselines checked first; every rules-3 reading of the 133 stored and reproduced, otherwise
+it stops naming the row), the share of each new pattern, the misses by cause, and what each pending other name would
+change, read in memory.
+
+**Reading the real changes by hand** (all 376 relationships, in memory, before storing): 18 statuses changed; 16 right,
+2 mechanical faults. (1) Food allergy as a subtype of allergy read as contradicted from "Wheat allergy, a type of food
+allergy, is different from celiac disease": the "allergy" of "wheat allergy" was taken for the condition. (2) Ovarian
+cancer as a subtype of cancer read as ambiguous from "These two cancers are like ovarian cancer": the cancers are two
+others. Resolution: "x, a type of y" and "x or other y" need x to open its clause or follow a verb or preposition, "x is
+like y" needs x to open the sentence; a test for each failed before the change. Also found while testing: a word
+boundary placed right after a marker can never match (two patterns), and "a type of y called x" read a denial before
+it; both fixed with tests.
+
+**Stored** (offline, 0 requests; `requests.jsonl` still 3): 376 rows of `medlineplus-rules-3`, the 376 of rules-1 and
+377 of rules-2 kept. All 376: directly supported 51 → 63, partially 13 → 8, ambiguous 0 → 2, no evidence 312 → 303;
+16 statuses changed (the 13 evaluation rows below, cardiomyopathy outside the sample, R069 and R129). Relationships: 376
+pending, none decided. The pinned E179 report re-run is byte-for-byte as committed.
+
+**Development results** (not independent; the author wrote rules-3 from these misses). Direct identification: 55 said,
+0 false, recall 62.7 % → 82.1 % of 67, F1 77.1 % → 90.2 %; weighted recall 43.4 % → 58.1 % (43.5–77.8). Evidence
+detection: recall 60.9 % → 70.1 % of 87, weighted 33.4 % → 39.5 %. R069 and R129 are read ambiguous, as labelled.
+Regression rows all directly supported. Remaining direct misses: contextual 7, terminology 4, structure 1, coverage 0.
+Of the four other names proposed (pending), three would each turn one remaining direct miss into a direct reading
+(R065, R076, R079); "allergic disease" changes nothing, because "food allergies" does not match the name "food allergy".
+
+**Found and left to the owner.** A name ending in "y" never matches its plural in "-ies", in every rules version.
+Fixing it changes the reading and so needs a new method; rules-3 is frozen as stored.
+
+**Impact.** `read_topics` was HIGH (three commands) and was therefore not changed: rules-3 reads the summaries itself.
+`gather`, `before_after`, `compared` LOW (one caller each, the audit command); `listed` of `condition_relationships`
+LOW (one caller, its command); `_strong` not changed.
+
+**Tests.** `tests/unit/test_medlineplus_rules_three.py` (18 cases in 7 tests: each form in its direction, its reverse
+read as the reverse and version 2 not reading it; denials and comparisons alone; nested lists; heading and pronoun
+sentences; a shared name; comparisons across pages; a name inside a longer name), `tests/unit/test_medlineplus_measure_three.py`
+(1: a missing and an unreproduced rules-3 reading refused), `tests/api/test_relationship_evidence.py` (1 new: the
+comparison shown in the review list, failing before the change; two earlier ones adjusted to rules-3). `ruff check .` clean; mypy no issues (135 files). SQLite suite 764 passed, 137 skipped (3 min 59 s). PostgreSQL, Cassandra and the identity provider 899 passed, 2 skipped (9 min 19 s); full output saved. `detect_changes` HIGH: 8 flows, all of the audit command's `main` through `gather`, the code meant to change; `FIRST`, `STRONG` and `audit` were listed although `git diff` shows them unchanged (lines shifted), and `apps/web/README.md` although it has no change.

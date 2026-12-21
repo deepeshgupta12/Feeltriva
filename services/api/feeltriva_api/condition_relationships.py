@@ -85,7 +85,7 @@ def listed(db: Database, principal: Principal, status: str | None = None, q: str
                     "passages": [
                         f'{c["stance"]}: "{(c["lead"] + " ") if c["lead"] else ""}{c["passage"]}" ({c["url"]})'
                         for c in e.citations
-                        if c["stance"] in ("supports", "contradicts", "connects")
+                        if c["stance"] in ("supports", "contradicts", "connects", "compares")  # compares: E182
                     ],
                 },
             }
