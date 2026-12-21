@@ -10639,3 +10639,52 @@ A fault in the new PostgreSQL test (not in the product): it found its rows by th
 
 **Limits.** Evidence is the owner's words and MONDO; no authoritative page is quoted yet (E2E1g3b). MONDO's pairs carry
 no clinical implication: each needs a reviewer's before approval. Nothing uses an approved relationship yet, by design.
+
+### E2E1g3b — MedlinePlus as evidence for the relationships between conditions (E172 (3), E175)
+
+**Why.** The owner's go-ahead with decisions (MedlinePlus, its compressed health topic file read locally, all 376
+relationships, the evidence and the five statuses, the safeguards, `--online` authorised for this collection), then a
+second message agreeing to drop the web service and adding evidence from the page's subject and from consecutive
+sentences, validated direction, kept history, coverage apart from evidence, and the report's breakdowns (E175). The
+indexed commit before it is `f6a4e96` (E2E1g3a, CI passed).
+
+**Outside requests, all counted.** To MedlinePlus by the command: 3 (the list of files twice, the file of 2026-12-19
+once, 4.8 MB), all answered 200, written to `data/derived/medlineplus/requests.jsonl`. Before building, two pages of
+MedlinePlus's documentation were read once by the assistant (the list of XML files and "Using MedlinePlus content", for
+the files' names and the licence). Nothing else was sent: no condition name, no person's data, nothing of the database.
+
+**Implementation.** `feeltriva_ingestion/medlineplus_evidence.py`: the counted fetcher (offline unless `--online`), the
+file read into topics (English, the summaries' sentences with their section, the list's lead-in and the paragraph;
+the institute's line left out; the "see references"), and `classify()`, the rules of E175 at three levels (one
+sentence, the page's subject, two sentences). `feeltriva_ingestion/medlineplus_audit.py`: `gather()` stores one row per
+relationship that has none from this file and method, naming what changed against the latest earlier row; `audit()`
+writes the breakdowns; the command. Migration 0033 and `RelationshipEvidence`. The review command
+(`feeltriva_api.condition_relationships`) shows the latest evidence, contradicted and ambiguous right after the
+owner's.
+
+**Measured** (file 2026-12-19, SHA-256 `4b69ce9f...`, 1,017 English topics; about a minute). Of 376: directly supported
+27, partially supported 9, contradicted 0, ambiguous 0, no evidence 340. Coverage: evidence found 36; both have a page
+but no evidence 149; only one has a page 161; neither 30; reading failed 0. The owner's 14: stable and unstable angina
+directly supported ("There are three types of angina: Unstable angina is the most dangerous."); the 12 others have no
+MedlinePlus page for one of the two (spontaneous pneumothorax, acute laryngitis, viral pharyngitis, URTI, possible
+NSTEMI / STEMI, the two neoplasms, initial HIV infection, acute COPD exacerbation, bronchospasm / acute asthma
+exacerbation, allergic sinusitis, acute bronchiolitis). MONDO's 362: 25 directly supported, 9 partially, 0
+contradicted. A second run, offline, stored nothing ("already stored" 376) and sent nothing. The served bundle was
+verified to be exactly what the current releases give (`verify_serving` on the real data).
+
+**Bugs found while building, all fixed before anything was stored** (in the new rules, checked by reading every
+supported and partial result by hand): a name inside a longer name read as the condition ("papillary cancer",
+"salivary gland cancer" as "cancer"; first 8 false contradictions, then 1); "form" as a verb read as "a form"; "causes"
+as a noun and a noun subject read as a link ("Lung cancer may not cause ..."); the word list that was to keep compound
+names out also dropped "asthma" in "may also have asthma" (replaced by MedlinePlus's own page names); an empty paragraph
+stopped the reading; a statement reached only through MedlinePlus's other name for a condition ("Hemorrhagic stroke"
+for intracerebral hemorrhage) counted as direct (now partial). Each has a test.
+
+**Tests.** `tests/unit/test_medlineplus_evidence.py` (8, invented pages) and `tests/api/test_relationship_evidence.py` (3, one on PostgreSQL only). `ruff check .` clean; mypy no issues (130 files). SQLite suite 725 passed, 136 skipped (4 min 9 s). PostgreSQL, Cassandra and the identity provider 859 passed, 2 skipped (10 min 36 s); full output saved.
+
+**Impact.** `listed` LOW (one caller, the command's `main`, LOW); nothing else existing changed; `models.py` gains a class
+at its end.
+
+**Limits.** Rules, not reading: a statement in words the rules do not know is missed (no evidence, not a wrong status).
+MedlinePlus has no page for many of the conditions (191 relationships lack a page for one or both). The statuses are
+evidence for a reviewer, not decisions; every approval still needs a clinical implication.

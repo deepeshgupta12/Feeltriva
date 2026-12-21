@@ -26,7 +26,7 @@ from sqlalchemy import select
 from .auth import Principal
 from .db import Database
 from .errors import ApiError
-from .models import ConditionRelationship
+from .models import ConditionRelationship, RelationshipEvidence
 from .review import _GUARDS, _TARGETS, decide_in
 
 RELATIONS = {
@@ -60,9 +60,13 @@ def decide(
 
 
 def listed(db: Database, principal: Principal, status: str | None = None, q: str | None = None) -> list[dict[str, Any]]:
-    """The relationships, the owner's proposals first, each with what it rests on."""
+    """The relationships, the owner's proposals first, then those an outside source contradicts or leaves ambiguous
+    (E175: for priority clinical review), each with what it rests on and its latest outside evidence."""
     with db.transaction(principal.subject, role="reviewer") as tx:
         rows = tx.scalars(select(ConditionRelationship)).all()
+        outside: dict[str, RelationshipEvidence] = {}
+        for row in tx.scalars(select(RelationshipEvidence).order_by(RelationshipEvidence.checked_at)):
+            outside[row.relationship_id] = row  # the latest stays
         found = [
             {
                 "id": r.relationship_id,
@@ -71,12 +75,33 @@ def listed(db: Database, principal: Principal, status: str | None = None, q: str
                 "evidence": [e["says"] for e in r.evidence],
                 "clinical_implication": r.clinical_implication,
                 "proposed_by": r.proposed_by,
+                "outside": None
+                if (e := outside.get(r.relationship_id)) is None
+                else {
+                    "source": f"{e.source} {e.source_version}",
+                    "status": e.status,
+                    "coverage": e.coverage,
+                    "changes": e.changes,
+                    "passages": [
+                        f'{c["stance"]}: "{(c["lead"] + " ") if c["lead"] else ""}{c["passage"]}" ({c["url"]})'
+                        for c in e.citations
+                        if c["stance"] in ("supports", "contradicts", "connects")
+                    ],
+                },
             }
             for r in rows
             if (status is None or r.status == status)
             and (not q or q.lower() in f"{r.left_label} {r.right_label}".lower())
         ]
-    return sorted(found, key=lambda r: (not r["proposed_by"].startswith("the owner"), r["says"]))
+    first = ("contradicted", "ambiguous")
+    return sorted(
+        found,
+        key=lambda r: (
+            not r["proposed_by"].startswith("the owner"),
+            not (r["outside"] and r["outside"]["status"] in first),
+            r["says"],
+        ),
+    )
 
 
 def main() -> int:
@@ -114,6 +139,12 @@ def main() -> int:
         for says in r["evidence"]:
             print(f"    evidence: {says}")
         print(f"    clinical implication: {r['clinical_implication'] or 'none stated: give one with --implication'}")
+        if (o := r["outside"]) is not None:
+            print(f"    {o['source']}: {o['status'].replace('_', ' ')} ({o['coverage'].replace('_', ' ')})")
+            for passage in o["passages"]:
+                print(f"        {passage}")
+            if o["changes"]:
+                print(f"        {o['changes']}")
     print(f"\n{len(shown)} shown; nothing was changed")
     return 0
 

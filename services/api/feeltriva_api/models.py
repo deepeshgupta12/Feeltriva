@@ -519,3 +519,27 @@ class ConditionRelationship(Base):
     proposed_by: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(ReviewState, default="pending")
     created_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+
+
+class RelationshipEvidence(Base):
+    """E2E1g3b (E175): what one source, in one version, read by one method, says of a proposed relationship: a
+    status that is the source's and not a decision, the passages cited, and the file it was read from. Never changed:
+    a newer version or method is a new row that names what changed (migration 0033)."""
+
+    __tablename__ = "relationship_evidence"
+    evidence_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    relationship_id: Mapped[str] = mapped_column(ForeignKey("condition_relationships.relationship_id"))
+    source: Mapped[str] = mapped_column(Text)
+    source_version: Mapped[str] = mapped_column(Text)
+    method: Mapped[str] = mapped_column(Text)
+    file_sha256: Mapped[str] = mapped_column(Text)
+    retrieved_at: Mapped[datetime] = mapped_column(TZ)
+    status: Mapped[str] = mapped_column(Text)
+    coverage: Mapped[str] = mapped_column(Text)
+    citations: Mapped[Any] = mapped_column(Json, default=list)
+    topics: Mapped[Any] = mapped_column(Json, default=dict)
+    licence: Mapped[str] = mapped_column(Text)
+    attribution: Mapped[str] = mapped_column(Text)
+    changes: Mapped[str | None] = mapped_column(Text)  # what differs from the row of the version before; None: nothing
+    error: Mapped[str | None] = mapped_column(Text)  # why reading it failed, when it did
+    checked_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
