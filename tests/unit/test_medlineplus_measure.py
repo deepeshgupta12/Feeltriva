@@ -1,0 +1,54 @@
+"""E2E1g3c4 (E179): the measurement's arithmetic, its refusal of a changed frozen file, and the cause it gives a missed
+passage. Invented rows and pages; nothing read from the database and nothing sent."""
+
+from __future__ import annotations
+
+import pytest
+from feeltriva_ingestion.medlineplus_evidence import Topic, _sentences
+from feeltriva_ingestion.medlineplus_measure import FrozenFileChanged, cause, confusion, frozen, scores
+from feeltriva_ingestion.medlineplus_review import page_text
+
+C = "rules-2 with approved other names"
+
+
+def _row(label: str, status: str, stratum: str = "s") -> dict[str, str]:
+    return {"label": label, C: status, "stratum": stratum}
+
+
+def test_scores_count_the_cases_and_keep_unsure_labels_out():
+    rows = [_row("Directly supported", "directly_supported")] * 12 + [
+        _row("Directly supported", "no_evidence_found")
+    ] * 4
+    rows += [_row("No evidence found", "directly_supported"), _row("Ambiguous", "directly_supported")]
+    s = scores(rows, "direct relationship identification", C)
+    assert (s["tp"], s["fp"], s["fn"], s["n"], s["said"], s["true"]) == (12, 1, 4, 17, 13, 16)
+    assert round(s["precision"], 4) == round(12 / 13, 4) and s["recall"] == 0.75
+    assert scores(rows[:5], "direct relationship identification", C)["precision"] is None  # fewer than 10 behind it
+    weighted = scores([_row("Directly supported", "no_evidence_found", "rare")] + rows[:12],
+                      "direct relationship identification", C, {"s": 1.0, "rare": 10.0})  # fmt: skip
+    assert weighted["recall"] == 12 / 22
+    assert confusion(rows, C)[0][0] == 12  # labels down, statuses across
+
+
+def test_a_changed_frozen_file_stops_the_measurement(tmp_path):
+    path = tmp_path / "labels.csv"
+    path.write_text("a,b\n1,2\n")
+    with pytest.raises(FrozenFileChanged):
+        frozen(path, "0" * 64)
+
+
+def test_a_missed_passage_is_given_its_cause_in_the_text_the_reviewer_read():
+    page = Topic("Liver Diseases", "https://example.org/liver", (), tuple(_sentences(
+        "<p>There are many kinds of liver diseases:</p><ul><li>Diseases caused by viruses, such as hepatitis A.</li>"
+        "<li>Liver cancer.</li></ul><p>Hay fever is a type of allergy that pollen triggers. Pollen can trigger a type "
+        "of allergy called hay fever.</p>")))  # fmt: skip
+    text, longer = page_text(page), frozenset()
+    names = ({"hepatitis a"}, {"liver disease"})
+    quoted = (
+        "There are many kinds of liver diseases:\n  - Diseases caused by viruses, such as hepatitis A."  # multi-line
+    )
+    assert cause(quoted, names, text, longer) == "structure"
+    assert cause(quoted + " || Liver cancer.", names, text, longer) == "context"
+    assert cause("Pollen can trigger a type of allergy called hay fever.", ({"pollen allergy"}, {"allergy"}), text,
+                 longer) == "terminology"  # fmt: skip
+    assert cause("A sentence nowhere in the file.", names, text, longer) == "not found"

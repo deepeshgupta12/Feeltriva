@@ -294,10 +294,16 @@ def _stance(said: set[tuple[str, str, str]], relation: str) -> str | None:
 
 
 def classify(
-    relation: str, left: list[str], right: list[str], topics: list[Topic], longer: frozenset[str] | None = None
+    relation: str,
+    left: list[str],
+    right: list[str],
+    topics: list[Topic],
+    longer: frozenset[str] | None = None,
+    tables: tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]] | None = None,
 ) -> dict[str, Any]:
     """The MedlinePlus evidence for "left <relation> right": its status, its coverage, every passage cited with
     what it says of the proposal and on what level, and the topics found for each condition."""
+    says, says_of_page = tables or (_SAYS, _SAYS_OF_PAGE)  # E2E1g3c4: other tables only to measure a rule's share
     names_a, topics_a, near_a = names_of(left, topics)
     names_b, topics_b, near_b = names_of(right, topics)
     if longer is None:  # the names MedlinePlus has a page for, to tell "throat cancer" from "cancer"
@@ -326,17 +332,17 @@ def classify(
             if seen == {"A", "B"}:
                 own, own_seen = _marked(text, own_a, own_b, longer) if own_a and own_b else ("", set())
                 stance = (
-                    _stance(_kinds(own, _SAYS, (("A", "B"), ("B", "A"))), relation) if own_seen == {"A", "B"} else None
+                    _stance(_kinds(own, says, (("A", "B"), ("B", "A"))), relation) if own_seen == {"A", "B"} else None
                 )
                 if stance is not None:
                     cite(t, [s], stance, "sentence")
-                elif (stance := _stance(_kinds(marked, _SAYS, (("A", "B"), ("B", "A"))), relation)) is not None:
+                elif (stance := _stance(_kinds(marked, says, (("A", "B"), ("B", "A"))), relation)) is not None:
                     cite(t, [s], stance, "sentence, through MedlinePlus's other name for a condition")
                 else:
                     cite(t, [s], "names both, states no relation", "sentence")
             elif len(seen) == 1 and page_of.get(t.url) in {"A", "B"} - seen:  # one named, the page is the other's
                 x, y = next(iter(seen)), page_of[t.url]
-                said = {(k, x, y) for k, _, _ in _kinds(marked, _SAYS_OF_PAGE, ((x, "-"),))}
+                said = {(k, x, y) for k, _, _ in _kinds(marked, says_of_page, ((x, "-"),))}
                 if (stance := _stance(said, relation)) is not None:
                     cite(t, [s], stance, "page")
             following = t.sentences[i + 1] if i + 1 < len(t.sentences) else None
@@ -347,7 +353,7 @@ def classify(
                 if marked.startswith(f"<{x}>"):
                     joined, also = _marked(_PRONOUN.sub("", following.text), a, b, longer)  # type: ignore[arg-type]
                     if also == {"A", "B"} - {x}:
-                        stance = _stance(_kinds(f"<{x}> {joined}", _SAYS, (("A", "B"), ("B", "A"))), relation)
+                        stance = _stance(_kinds(f"<{x}> {joined}", says, (("A", "B"), ("B", "A"))), relation)
                         if stance is not None:
                             cite(t, [s, following], stance, "consecutive sentences")
     direct = {c["stance"] for c in cited if c["level"] in ("sentence", "page", "topic")}
@@ -369,6 +375,24 @@ def classify(
             "topics": {"left": sorted(t.title for t in topics_a), "right": sorted(t.title for t in topics_b),
                        "left_pointed_to": sorted(t.title for t in near_a),
                        "right_pointed_to": sorted(t.title for t in near_b)}}  # fmt: skip
+
+
+# E2E1g3c4: the patterns rules version 2 added, by name, so that the share of each can be measured in memory.
+RULES_TWO: dict[str, tuple[str, str]] = {  # name: (table, pattern)
+    "a definition": ("says", _SAYS["type"][3]),
+    "x and other y": ("says", _SAYS["type"][4]),
+    "y include x": ("says", _SAYS["type"][5]),
+    "y such as, like, including x": ("says", _SAYS["type"][6]),
+    "this stage is called x": ("page", _SAYS_OF_PAGE["stage"][1]),
+}
+
+
+def tables_without(*names: str) -> tuple[dict[str, tuple[str, ...]], dict[str, tuple[str, ...]]]:
+    """The pattern tables with the named rules-2 patterns taken out (all of them: rules version 1)."""
+    gone = {RULES_TWO[n] for n in names}
+    says = {k: tuple(p for p in v if ("says", p) not in gone) for k, v in _SAYS.items()}
+    page = {k: tuple(p for p in v if ("page", p) not in gone) for k, v in _SAYS_OF_PAGE.items()}
+    return says, page
 
 
 if __name__ == "__main__":

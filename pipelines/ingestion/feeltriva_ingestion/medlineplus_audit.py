@@ -189,14 +189,9 @@ def write_csv(path: Path, rows: list[tuple[ConditionRelationship, RelationshipEv
 def compared(
     db: Database, version: str
 ) -> list[tuple[ConditionRelationship, RelationshipEvidence | None, RelationshipEvidence | None]]:
-    """Every relationship with its reading by the first rules and by these, from the same file (E2E1g3c3)."""
-    with db.transaction(None, role="migration") as tx:
-        rows = {(e.relationship_id, e.method): e for e in tx.scalars(
-            select(RelationshipEvidence).where(RelationshipEvidence.source_version == version))}  # fmt: skip
-        relationships = list(tx.scalars(select(ConditionRelationship)))
-        tx.expunge_all()
-    relationships.sort(key=lambda r: (not r.proposed_by.startswith("the owner"), r.left_label, r.right_label))
-    return [(r, rows.get((r.relationship_id, FIRST)), rows.get((r.relationship_id, METHOD))) for r in relationships]
+    """Every relationship with its reading by the first rules and by these with the approved other names of now, from
+    the same file (E2E1g3c3; the choice of reading is `readings()`, E2E1g3c4)."""
+    return [(r, found[CONFIGURATIONS[0]], found[CONFIGURATIONS[2]]) for r, found in readings(db, version)]
 
 
 def before_after(
@@ -344,3 +339,34 @@ def main() -> int:
     print("no relationship was approved or rejected; nothing but the two MedlinePlus addresses is ever sent")
     assert set(STATUSES) >= {e.status for _, e in rows if e}
     return 0
+
+
+# E2E1g3c4: the three configurations measured, and the one choice of reading for each (decision E179).
+CONFIGURATIONS = ("rules-1", "rules-2 without other names", "rules-2 with approved other names")
+
+
+def readings(db: Database, version: str) -> list[tuple[ConditionRelationship, dict[str, RelationshipEvidence | None]]]:
+    """Every relationship, the owner's first, with its reading in each configuration, from the file `version`:
+    rules-1 and rules-2 without other names, their first reading with no other name; rules-2 with approved other
+    names, its latest reading with the other names approved now. Readings are ordered by their time and then their
+    identifier, so the choice is the same on every run."""
+    from feeltriva_api.condition_aliases import approved
+
+    aliases = approved(db)
+    with db.transaction(None, role="migration") as tx:
+        history: dict[str, list[RelationshipEvidence]] = {}
+        query = select(RelationshipEvidence).where(RelationshipEvidence.source_version == version)
+        for e in tx.scalars(query.order_by(RelationshipEvidence.checked_at, RelationshipEvidence.evidence_id)):
+            history.setdefault(e.relationship_id, []).append(e)
+        relationships = list(tx.scalars(select(ConditionRelationship)))
+        tx.expunge_all()
+    relationships.sort(key=lambda r: (not r.proposed_by.startswith("the owner"), r.left_label, r.right_label))
+    out = []
+    for r in relationships:
+        found = history.get(r.relationship_id, [])
+        now = alias_fingerprint(aliases.get(r.left_id, []), aliases.get(r.right_id, []))
+        first = next((e for e in found if e.method == FIRST and not e.alias_fingerprint), None)
+        plain = next((e for e in found if e.method == METHOD and not e.alias_fingerprint), None)
+        current = next((e for e in reversed(found) if e.method == METHOD and e.alias_fingerprint == now), None)
+        out.append((r, dict(zip(CONFIGURATIONS, (first, plain, current), strict=True))))
+    return out

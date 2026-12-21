@@ -10808,3 +10808,47 @@ nothing. The relationship itself is still pending; the served bundle is exactly 
 added to `RelationshipEvidence`.
 
 **Tests.** `tests/api/test_relationship_evidence.py` gains the test of approval, a repeated run, rejection and kept rows (it failed before the change and passes after it); the expected text of an earlier test now names the rules in its "to be reviewed again" line. `ruff check .` clean; mypy no issues (132 files). SQLite suite 736 passed, 137 skipped (4 min 10 s). PostgreSQL, Cassandra and the identity provider 871 passed, 2 skipped (11 min 35 s); full output saved. Found by the owner afterwards: `compared()` (the report's side-by-side section) keys the readings by relationship and method only, so with several readings of one method the one kept depends on the order the database returns them; fixed in E2E1g3c4. `detect_changes` HIGH: 6 flows, all from the command's own `main` through `gather`, `changes` and `evidence_id`, the code meant to change; `_strong`, `latest`, `advice` and `ConditionAlias` were listed as touched although `git diff` shows them unchanged (lines shifted).
+
+### E2E1g3c4 — Both rule versions measured against the frozen labels (E179)
+
+**Why.** The owner's instruction: measure rules-1, rules-2 without other names and rules-2 with the approved other
+names on the same frozen labels; choose each configuration's reading deterministically (by source version, method and
+other-names fingerprint); report direct identification and broader evidence detection apart, weighted and unweighted,
+each with its sample size and denominator; show the ambiguous cases read as directly supported (R069, R129) apart;
+measure each enhancement's share; give the false negatives by cause; keep the labels as they are; write the second
+evaluation's method before building it; offline, with nothing served changed. The indexed commit before it is `3d9e3e3` (E2E1g3c3b).
+
+**Implementation.** `medlineplus_audit.readings()` picks, per relationship, the first rules-1 row without other names,
+the first rules-2 row without other names and the latest rules-2 row read with the currently approved names, ordered by
+time and identifier; `compared()` now uses it (found by the owner: it had kept whichever row the database returned
+last). `medlineplus_evidence.classify(..., tables=)` and `tables_without()` let the measurement re-read in memory with
+rules-2 patterns taken out. New `medlineplus_measure.py`: it checks the labels and key by SHA-256 before reading;
+computes the scores (fewer than 10 cases → unavailable), the stratum-weighted estimates with a stratified bootstrap
+(2000 draws, seed 20261221), the confusion matrices, the ablation and the cause of each miss; and writes
+`docs/review/relationship_evidence_measurement.md`. It writes nothing to the database and sends nothing.
+
+**Measured** (cached MedlinePlus file of 2026-12-19, 0 requests; `requests.jsonl` still 3). Evaluation set 120, 117
+scored (3 labelled ambiguous or undetermined). Direct identification: precision 100 % throughout (27 said, then 42);
+recall 40.3 % → 62.7 % of 67; F1 57.4 % → 77.1 %; weighted over the 372 outside the regression rows, recall 25.0 %
+(19.2–33.3) → 43.4 % (32.5–58.4). Evidence detection: recall 41.4 % → 60.9 % of 87; weighted 20.6 % → 33.4 %. The
+approved other name changes no evaluation row; with it all four regression rows are directly supported (the HIV one
+only with it). Over all 376: directly supported 27 → 50 → 51, partially 9 → 13 → 13. Ablation: with every rules-2
+pattern taken out the re-reading equals the stored rules-1 reading on 120 of 120 rows; direct true positives lost per
+pattern: a definition 3, "x and other y" 1, "y include x" 4, "y such as / like / including x" 5, "this stage is called
+x" 0 (it serves the HIV regression row only). R069 and R129, labelled ambiguous, are read directly supported by both
+rules-2 configurations, so the extractor states more certainty than the reviewer there. Rules-2 direct misses by cause:
+sentence structure 11, contextual (more than one passage) 10, terminology 4, source coverage 0; evidence misses 10, 20,
+4, 0. Thirty evaluation rows are labelled with no evidence in MedlinePlus at all.
+
+**Bug found while building (BUG-060).** The first measurement put 13 of the 25 rules-2 direct misses down to "the cited
+passage is not in the cached file". Cause: the reviewer's passages keep the review file's bullets and line breaks
+("diseases:\n  - Diseases…", "liver.\nMetastatic…"), and they were compared with a text built differently from the one
+the reviewer read; the CSV was also split by lines, which breaks quoted fields that span lines. Resolution: the labels
+are read with a CSV reader over the whole text; the passages are compared word by word with `medlineplus_review.page_text()`,
+the text the reviewer read. Afterwards every cited passage is found. Tested.
+
+**Impact.** `classify` LOW (one caller, the audit command's `main`); `compared` LOW (one caller, `main`);
+`page_text` is called, not changed (LOW).
+
+**Tests.** `tests/unit/test_medlineplus_measure.py` (3: the arithmetic and the unavailable rule, the refusal of a
+changed frozen file, the cause of a missed passage, including a passage that spans lines). `ruff check .` clean; mypy no issues (133 files). SQLite suite 739 passed, 137 skipped (4 min 9 s). PostgreSQL, Cassandra and the identity provider 874 passed, 2 skipped (9 min 8 s); full output saved. `detect_changes` HIGH: 8 flows, all from the audit command's own `main` through `classify`, the code meant to change; `main` is listed as touched because `CONFIGURATIONS` and `readings()` were added after it at the end of the file, `b`, `x` and `status` are inside `classify`, and `apps/web/README.md` was listed although `git diff` shows no change to it.
