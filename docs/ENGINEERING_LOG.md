@@ -10747,3 +10747,37 @@ skipped, 1 error (12 min 12 s; full output saved): the error was in the teardown
 test's keyspace (`OperationTimedOut`), right after a suite run stopped half-way had left the node busy; the test file
 passed in full twice afterwards (28 passed each). Not in this sub-step's code; noted as an intermittent of the local
 node.
+
+### E2E1g3c3 — Extraction rules, version 2 (E176, E177)
+
+**Why.** E176 (points 2 to 6 of the owner's E2E1g3c instruction) and the safeguards: a new method version with the
+first kept, the four known misses as regression cases reported apart, every changed classification with its evidence,
+the owner's 14 before and after, offline, no measured improvement claimed before E2E1g3c4. The indexed commit before it
+is `b43b80c` (E2E1g3c2). Nothing was sent to any outside service (0 requests; `requests.jsonl` still 3).
+
+**Implementation.** `medlineplus_evidence.py`: the patterns of E177 (2), each a general statement form.
+`medlineplus_audit.py`: `METHOD = "medlineplus-rules-2"` (`FIRST` the first), approved other names added to the
+condition's names, `compared()` and `before_after()` for the report.
+
+**Measured** (offline, the cached file of 2026-12-19, 376 relationships). Rules-1 → rules-2: directly supported 27 → 50,
+partially supported 9 → 13, contradicted 0 → 0, ambiguous 0 → 0, no evidence 340 → 313; 27 statuses changed (24 to
+directly supported, 3 to partially supported through MedlinePlus's other name for a condition); 33 relationships
+flagged for re-review (27 statuses, 6 with new supporting passages). Regression cases: cervical, colorectal and thyroid
+cancer as subtypes of cancer now directly supported from their opening definitions; initial HIV infection as a stage of
+HIV/AIDS still no evidence: it is read through "acute HIV infection" only once the owner approves that other name
+(pending since E2E1g3c2; tested with an approved name). The owner's 14: unchanged (2 directly supported, 12 no
+evidence: MedlinePlus has no page or statement for one of the two). The served bundle is exactly what the releases give.
+
+**Bug found while building (in the new rule, before storing).** The definition rule did not check that the condition
+was the subject of "is": "The most common type of arrhythmia is atrial fibrillation", "This type of diabetes is called
+gestational diabetes" and "These two cancers are like ovarian cancer" were read as statements about the broader
+condition, giving 5 false ambiguous statuses. The condition must now open the sentence or the list item, and naming
+and likeness words cannot describe y. A test for the three sentences failed before the fix and passes after it.
+
+**Impact.** `classify` LOW (one caller, the command), `audit` LOW, `main` LOW. `detect_changes` HIGH: 7 flows, all starting at the command's own `main`, the code meant to change; `STATUSES`, `COVERAGE`, `_PRONOUN`, `STRONG` and `RELATIONS` were listed as touched although `git diff` shows them unchanged (the functions added mid-file shifted the lines, the known limit of the graph).
+
+**Tests.** `tests/unit/test_medlineplus_rules_two.py` (5). `ruff check .` clean; mypy no issues (132 files). SQLite suite 735 passed, 137 skipped (4 min 31 s). PostgreSQL, Cassandra and the identity provider 870 passed, 2 skipped (11 min 3 s); full output saved. Found by the owner after this sub-step was built: the evidence identifier did not include the approved other names, so approving one and running again would have kept the earlier reading as "already stored" (fixed in E2E1g3c3b).
+
+**Limits.** Seen labels: the author of rules-2 had seen the reference labels; the rules were checked against all 376
+readings, the sample included. Rules, not reading: a statement in forms the rules do not know is missed. No measured
+precision or recall here.

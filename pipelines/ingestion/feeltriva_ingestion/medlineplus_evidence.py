@@ -148,11 +148,23 @@ _GAP = r"[^.;]*?"
 _KIND = r"(?:type|form|kind|subtype|variety)"
 _WORSE = r"(?:flare-ups?|flares?|exacerbations?|attacks?|worsening)"
 _LISTED = r"\s*(?::|\binclude\b|\bincludes\b|\bare\b|\bsuch\s+as\b)\s*:?\s*(?:the\s+|an?\s+)?"  # x opens the list
+# Rules version 2 (E2E1g3c3): words that may describe y in a definition ("a chronic skin disease"): never a word that
+# makes y the object of something else ("a symptom of y"), denies it ("not y"), names it ("is called y") or compares
+# ("is like y"). The definition's x opens the sentence or the list item: "the most common type of y is x" is not "y is x".
+_MODS = r"(?:(?!(?:of|for|from|with|to|in|on|by|at|and|or|not|no|never|called|named|known|like|similar|as|than)\b)[a-z'-]+\s+){{0,3}}"
+_SUBJECT = r"(?<!of\s)(?<!for\s)(?<!with\s)(?<!to\s)(?<!from\s)"  # y is the subject ("complications of y include")
 _SAYS: dict[str, tuple[str, ...]] = {
     "type": (
         _GAP.join(("{x}", r"\b(?:is|are)\s+(?:a|an|one|the)\b", rf"\b{_KIND}s?\s+of\b", "{y}")),
         rf"\b{_KIND}s\s+of\s+(?:\w+\s+)?{{y}}{_LISTED}{{x}}",
         rf"{{y}}\s+(?:includes?|has)\b[^.:]*?\b{_KIND}s\s*:\s*(?:the\s+|an?\s+)?{{x}}",
+        # Rules version 2: a definition ("x is cancer that starts in ..."), "x and other y", "y include: x", "y such
+        # as x", "y like x", "y, including x".
+        r"(?:^|[:;]\s*)(?:the\s+|an?\s+)?{x}(?:\s*\([^)]*\))?\s+(?:is|are)\s+(?:(?:a|an|the)\s+)?" + _MODS
+        + r"{y}(?:\s+(?:that|which|where|in\s+which)\b|\s*[.,;:(]|$)",
+        r"{x}\s+and\s+other\s+(?:(?:types|kinds|forms)\s+of\s+)?{y}",
+        _SUBJECT + r"{y}\s+(?:can\s+|may\s+)?includes?\s*:?\s*(?:the\s+|an?\s+)?{x}",
+        _SUBJECT + r"{y}\s*,?\s+(?:such\s+as|like|including)\s+(?:[a-z'-]+\s*,?\s+(?:and\s+|or\s+)?){{0,4}}?{x}",
     ),
     "same": (
         r"{x}\s*,?\s*(?:also\s+called|also\s+known\s+as|or\s+simply)\s+(?:an?\s+|the\s+)?{y}",
@@ -181,7 +193,10 @@ _SAYS_OF_PAGE: dict[str, tuple[str, ...]] = {
         rf"{{x}}\s+(?:is|are)\s+(?:a|an|one|the)\s+(?:[a-z-]+\s+){{{{0,3}}}}{_KIND}s?{_END}",
         rf"\b{_KIND}s\s*:\s*(?:the\s+|an?\s+)?{{x}}",
     ),
-    "stage": (rf"{{x}}\s+(?:is|are)\s+(?:a|an|one|the)\s+(?:[a-z-]+\s+){{{{0,3}}}}(?:stage|phase){_END}",),
+    "stage": (
+        rf"{{x}}\s+(?:is|are)\s+(?:a|an|one|the)\s+(?:[a-z-]+\s+){{{{0,3}}}}(?:stage|phase){_END}",
+        r"\b(?:this|that)\s+(?:stage|phase)\s+is\s+called\s+{x}",  # rules version 2
+    ),
     "worsening": (rf"{{x}}\s+(?:is|are|means)\s+(?:a|an|the)\s+(?:[a-z-]+\s+){{{{0,3}}}}{_WORSE}{_END}",),
 }  # fmt: skip
 # For each proposed relation of A to B: what supports it and what contradicts it, as (kind, x, y).

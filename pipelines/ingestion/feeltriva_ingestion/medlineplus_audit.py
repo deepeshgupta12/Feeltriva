@@ -39,7 +39,8 @@ from .medlineplus_evidence import (
     topics_file,
 )
 
-METHOD = "medlineplus-rules-1"  # a change of the rules is a new method: its rows are new, the old ones stay
+METHOD = "medlineplus-rules-2"  # a change of the rules is a new method: its rows are new, the old ones stay
+FIRST = "medlineplus-rules-1"  # the first reading, kept as it was (E2E1g3b)
 STRONG = ("supports", "contradicts")
 RELATIONS = ("exact_synonym", "subtype_of", "exacerbation_of", "stage_of", "associated_with", "broader_than")
 COVERED = {"topic_for_neither": "neither condition has a MedlinePlus page",
@@ -159,6 +160,46 @@ def write_csv(path: Path, rows: list[tuple[ConditionRelationship, RelationshipEv
                         e.retrieved_at.isoformat() if e else "", e.method if e else "", LICENCE, ATTRIBUTION])  # fmt: skip
 
 
+def compared(
+    db: Database, version: str
+) -> list[tuple[ConditionRelationship, RelationshipEvidence | None, RelationshipEvidence | None]]:
+    """Every relationship with its reading by the first rules and by these, from the same file (E2E1g3c3)."""
+    with db.transaction(None, role="migration") as tx:
+        rows = {(e.relationship_id, e.method): e for e in tx.scalars(
+            select(RelationshipEvidence).where(RelationshipEvidence.source_version == version))}  # fmt: skip
+        relationships = list(tx.scalars(select(ConditionRelationship)))
+        tx.expunge_all()
+    relationships.sort(key=lambda r: (not r.proposed_by.startswith("the owner"), r.left_label, r.right_label))
+    return [(r, rows.get((r.relationship_id, FIRST)), rows.get((r.relationship_id, METHOD))) for r in relationships]
+
+
+def before_after(
+    pairs: list[tuple[ConditionRelationship, RelationshipEvidence | None, RelationshipEvidence | None]],
+) -> list[str]:
+    """The section of the audit that sets the two readings side by side: every changed status with what it rests on."""
+
+    def counts(readings: list[RelationshipEvidence | None]) -> str:
+        found = Counter(e.status for e in readings if e is not None)
+        return ", ".join(f"{WORDS[k]} {found[k]}" for k in STATUSES)
+
+    changed = [(r, a, b) for r, a, b in pairs if a is not None and b is not None and a.status != b.status]
+    owner = [(r, a, b) for r, a, b in pairs if r.proposed_by.startswith("the owner")]
+    lines = ["## Rules version 1 and version 2, on the same file", "",
+             f"- Version 1 (`{FIRST}`): {counts([a for _, a, _ in pairs])}",
+             f"- Version 2 (`{METHOD}`): {counts([b for _, _, b in pairs])}",
+             f"- Statuses changed: {len(changed)}. These are readings by rules, not measurements: precision and recall "
+             f"are measured against the frozen reference labels in E2E1g3c4.", "",
+             "### The owner's 14", "", "| Relationship | Version 1 | Version 2 |", "|---|---|---|"]  # fmt: skip
+    lines += [f"| {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label} | {WORDS[a.status] if a else ''} "
+              f"| {WORDS[b.status] if b else ''} |" for r, a, b in owner]  # fmt: skip
+    lines += ["", "### Every changed status", ""]
+    for r, a, b in changed:
+        lines.append(f"- {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label}: {WORDS[a.status]} → "  # type: ignore[union-attr]
+                     f"**{WORDS[b.status]}**")  # fmt: skip
+        lines += [f"  - {p}" for p in _passages(b, STRONG)]
+    return [*lines, ""]
+
+
 def audit(rows: list[tuple[ConditionRelationship, RelationshipEvidence | None]], requests: dict[str, Any]) -> str:
     """The audit in Markdown: the breakdowns the owner asked for (E175)."""
     owner = [(r, e) for r, e in rows if r.proposed_by.startswith("the owner")]
@@ -193,7 +234,7 @@ def audit(rows: list[tuple[ConditionRelationship, RelationshipEvidence | None]],
              f"was written. One row per relationship, with every passage: `data/derived/medlineplus/` (CSV).", "",
              "## All relationships", "", f"- {len(rows)} relationships: {statuses(rows)}", "- Coverage:",
              *coverage(rows),
-             f"- Changed against an earlier source version, to be reviewed again: "
+             f"- Changed against an earlier reading (an earlier file or earlier rules), to be reviewed again: "
              f"{sum(bool(e and e.changes) for _, e in rows)}", "", "## By relation type", ""]  # fmt: skip
     for relation in RELATIONS:
         group = [(r, e) for r, e in rows if r.relation == relation]
@@ -256,6 +297,10 @@ def main() -> int:
             raise SystemExit("no mapping release is current")
         names = {d["disease_id"]: [d["preferred_name"], *(d.get("synonyms") or []), *(d.get("merged_labels") or [])]
                  for d in mapping.content["diseases"]}  # fmt: skip
+    from feeltriva_api.condition_aliases import approved
+
+    for disease, aliases in approved(db).items():  # E2E1g3c2: reviewed other names, for finding passages only
+        names.setdefault(disease, []).extend(aliases)
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
     retrieved = datetime.fromtimestamp(path.stat().st_mtime, UTC)
     added = gather(db, names, topics, version, sha, retrieved)
@@ -265,7 +310,8 @@ def main() -> int:
                 "all_failed": sum(1 for x in log if "error" in x or x.get("status", 200) >= 400)}  # fmt: skip
     write_csv(CACHE / f"relationship_evidence_{version}.csv", rows)
     if args.report:
-        args.report.write_text(audit(rows, requests), encoding="utf-8")
+        args.report.write_text(audit(rows, requests) + "\n" + "\n".join(before_after(compared(db, version))),
+                               encoding="utf-8")  # fmt: skip
     print(f"MedlinePlus {version}: {len(topics)} English topics; {dict(added)}")
     print("status:", dict(Counter(e.status for _, e in rows if e)))
     print("coverage:", dict(Counter(e.coverage for _, e in rows if e)))
