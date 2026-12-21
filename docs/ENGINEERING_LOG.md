@@ -10887,4 +10887,4 @@ callers in the measurement module); `load` LOW (one caller, the measurement's `m
 
 **Tests.** `tests/unit/test_medlineplus_measure.py` gains 2 (F1 at zero; the pinned file read and a newer or changed
 one refused) and `tests/api/test_relationship_evidence.py` 1 (the pinned release, other name and methods read whatever
-was rejected or stored after, and each wrong pin refused); all three failed on the code before the change and pass after it. TESTS_LINE
+was rejected or stored after, and each wrong pin refused); all three failed on the code before the change and pass after it. `ruff check .` clean; mypy no issues (133 files). SQLite suite 742 passed, 137 skipped (4 min 3 s). PostgreSQL, Cassandra and the identity provider 877 passed, 2 skipped (9 min 13 s); full output saved. `detect_changes` HIGH: 8 flows, all of the measurement and audit commands; the symbols listed are `readings`, `scores`, `load`, `report` and variables inside them, as `git diff` shows.
