@@ -10688,3 +10688,32 @@ at its end.
 **Limits.** Rules, not reading: a statement in words the rules do not know is missed (no evidence, not a wrong status).
 MedlinePlus has no page for many of the conditions (191 relationships lack a page for one or both). The statuses are
 evidence for a reviewer, not decisions; every approval still needs a clinical implication.
+
+### E2E1g3c1 — A frozen reference sample and a blinded review file (E176)
+
+**Why.** The owner's go-ahead for E2E1g3c with its decisions (E176), then four safeguards, the first: the seed recorded
+and the evaluation sample frozen before any new extraction rule. The indexed commit before it is `95984fa` (E2E1g3b, CI
+passed). Nothing was sent to any outside service.
+
+**Implementation.** `feeltriva_ingestion/medlineplus_review.py`: `stratum()` from the first reading, `draw()` (the
+regression cases out of the frame, each stratum sampled without replacement with `random.Random(20261221)`, the owner's
+relationships not drawn added as a supplementary set, all rows shuffled and numbered), `review_rows()` (the blinded
+rows), the whole cached file written as text, the review instructions, and a key file.
+
+**The sample, frozen here** (before any rule of E2E1g3c3 is written): 133 rows: 120 evaluation (27 of 27 directly
+supported, 9 of 9 partially supported, 40 of 53 without evidence whose pages name both, 44 of 283 other), 9 owner
+supplement, 4 regression; the owner's 14 all covered (4 drawn, 9 supplement, 1 regression). Review file
+`reference_sample_2026-12-19.csv` SHA-256 `2c2b5e34f70ca182a2b368aee11e1af3afbac23bb48c43bfa5e9bcf75827c717`; key file
+`reference_sample_2026-12-19.key.json` SHA-256 `c969ab045f15a61ed8c3bcc76ca552fe6354f860e8243623c996f6fb7ade1bcb`; both
+in `data/derived/medlineplus/review/`, outside Git. Checked: none of the extractor's words ("directly supported",
+"contradicted", "names both, states ...", a stratum, a method) occurs in the review file; the longest cell is 7,436
+characters.
+
+**The labels, frozen on arrival** (the same day, before any rule of E2E1g3c3): the owner returned the review file labelled (`Feeltriva_reference_sample_2026-12-19_AI_review.csv`, reviewer "ChatGPT (AI engineering review, prior exposure to some v1 results)", an AI-assisted engineering review, as the owner states). Copied read-only to `data/derived/medlineplus/review/labels/`, SHA-256 `60ac2efd5ce59a619ad6c20475f173755b509d79a08f2f513fdbfe7583ec4fd3`; all 133 rows and every input column match the frozen review file. Labels: evaluation 67 directly supported, 20 partially, 2 ambiguous, 30 no evidence, 1 unable to determine; supplement 1 partially, 6 no evidence, 2 unable; regression 4 directly supported. Disclosed to the owner: the labelled file, passages and reasons included, was shown to the assistant in the conversation, so whoever writes rules version 2 has seen the reference labels; a measurement of rules version 2 on this sample is therefore not blind to its author. Rules version 2 is written from general statements and the four regression cases only, and E2E1g3c4 proposes a second, unseen sample.
+
+**Tests.** `tests/unit/test_medlineplus_review.py` (3). `ruff check .` clean; mypy no issues (131 files). SQLite suite 728 passed, 136 skipped (4 min 17 s). PostgreSQL, Cassandra and the identity provider 862 passed, 2 skipped (12 min 40 s); full output saved. (A second full run was started by mistake while the first was running; the two overlapped on the test database and the first passed.)
+
+**Impact.** `names_of`, `read_topics`, `latest`: LOW, called only. Nothing existing changed.
+
+**Limits.** The labels are an engineering review of what MedlinePlus states, by the owner; they are not a clinical
+validation. The strata come from the first reading, which the measurement (E2E1g3c4) accounts for with the weights.
