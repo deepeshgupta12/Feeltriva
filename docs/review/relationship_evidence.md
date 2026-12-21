@@ -4,14 +4,14 @@
 
 ## All relationships
 
-- 376 relationships: directly supported 50, partially supported 13, contradicted 0, ambiguous 0, no evidence found 313
+- 376 relationships: directly supported 51, partially supported 13, contradicted 0, ambiguous 0, no evidence found 312
 - Coverage:
-  - relationship evidence found: 63
+  - relationship evidence found: 64
   - both have a page, but no relationship evidence: 123
-  - only one condition has a MedlinePlus page: 160
+  - only one condition has a MedlinePlus page: 159
   - neither condition has a MedlinePlus page: 30
   - reading the evidence failed: 0
-- Changed against an earlier reading (an earlier file or earlier rules), to be reviewed again: 33
+- Changed against an earlier reading (an earlier file or earlier rules), to be reviewed again: 34
 
 ## By relation type
 
@@ -33,10 +33,10 @@
   - only one condition has a MedlinePlus page: 2
   - neither condition has a MedlinePlus page: 0
   - reading the evidence failed: 0
-- **stage of** (1 proposed): directly supported 0, partially supported 0, contradicted 0, ambiguous 0, no evidence found 1
-  - relationship evidence found: 0
+- **stage of** (1 proposed): directly supported 1, partially supported 0, contradicted 0, ambiguous 0, no evidence found 0
+  - relationship evidence found: 1
   - both have a page, but no relationship evidence: 0
-  - only one condition has a MedlinePlus page: 1
+  - only one condition has a MedlinePlus page: 0
   - neither condition has a MedlinePlus page: 0
   - reading the evidence failed: 0
 - **associated with** (0 proposed): directly supported 0, partially supported 0, contradicted 0, ambiguous 0, no evidence found 0
@@ -54,10 +54,10 @@
 
 ## The owner's 14 relationships
 
-- directly supported 2, partially supported 0, contradicted 0, ambiguous 0, no evidence found 12
-  - relationship evidence found: 2
+- directly supported 3, partially supported 0, contradicted 0, ambiguous 0, no evidence found 11
+  - relationship evidence found: 3
   - both have a page, but no relationship evidence: 0
-  - only one condition has a MedlinePlus page: 12
+  - only one condition has a MedlinePlus page: 11
   - neither condition has a MedlinePlus page: 0
   - reading the evidence failed: 0
 
@@ -68,7 +68,7 @@
 | allergic sinusitis — subtype of — sinusitis | no evidence found | another authoritative source: MedlinePlus has no page for allergic sinusitis |
 | bronchiolitis — exact synonym — acute bronchiolitis | no evidence found | another authoritative source: MedlinePlus has no page for acute bronchiolitis |
 | bronchospasm / acute asthma exacerbation — exacerbation of — asthma | no evidence found | another authoritative source: MedlinePlus has no page for bronchospasm / acute asthma exacerbation |
-| hiv (initial infection) — stage of — hiv/aids | no evidence found | another authoritative source: MedlinePlus has no page for hiv (initial infection) |
+| hiv (initial infection) — stage of — hiv/aids | directly supported | MedlinePlus states it; a reviewer still decides and states the clinical implication |
 | pancreatic neoplasm — broader than — pancreatic cancer | no evidence found | another authoritative source: MedlinePlus has no page for pancreatic neoplasm |
 | possible nstemi / stemi — subtype of — myocardial infarction | no evidence found | another authoritative source: MedlinePlus has no page for possible nstemi / stemi |
 | pulmonary neoplasm — broader than — lung cancer | no evidence found | another authoritative source: MedlinePlus has no page for pulmonary neoplasm |
@@ -115,10 +115,11 @@
 
 ### hiv (initial infection) — stage of — hiv/aids
 
-- MedlinePlus: **no evidence found**; only one condition has a MedlinePlus page
+- MedlinePlus: **directly supported**; relationship evidence found
 - MedlinePlus pages for hiv (initial infection): none
 - MedlinePlus pages for hiv/aids: HIV
-- What it needs: another authoritative source: MedlinePlus has no page for hiv (initial infection)
+- "This stage is called acute HIV infection." (HIV, https://medlineplus.gov/hiv.html; supports, page)
+- What it needs: MedlinePlus states it; a reviewer still decides and states the clinical implication
 
 ### pancreatic neoplasm — broader than — pancreatic cancer
 
@@ -232,10 +233,10 @@ Every relationship also needs a reviewer's clinical implication before it can be
 
 ## Needing another authoritative source (no evidence found)
 
-- 313 relationships:
+- 312 relationships:
   - relationship evidence found: 0
   - both have a page, but no relationship evidence: 123
-  - only one condition has a MedlinePlus page: 160
+  - only one condition has a MedlinePlus page: 159
   - neither condition has a MedlinePlus page: 30
   - reading the evidence failed: 0
 
@@ -247,8 +248,8 @@ Every relationship also needs a reviewer's clinical implication before it can be
 ## Rules version 1 and version 2, on the same file
 
 - Version 1 (`medlineplus-rules-1`): directly supported 27, partially supported 9, contradicted 0, ambiguous 0, no evidence found 340
-- Version 2 (`medlineplus-rules-2`): directly supported 50, partially supported 13, contradicted 0, ambiguous 0, no evidence found 313
-- Statuses changed: 27. These are readings by rules, not measurements: precision and recall are measured against the frozen reference labels in E2E1g3c4.
+- Version 2 (`medlineplus-rules-2`): directly supported 51, partially supported 13, contradicted 0, ambiguous 0, no evidence found 312
+- Statuses changed: 28. These are readings by rules, not measurements: precision and recall are measured against the frozen reference labels in E2E1g3c4.
 
 ### The owner's 14
 
@@ -259,7 +260,7 @@ Every relationship also needs a reviewer's clinical implication before it can be
 | allergic sinusitis — subtype of — sinusitis | no evidence found | no evidence found |
 | bronchiolitis — exact synonym — acute bronchiolitis | no evidence found | no evidence found |
 | bronchospasm / acute asthma exacerbation — exacerbation of — asthma | no evidence found | no evidence found |
-| hiv (initial infection) — stage of — hiv/aids | no evidence found | no evidence found |
+| hiv (initial infection) — stage of — hiv/aids | no evidence found | directly supported |
 | pancreatic neoplasm — broader than — pancreatic cancer | no evidence found | no evidence found |
 | possible nstemi / stemi — subtype of — myocardial infarction | no evidence found | no evidence found |
 | pulmonary neoplasm — broader than — lung cancer | no evidence found | no evidence found |
@@ -271,6 +272,8 @@ Every relationship also needs a reviewer's clinical implication before it can be
 
 ### Every changed status
 
+- hiv (initial infection) — stage of — hiv/aids: no evidence found → **directly supported**
+  - "This stage is called acute HIV infection." (HIV, https://medlineplus.gov/hiv.html; supports, page)
 - atrial fibrillation — subtype of — heart disease: no evidence found → **directly supported**
   - "The major risk factors include: Atrial fibrillation and other heart diseases can cause blood clots that lead to stroke." (Stroke, https://medlineplus.gov/stroke.html; supports, sentence)
 - cervical cancer — subtype of — cancer: no evidence found → **directly supported**

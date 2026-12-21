@@ -51,8 +51,18 @@ WORDS = {"directly_supported": "directly supported", "partially_supported": "par
          "contradicted": "contradicted", "ambiguous": "ambiguous", "no_evidence_found": "no evidence found"}  # fmt: skip
 
 
-def evidence_id(relationship_id: str, version: str, method: str = METHOD) -> str:
-    return "rev_" + hashlib.sha256(f"{relationship_id}|{SOURCE}|{version}|{method}".encode()).hexdigest()[:20]
+def evidence_id(relationship_id: str, version: str, method: str = METHOD, fingerprint: str = "", n: int = 0) -> str:
+    """The row's identifier; the first reading of a relationship keeps the form it had before other names counted."""
+    key = f"{relationship_id}|{SOURCE}|{version}|{method}" + (f"|{fingerprint}|{n}" if fingerprint or n else "")
+    return "rev_" + hashlib.sha256(key.encode()).hexdigest()[:20]
+
+
+def alias_fingerprint(left: list[str], right: list[str]) -> str:
+    """The approved other names a relationship is read with: '' without any, otherwise a short digest of both sides'."""
+    if not left and not right:
+        return ""
+    names = {"left": sorted({a.lower() for a in left}), "right": sorted({a.lower() for a in right})}
+    return hashlib.sha256(json.dumps(names, sort_keys=True).encode()).hexdigest()[:16]
 
 
 def _strong(citations: list[dict[str, str]]) -> set[tuple[str, str, str]]:
@@ -64,29 +74,45 @@ def changes(before: RelationshipEvidence | None, status: str, citations: list[di
     if before is None:
         return None
     gone, new = _strong(before.citations) - _strong(citations), _strong(citations) - _strong(before.citations)
-    said = [f"status {before.status} in {before.source_version}, now {status}"] if before.status != status else []
+    said = (
+        [f"status {before.status} in {before.source_version} ({before.method}), now {status}"]
+        if before.status != status
+        else []
+    )
     said += [f"{len(gone)} supporting or contradicting passage(s) no longer found"] if gone else []
     said += [f"{len(new)} new supporting or contradicting passage(s)"] if new else []
     return ("to be reviewed again: " + "; ".join(said)) if said else None
 
 
 def gather(
-    db: Database, names: dict[str, list[str]], topics: list[Topic], version: str, sha256: str, retrieved: datetime
+    db: Database,
+    names: dict[str, list[str]],
+    topics: list[Topic],
+    version: str,
+    sha256: str,
+    retrieved: datetime,
+    aliases: dict[str, list[str]] | None = None,
 ) -> Counter[str]:
-    """Store the evidence of this file for every relationship that has none from it yet."""
+    """Read every relationship whose latest row was not read with this file, these rules and its conditions' current
+    approved other names (`aliases`), and store the reading as a new row; nothing stored is changed (E2E1g3c3b)."""
+    aliases = aliases or {}
     added: Counter[str] = Counter()
     with db.transaction(None, role="migration") as tx:
-        stored = set(tx.scalars(select(RelationshipEvidence.evidence_id)))
-        previous: dict[str, RelationshipEvidence] = {}
+        history: dict[str, list[RelationshipEvidence]] = {}
         for row in tx.scalars(select(RelationshipEvidence).order_by(RelationshipEvidence.checked_at)):
-            previous[row.relationship_id] = row  # the latest one stays
+            history.setdefault(row.relationship_id, []).append(row)
         for r in tx.scalars(select(ConditionRelationship).order_by(ConditionRelationship.relationship_id)):
-            eid = evidence_id(r.relationship_id, version)
-            if eid in stored:
+            left, right = aliases.get(r.left_id, []), aliases.get(r.right_id, [])
+            fingerprint = alias_fingerprint(left, right)
+            rows = history.get(r.relationship_id, [])
+            last = rows[-1] if rows else None
+            if last is not None and (last.source, last.source_version, last.method, last.alias_fingerprint) == (
+                SOURCE, version, METHOD, fingerprint):  # fmt: skip
                 added["already stored"] += 1
                 continue
+            eid = evidence_id(r.relationship_id, version, METHOD, fingerprint, len(rows))
             try:
-                found = classify(r.relation, names[r.left_id], names[r.right_id], topics)
+                found = classify(r.relation, names[r.left_id] + left, names[r.right_id] + right, topics)
                 error = None
             except Exception as failure:  # noqa: BLE001 - one relationship's failure is recorded, the rest go on
                 found = {"status": "no_evidence_found", "coverage": "extraction_failed", "citations": [], "topics": {}}
@@ -95,8 +121,8 @@ def gather(
                 evidence_id=eid, relationship_id=r.relationship_id, source=SOURCE, source_version=version,
                 method=METHOD, file_sha256=sha256, retrieved_at=retrieved, status=found["status"],
                 coverage=found["coverage"], citations=found["citations"], topics=found["topics"], licence=LICENCE,
-                attribution=ATTRIBUTION, error=error,
-                changes=changes(previous.get(r.relationship_id), found["status"], found["citations"]),
+                attribution=ATTRIBUTION, error=error, alias_fingerprint=fingerprint, checked_at=datetime.now(UTC),
+                changes=changes(last, found["status"], found["citations"]),
             ))  # fmt: skip
             added["stored"] += 1
     return added
@@ -297,13 +323,11 @@ def main() -> int:
             raise SystemExit("no mapping release is current")
         names = {d["disease_id"]: [d["preferred_name"], *(d.get("synonyms") or []), *(d.get("merged_labels") or [])]
                  for d in mapping.content["diseases"]}  # fmt: skip
-    from feeltriva_api.condition_aliases import approved
+    from feeltriva_api.condition_aliases import approved  # E2E1g3c2: reviewed other names, for finding passages only
 
-    for disease, aliases in approved(db).items():  # E2E1g3c2: reviewed other names, for finding passages only
-        names.setdefault(disease, []).extend(aliases)
     sha = hashlib.sha256(path.read_bytes()).hexdigest()
     retrieved = datetime.fromtimestamp(path.stat().st_mtime, UTC)
-    added = gather(db, names, topics, version, sha, retrieved)
+    added = gather(db, names, topics, version, sha, retrieved, aliases=approved(db))
     rows = latest(db)
     log = [json.loads(x) for x in (CACHE / "requests.jsonl").read_text().splitlines()] if (CACHE / "requests.jsonl").exists() else []  # fmt: skip
     requests = {"sent": fetcher.sent, "failed": fetcher.failed, "downloaded": path not in cached, "all": len(log),

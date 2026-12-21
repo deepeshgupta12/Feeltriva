@@ -37,7 +37,7 @@ def test_evidence_is_stored_once_per_version_and_a_newer_version_names_what_chan
     assert gather(world, NAMES, [SILENT], "2026-12-20", "sha-2", WHEN) == {"stored": 1}
     ((r, e),) = latest(world)
     assert e.changes == (
-        "to be reviewed again: status directly_supported in 2026-12-19, now no_evidence_found; "
+        "to be reviewed again: status directly_supported in 2026-12-19 (medlineplus-rules-2), now no_evidence_found; "
         "1 supporting or contradicting passage(s) no longer found"
     )
     with world.transaction(None, role="migration") as tx:
@@ -89,3 +89,27 @@ def test_only_a_reviewer_reads_the_evidence_and_the_application_writes_none_in_p
         tx.add(RelationshipEvidence(evidence_id=f"rev_{run}", relationship_id=relationship_id, source="x",
                                     source_version="x", method="x", file_sha256="x", retrieved_at=WHEN,
                                     status="ambiguous", coverage="evidence_found", licence="x", attribution="x"))  # fmt: skip
+
+
+def test_an_approved_other_name_gives_a_new_reading_and_a_rejected_one_another_the_earlier_rows_kept(world):  # noqa: F811
+    """E2E1g3c3b (E178): the evidence depends on the conditions' approved other names. Approving one re-reads the
+    relationship without a new file; rejecting it re-reads it again; a run with nothing new adds nothing."""
+    _released(world)
+    store(world, [PROPOSAL], {"dis_a": "dis_a condition", "dis_c": "dis_c condition"})
+    page = Topic("Alpha Condition", "https://example.org/a", (), tuple(_sentences(
+        "<p>There are two types of alpha condition:</p><ul><li>Delta condition is the rarer one.</li></ul>")))  # fmt: skip
+    other = {"dis_c": ["delta condition"]}  # an approved other name of dis_c
+    assert gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN) == {"stored": 1}
+    assert gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN, aliases=other) == {"stored": 1}
+    ((_, e),) = latest(world)
+    assert (e.status, bool(e.alias_fingerprint)) == ("directly_supported", True)
+    assert e.changes and "no_evidence_found" in e.changes and "now directly_supported" in e.changes
+    assert gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN, aliases=other) == {"already stored": 1}
+    assert gather(world, NAMES, [page], "2026-12-19", "sha-1", WHEN) == {"stored": 1}  # the name rejected again
+    ((_, e),) = latest(world)
+    assert (e.status, e.alias_fingerprint) == ("no_evidence_found", "") and e.changes
+    with world.transaction(None, role="migration") as tx:
+        rows = tx.scalars(select(RelationshipEvidence).order_by(RelationshipEvidence.checked_at)).all()
+        assert [(r.status, bool(r.alias_fingerprint)) for r in rows] == [
+            ("no_evidence_found", False), ("directly_supported", True), ("no_evidence_found", False)]  # fmt: skip
+        assert len({r.evidence_id for r in rows}) == 3

@@ -10781,3 +10781,30 @@ and likeness words cannot describe y. A test for the three sentences failed befo
 **Limits.** Seen labels: the author of rules-2 had seen the reference labels; the rules were checked against all 376
 readings, the sample included. Rules, not reading: a statement in forms the rules do not know is missed. No measured
 precision or recall here.
+
+### E2E1g3c3b — Evidence versioned by the conditions' approved other names (E178)
+
+**Why.** Found by the owner reading the code: the evidence identifier (relationship, source, version, method) left
+out the approved other names, so approving one and running again would have kept the earlier reading. The owner's
+instruction: a fingerprint of the approved other names per relationship, a re-reading when it changes, earlier rows
+kept and changes flagged, tested for approval, rejection, repeated runs and history; then the HIV other name approved
+as decided, and the re-reading verified without a new download. The indexed commit before it is `8d0a915` (E2E1g3c3).
+
+**Implementation.** Migration 0035: `relationship_evidence.alias_fingerprint` ('' for every earlier row) and the unique
+rule of migration 0033 dropped (a relationship may now have several rows for one version and method).
+`medlineplus_audit.py`: `alias_fingerprint()`, `evidence_id()` with the fingerprint and the count of earlier rows
+(the first reading keeps its old form), `gather(..., aliases=)` re-reads a relationship whose latest row was read with
+another file, other rules or other names, and reads the approved other names beside the conditions' own; `main` passes
+`condition_aliases.approved()`. The row's time is set by the command.
+
+**Measured on the real data** (offline, 0 requests; `requests.jsonl` still 3). Before the approval a run stored
+nothing (376 already stored). The owner's approval was recorded through the review decision, reviewer
+`dev-reviewer:owner`, with the owner's note and clinical implication verbatim. The run after it: 375 already stored, 1
+stored, initial HIV infection as a stage of HIV/AIDS, no evidence → directly supported ("This stage is called acute
+HIV infection.", the HIV page), flagged for re-review; its rules-1 and earlier rules-2 rows kept. A further run stored
+nothing. The relationship itself is still pending; the served bundle is exactly what the releases give.
+
+**Impact.** `gather`, `evidence_id`, `compared`: LOW (one caller each, the command's `main`). `models.py`: one column
+added to `RelationshipEvidence`.
+
+**Tests.** `tests/api/test_relationship_evidence.py` gains the test of approval, a repeated run, rejection and kept rows (it failed before the change and passes after it); the expected text of an earlier test now names the rules in its "to be reviewed again" line. `ruff check .` clean; mypy no issues (132 files). SQLite suite 736 passed, 137 skipped (4 min 10 s). PostgreSQL, Cassandra and the identity provider 871 passed, 2 skipped (11 min 35 s); full output saved. Found by the owner afterwards: `compared()` (the report's side-by-side section) keys the readings by relationship and method only, so with several readings of one method the one kept depends on the order the database returns them; fixed in E2E1g3c4. `detect_changes` HIGH: 6 flows, all from the command's own `main` through `gather`, `changes` and `evidence_id`, the code meant to change; `_strong`, `latest`, `advice` and `ConditionAlias` were listed as touched although `git diff` shows them unchanged (lines shifted).

@@ -543,6 +543,8 @@ class RelationshipEvidence(Base):
     changes: Mapped[str | None] = mapped_column(Text)  # what differs from the row of the version before; None: nothing
     error: Mapped[str | None] = mapped_column(Text)  # why reading it failed, when it did
     checked_at: Mapped[datetime] = mapped_column(TZ, server_default=func.now())
+    # The approved other names of the two conditions it was read with ('' without any; E2E1g3c3b, migration 0035)
+    alias_fingerprint: Mapped[str] = mapped_column(Text, default="", server_default="")
 
 
 class ConditionAlias(Base):
