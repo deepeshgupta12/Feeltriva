@@ -130,7 +130,8 @@ def existing(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any]]:
                 e = found[CONFIGURATIONS[which]]
                 if e is None:
                     raise SystemExit(f"{r.relationship_id} {config}: no stored reading; nothing is drawn")
-                out[r.relationship_id]["readings"][config] = {"status": e.status, "coverage": e.coverage}
+                out[r.relationship_id]["readings"][config] = {"status": e.status, "coverage": e.coverage,
+                                                              "citations": e.citations}  # fmt: skip
     return sorted(out.values(), key=lambda r: r["id"]), {**context, "key": key}
 
 

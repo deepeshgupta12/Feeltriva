@@ -11121,3 +11121,46 @@ and `draw`, its only use, refuses to run again). Called from the new code: `froz
 **Tests.** `tests/unit/test_medlineplus_evaluation.py` (2 new: each package holds only its sheet, instructions and the
 source, nothing of the key, batch or readings, every file read-only, the instructions carry the three clarifications,
 a second run refuses; no package from a changed sheet or key). `ruff check .` clean; mypy no issues (136 files). SQLite suite 779 passed, 137 skipped, 4 expected failures (4 min 20 s). PostgreSQL, Cassandra and the identity provider 914 passed, 2 skipped, 4 expected failures (12 min 1 s); full output saved. `detect_changes` HIGH: 9 flows, all of this command's `main`, the one function changed beside the instructions; `write_files` and its `entries`, `rows` and `sums` were listed although `git diff` has no hunk in them (lines shifted by the longer instructions).
+
+### E2E1g3d2c2 — The label import and the measurement prepared (E187)
+
+**Why.** Items 5 to 8 of the owner's E2E1g3d2c instruction, and the owner's finding on the passage measure of E184; the
+indexed commit before it is `11fd735` (E2E1g3d2c1).
+
+**Implementation.** New `medlineplus_independent.py`: `check()` (a returned sheet against the frozen one: header, every
+row once, no other row, the columns the reviewer does not fill unchanged apart from line ends, and `_filled()` for the
+reviewer's columns), `receive()` (the file kept as it arrived, read-only, named by its checksum; checked; recorded in
+`submissions.jsonl`; the first accepted file of a reviewer frozen), `accepted()` (that file, after its checksum),
+`kappa()`, `joined()`, `evaluate()` (each population apart: labels, strata and weights; unweighted and weighted
+precision, recall and F1 with 95 % stratified-bootstrap intervals through the E181 `scores()` and `interval()`, so
+the 10-case minimum holds for precision and recall each and F1 needs both; confusion matrices; passages; every error;
+then the reviewers' agreement), and `measure_command()` (the key, batch and packages by their pinned checksums; the
+209 readings stored now compared with the key's, any difference refused). `PACKAGES_SHA256` pins
+`packages/checksums.json` (`064f19adf3c2…`). `medlineplus_measure_three.py`: `agreement()`, `PASSAGE_COLUMNS`,
+`EXPECTED` and `PASSAGES_READ` in place of `found_quote()` (removed, its one use replaced); `passages()` reports the
+eight measures; `reviewer_pages()` and two lines in `measure()` give each row the reviewer's page. `existing()` of
+`medlineplus_evaluation.py` keeps the citations of the stored readings beside their statuses.
+
+**Found** (reproducing the owner's figures before changing anything, on the stored rules-3.1 readings of the 87
+evaluation rows labelled with evidence): the old count 57; one quotation wholly inside a passage 40, 50 with the line that
+leads its list; every quotation 32, 42 with the list line. Comparing with every stance stated instead of supporting
+passages only changes none of these. The new measures give, for rules-2 / 3 / 3.1: one complete (alone) 31 / 40 / 40,
+with the list line 37 / 50 / 50; every complete 25 / 32 / 32 and 31 / 42 / 42; partial overlap only 6 / 7 / 7; none
+44 / 30 / 30; pages 40 / 53 / 53; stance 43 / 57 / 57.
+
+**Runs** (offline, 0 requests; `requests.jsonl` still 3; nothing written to `submissions/`). The E179 report and the rules-3 report re-run byte for byte; the rules-3.1 report re-run differs only in its passage section (the heading, the method in one paragraph, the eight measures in place of the one count) and is committed. The import
+against the real frozen sheet, in memory: the blank sheet refused on all 209 rows (627 reasons: label, reviewer, date);
+a copy filled with invented labels and saved with Windows line ends and a byte-order mark accepted; one changed cell
+refused and named. The measurement on the real key, batch and stored readings with invented labels in memory: exit 0,
+all 209 readings as frozen, the two populations reported apart.
+
+**Impact.** `load` HIGH (3 callers, the E179 measurement among them): left untouched for that reason; the pages are
+read in `measure()` instead (LOW, one caller). `passages` LOW (`report`), `found_quote` LOW (`passages` only), `existing`
+LOW (`main` of the evaluation only; its new field is read by nothing else there).
+
+**Tests.** New `tests/unit/test_medlineplus_independent.py` (5: a complete sheet accepted and every fault named; every
+file kept and only the first accepted one frozen, a changed kept file refused; precision and recall each need 10 cases
+and F1 both; kappa; the populations measured apart with passages, errors and agreement and no reviewer's name), and in
+`tests/unit/test_medlineplus_measure_three.py` 1 new (a short passage is a partial overlap, not a complete quotation;
+the list line; every quotation; pages; stance; whole words) and 2 changed (the passage table's new columns; the helper
+stubs the reviewer's pages). `ruff check .` clean; mypy no issues (137 files). SQLite suite 785 passed, 137 skipped, 4 expected failures (4 min 25 s). PostgreSQL, Cassandra and the identity provider 920 passed, 2 skipped, 4 expected failures (10 min 57 s); full output saved. `detect_changes` HIGH: 12 flows, 3 of the evaluation's `main` through `existing` and 9 of the rules-3 measurement through `measure`, the functions changed; both checked by the runs above. `plain` and the test's `rel` were listed although `git diff` has no change in them (lines shifted).

@@ -78,6 +78,9 @@ def measure(db: Any, version: str = "3") -> tuple[list[dict[str, Any]], dict[str
     pin = VERSIONS[version]
     rows, key, context = load(db)
     check(rows, context)
+    pages = reviewer_pages()
+    for r in rows:
+        r["pages"] = pages[r["review_id"]]
     aliases: dict[str, list[str]] = {}
     for _, disease, alias, _ in other_names(db, pin["aliases"]):
         aliases.setdefault(disease, []).append(alias)
@@ -318,26 +321,21 @@ def cited(e: Any) -> set[tuple[str, str, str]]:
     }
 
 
-def found_quote(passages: str, e: Any) -> bool:
-    """Whether a passage the reviewer's label rests on is among the reading's supporting passages."""
-    quotes = [_words(q) for q in passages.split(" || ") if _words(q)]
-    said = [words for _, words, stance in cited(e) if stance == "supports"]
-    return any(w in q or q in w for q in quotes for w in said if w)
-
-
 def passages(rows: list[dict[str, Any]], context: dict[str, Any]) -> list[str]:
-    """Per version, how often the reviewer's passage is among its supporting passages; and every passage that states
-    something lost or gained between the last two versions, over the frozen 376."""
+    """Per version, the reviewer's passages against its passages, each measure apart (E187); and every passage that
+    states something lost or gained between the last two versions, over the frozen 376."""
     from .medlineplus_audit import CONFIGURATIONS
 
     readings = {V2: {rid: f[CONFIGURATIONS[2]] for rid, (_, f) in context["catalogue"].items()}, **context["kept"]}
     positive = [r for r in rows if r["set"] == "evaluation" and r["label"] in TASKS["evidence detection"][0]]
-    lines = ["## Passages: the reviewer's passage among each version's supporting passages", "",
-             f"Evaluation rows labelled directly or partially supported or contradicted ({len(positive)}):", "",
-             "| Configuration | The reviewer's passage found | Of |", "|---|---|---|"]  # fmt: skip
+    lines = ["## Passages: the reviewer's passages against each version's passages", "",
+             f"Evaluation rows labelled directly or partially supported or contradicted ({len(positive)}). "
+             + PASSAGES_READ, "", "| Configuration | " + " | ".join(PASSAGE_COLUMNS) + " | Of |",
+             "|---|" + "---|" * (len(PASSAGE_COLUMNS) + 1)]  # fmt: skip
     for c in readings:
-        hits = sum(found_quote(r["passages"], readings[c][r["relationship_id"]]) for r in positive)
-        lines.append(f"| {c} | {hits} | {len(positive)} |")
+        hits = Counter(k for r in positive for k, v in agreement(r["passages"], r["pages"], r["label"], getattr(
+            readings[c][r["relationship_id"]], "citations", None)).items() if v)  # fmt: skip
+        lines.append(f"| {c} | " + " | ".join(str(hits[k]) for k in PASSAGE_COLUMNS) + f" | {len(positive)} |")
     before, after = list(readings)[-2:]
     lost = {rid: cited(readings[before][rid]) - cited(readings[after][rid]) for rid in context["catalogue"]}
     gained = {rid: cited(readings[after][rid]) - cited(readings[before][rid]) for rid in context["catalogue"]}
@@ -355,6 +353,51 @@ def passages(rows: list[dict[str, Any]], context: dict[str, Any]) -> list[str]:
                 lines.append(f"- {kind}: {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label} "
                              f"({stance}): \"{text}\" ({url})")  # fmt: skip
     return [*lines, ""]
+
+
+# E187: the passage measures apart (the owner's finding: one text inside the other counted a short passage as the
+# reviewer's longer quotation).
+EXPECTED = {"Directly supported": "supports", "Partially supported": "supports", "Contradicted": "contradicts"}
+PASSAGE_COLUMNS = ("One quotation complete, passage alone", "One quotation complete, with its list line",
+                   "Every quotation complete, passage alone", "Every quotation complete, with its list line",
+                   "Partial overlap only", "No overlap", "Every page given among the version's", "Stance agrees")  # fmt: skip
+PASSAGES_READ = (
+    "Each of the reviewer's quotations (separated by ` || `) is compared, word for word, with the version's passages that "
+    "state something of the proposal (supporting, contradicting or comparing). A quotation is complete when all its words "
+    "lie in order inside one passage, read alone or after the line that leads its list. A partial overlap is a passage "
+    "lying inside a quotation when no quotation is complete. The pages agree when every page the reviewer gives is a page "
+    "of those passages. The stance agrees when a passage that matches, completely or in part, has the stance of the label "
+    "(supporting for directly or partially supported, contradicting for contradicted)."
+)
+
+
+def agreement(quoted: str, pages: str, label: str, citations: list[dict[str, Any]] | None) -> dict[str, bool]:
+    """The reviewer's passages and pages against a reading's passages, by `PASSAGE_COLUMNS`."""
+    quotes = [f" {_words(q)} " for q in quoted.split(" || ") if _words(q)]
+    stated = [c for c in citations or [] if c["stance"] in STANCES]
+    alone = [f" {_words(c['passage'])} " for c in stated]
+    led = [f" {_words(c.get('lead', '') + ' ' + c['passage'])} " for c in stated]
+    one = {"alone": any(q in a for q in quotes for a in alone), "led": any(q in a for q in quotes for a in alone + led)}
+    every = {"alone": bool(quotes) and all(any(q in a for a in alone) for q in quotes),
+             "led": bool(quotes) and all(any(q in a for a in alone + led) for q in quotes)}  # fmt: skip
+    matched = [c for c, a, x in zip(stated, alone, led, strict=True)
+               if any(q in a or q in x or (a.strip() and a in q) for q in quotes)]  # fmt: skip
+    given = {u.rstrip("/.,;)").lower() for u in re.findall(r"https?://[^\s|]+", pages)}
+    return dict(zip(PASSAGE_COLUMNS, (one["alone"], one["led"], every["alone"], every["led"],
+                                      bool(matched) and not one["led"], not matched,
+                                      bool(given) and given <= {c["url"].rstrip("/").lower() for c in stated},
+                                      any(c["stance"] == EXPECTED.get(label) for c in matched)), strict=True))  # fmt: skip
+
+
+def reviewer_pages() -> dict[str, str]:
+    """The page each frozen reference label rests on ("Its page"), by review ID."""
+    import csv
+    import io
+
+    from .medlineplus_measure import LABELS, LABELS_SHA256, frozen
+
+    text = frozen(LABELS, LABELS_SHA256).decode("utf-8-sig")
+    return {x["Review ID"]: x["Its page"] for x in csv.DictReader(io.StringIO(text))}
 
 
 if __name__ == "__main__":

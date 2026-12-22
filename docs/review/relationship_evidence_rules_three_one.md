@@ -144,15 +144,15 @@ Each is for one condition only and is used once approved (E2E1g3c2); read here i
   - rel_f2098e2ec49c27f8088d metabolic_syndrome — subtype of — metabolic disorder: directly_supported
 - The readings without evidence, by what MedlinePlus has (the strata of a random draw): topic for neither 25, topic for one 122, topics for both 90.
 
-## Passages: the reviewer's passage among each version's supporting passages
+## Passages: the reviewer's passages against each version's passages
 
-Evaluation rows labelled directly or partially supported or contradicted (87):
+Evaluation rows labelled directly or partially supported or contradicted (87). Each of the reviewer's quotations (separated by ` || `) is compared, word for word, with the version's passages that state something of the proposal (supporting, contradicting or comparing). A quotation is complete when all its words lie in order inside one passage, read alone or after the line that leads its list. A partial overlap is a passage lying inside a quotation when no quotation is complete. The pages agree when every page the reviewer gives is a page of those passages. The stance agrees when a passage that matches, completely or in part, has the stance of the label (supporting for directly or partially supported, contradicting for contradicted).
 
-| Configuration | The reviewer's passage found | Of |
-|---|---|---|
-| rules-2 with approved other names | 43 | 87 |
-| rules-3 with approved other names | 57 | 87 |
-| rules-3.1 with approved other names | 57 | 87 |
+| Configuration | One quotation complete, passage alone | One quotation complete, with its list line | Every quotation complete, passage alone | Every quotation complete, with its list line | Partial overlap only | No overlap | Every page given among the version's | Stance agrees | Of |
+|---|---|---|---|---|---|---|---|---|---|
+| rules-2 with approved other names | 31 | 37 | 25 | 31 | 6 | 44 | 40 | 43 | 87 |
+| rules-3 with approved other names | 40 | 50 | 32 | 42 | 7 | 30 | 53 | 57 | 87 |
+| rules-3.1 with approved other names | 40 | 50 | 32 | 42 | 7 | 30 | 53 | 57 | 87 |
 
 ## Passages lost and gained from version 3 to version 3.1 (the frozen 376)
 
