@@ -146,22 +146,49 @@ def counts(population: list[dict[str, Any]]) -> dict[str, Any]:
 
 INSTRUCTIONS = """# Reviewing a sample of proposed relationships between conditions (E2E1g3d2)
 
-You are the {who}. Label each row of `{sheet}` on your own: do not compare notes with the other reviewer, and do not
-open the key file beside it (`evaluation_key_2026-12-19.json`); it says how each row was drawn and what the rules read.
+You are the {who}. This package has three files, and you need nothing else:
+
+- `{sheet}`: the rows to label;
+- `mplus_topics_2026-12-19.txt`: the whole MedlinePlus health topic file of 2026-12-19 as text, one page after another,
+  to search;
+- these instructions.
+
+Label every row on your own. Do not compare notes with the other reviewer, and do not use anything else from the
+project: no earlier labels, reports or readings of any program.
+
+## What to decide
 
 For each row, read the proposal ("The proposal reads") and decide what MedlinePlus says of it, from the pages listed,
-the other pages that name both, or anywhere in the MedlinePlus file (`../review/mplus_topics_2026-12-19.txt`). Write
-one label in "Your label":
+the other pages that name both, or anywhere in the MedlinePlus file. Write one label in "Your label", exactly as
+written here:
 
 - **Directly supported**: MedlinePlus explicitly states this relationship, in this direction.
 - **Partially supported**: MedlinePlus states a connection between the two, but not this type or not this direction.
 - **Contradicted**: MedlinePlus explicitly states something that conflicts with the proposal.
 - **Ambiguous**: MedlinePlus can be read more than one way, or its pages disagree.
 - **No evidence found**: nothing in MedlinePlus states a relation between the two.
-- **Unable to determine**: you cannot tell (say why in Notes).
+- **Unable to determine**: you cannot tell.
 
-Two conditions on the same page, sharing symptoms or under related topics establish nothing. Copy the passage your
-label rests on and its page, and fill in Reviewer and Reviewed on.
+Two conditions on the same page, sharing symptoms or under related topics establish nothing.
+
+## How to fill in a row
+
+- **The passage your label rests on**: the sentence or sentences, copied word for word from the sheet or the MedlinePlus
+  file. A list item is copied with the line that leads it (for example "Types include: Acne rosacea").
+- **Its page**: the address of the page the passage is on, as the sheet or the file gives it (for example
+  https://medlineplus.gov/rosacea.html).
+- **More than one passage**: give every passage your label rests on, separated by ` || ` in "The passage your label
+  rests on", and their pages in "Its page" in the same order, also separated by ` || `.
+- **No evidence found**: leave the passage and the page empty. In Notes, say where you looked, for example "read both
+  pages; searched the file for 'rosacea' and 'acne rosacea'".
+- **Pages that disagree**: when one passage supports the proposal and another conflicts with it, label the row
+  Ambiguous, give both passages with their pages, and say in Notes which page says what.
+- **Unable to determine**: say why in Notes.
+- Fill in Reviewer (your name or initials) and Reviewed on (the date, written as 2026-12-30) on every row.
+
+Change nothing else: not the other columns, their headings, or the number or order of the rows. Save the file as CSV
+(UTF-8). A file with any other change is not accepted and comes back to you with the reasons; every file you send is
+kept as it arrived.
 
 {role}
 
@@ -172,8 +199,8 @@ ROLES = {
     "primary": ("primary reviewer, a qualified medical reviewer independent of the people who wrote the rules",
                 "Your labels are the reference the rules are measured against."),
     "secondary": ("secondary reviewer, an AI reviewer making a separate engineering assessment",
-                  "Your labels are kept apart from the primary reviewer's and are never merged into them; their "
-                  "agreement is reported."),
+                  "Work in a new session that has seen nothing of this project but this package. Your labels are "
+                  "kept apart from the primary reviewer's and are never merged into them; their agreement is reported."),
 }  # fmt: skip
 
 
@@ -210,9 +237,11 @@ def main() -> int:  # noqa: C901
     from .medlineplus_rules_three import parse
 
     parser = argparse.ArgumentParser(prog="feeltriva_ingestion.medlineplus_evaluation")
-    parser.add_argument("step", choices=("build", "draw"))
+    parser.add_argument("step", choices=("build", "draw", "package"))
     parser.add_argument("--report", type=Path, help="with draw: write the counts and checksums in Markdown here")
     args = parser.parse_args()
+    if args.step == "package":
+        return make_packages()
     settings = get_settings()
     db = Database(settings.migration_database_url or settings.database_url)
     population, context = existing(db)
@@ -332,6 +361,60 @@ def report(totals: dict[str, Any], in_sample: dict[str, Any], strata: dict[str, 
     lines += [f"- `{key_path.name}`: SHA-256 `{hashlib.sha256(key_path.read_bytes()).hexdigest()}` (the key; not for "
               "the reviewers)", "- `INSTRUCTIONS_primary.md` and `INSTRUCTIONS_secondary.md`: one for each reviewer.", ""]  # fmt: skip
     return "\n".join(lines)
+
+
+# E2E1g3d2c (E186): one package for each reviewer, frozen.
+KEY_SHA256 = "63ecf8a34eb5c702abba3ce95ec5ce7537b887f8571bdbe792a0a755dfb7d2d6"  # the key written by `draw` (E185)
+SOURCE_TEXT = "mplus_topics_2026-12-19.txt"
+SOURCE_TEXT_SHA256 = "86d98fd3e2e1253bead76dfd276b9ced8e2ae16b84a560067e41eb3ca080c2f4"  # as E2E1g3c1 wrote it
+
+
+def searchable(topics: list[Any]) -> bytes:
+    """The whole MedlinePlus file as text, one page after another, as E2E1g3c1 wrote it for the first review."""
+    from .medlineplus_review import page_text
+
+    return "\n\n\n".join(page_text(t) for t in sorted(topics, key=lambda t: t.title)).encode()
+
+
+def package(out: Path, text: bytes, key_sha256: str = KEY_SHA256) -> dict[str, str]:
+    """Each reviewer's folder: their sheet as drawn (checked against the key), their instructions and the source text,
+    nothing else; every file read-only. Their SHA-256s, written beside the folders. Refuses to write over them."""
+    from .medlineplus_measure import frozen
+
+    key = json.loads(frozen(out / "evaluation_key_2026-12-19.json", key_sha256))
+    sheets = {role: frozen(out / f"blinded_{role}_review_2026-12-19.csv", key["sheets"][f"blinded_{role}_review_2026-12-19.csv"])
+              for role in ROLES}  # fmt: skip
+    folder = out / "packages"
+    if folder.exists():
+        raise SystemExit(f"{folder} exists: the packages are frozen; nothing is written")
+    sums = {}
+    for role, (who, note) in ROLES.items():
+        sheet = f"blinded_{role}_review_2026-12-19.csv"
+        files = {sheet: sheets[role], SOURCE_TEXT: text,
+                 "INSTRUCTIONS.md": INSTRUCTIONS.format(who=who, sheet=sheet, role=note).encode()}  # fmt: skip
+        (folder / role).mkdir(parents=True)
+        for name, data in files.items():
+            (folder / role / name).write_bytes(data)
+            (folder / role / name).chmod(0o444)
+            sums[f"{role}/{name}"] = hashlib.sha256(data).hexdigest()
+    (folder / "checksums.json").write_text(json.dumps(sums, indent=1, sort_keys=True), encoding="utf-8")
+    (folder / "checksums.json").chmod(0o444)
+    return sums
+
+
+def make_packages() -> int:
+    """The packages from the pinned MedlinePlus file, whose text must be the one the first review had."""
+    from .medlineplus_evidence import read_topics
+    from .medlineplus_measure import PINNED, FrozenFileChanged, frozen
+
+    frozen(CACHE / PINNED["source_file"], PINNED["source_sha256"])
+    text = searchable(read_topics(CACHE / PINNED["source_file"])[1])
+    if hashlib.sha256(text).hexdigest() != SOURCE_TEXT_SHA256:
+        raise FrozenFileChanged("the MedlinePlus text is not the one pinned: nothing is packaged")
+    for name, sha in package(OUT, text).items():
+        print(f"{name}: SHA-256 {sha}")
+    print(f"written: {OUT / 'packages'} (read-only); nothing was sent and nothing was changed")
+    return 0
 
 
 if __name__ == "__main__":

@@ -85,3 +85,60 @@ def test_the_two_review_files_are_the_same_rows_and_say_nothing_a_rule_read(tmp_
         assert said not in text
     assert [r["Review ID"] for r in csv.DictReader(primary.open())] == ["V001", "V002"]
     assert "primary reviewer, a qualified medical reviewer" in (tmp_path / "INSTRUCTIONS_primary.md").read_text()
+
+
+def _drawn(tmp_path):
+    """Two invented blinded sheets and a key that holds their checksums, as `draw` leaves them."""
+    import hashlib
+    import json
+
+    sheets = {}
+    for role in ("primary", "secondary"):
+        sheet = tmp_path / f"blinded_{role}_review_2026-12-19.csv"
+        sheet.write_text("Review ID,Your label\nV001,\n", encoding="utf-8")
+        sheets[sheet.name] = hashlib.sha256(sheet.read_bytes()).hexdigest()
+    key = tmp_path / "evaluation_key_2026-12-19.json"
+    key.write_text(json.dumps({"sheets": sheets, "rows": [{"review_id": "V001", "readings": {"rules-3.1": "x"}}]}))
+    return hashlib.sha256(key.read_bytes()).hexdigest()
+
+
+def test_each_package_holds_only_its_sheet_instructions_and_the_source_and_is_frozen(tmp_path):
+    """E2E1g3d2c (E186): a reviewer gets the sheet, the instructions and the whole MedlinePlus text, nothing of the
+    key, the batch, earlier labels or any reading; every file read-only; a second run writes nothing."""
+    import os
+
+    import pytest
+    from feeltriva_ingestion.medlineplus_evaluation import package
+
+    key_sha = _drawn(tmp_path)
+    sums = package(tmp_path, b"Delta (https://example.org/d)\nGamma is a type of delta.", key_sha)
+    for role in ("primary", "secondary"):
+        folder = tmp_path / "packages" / role
+        assert sorted(p.name for p in folder.iterdir()) == sorted(
+            ["INSTRUCTIONS.md", f"blinded_{role}_review_2026-12-19.csv", "mplus_topics_2026-12-19.txt"]
+        )
+        assert all(not os.access(p, os.W_OK) for p in folder.iterdir())
+        text = "".join(p.read_text() for p in folder.iterdir())
+        for said in ("evaluation_key", "mondo_batch", "rules-3", "cand_", "rel_", "directly_supported"):
+            assert said not in text
+        instructions = (folder / "INSTRUCTIONS.md").read_text()
+        for clarified in ("No evidence found**: leave", " || ", "Pages that disagree", "Change nothing else"):
+            assert clarified in instructions
+    assert set(sums) == {f"{r}/{n}" for r in ("primary", "secondary") for n in
+                         ("INSTRUCTIONS.md", f"blinded_{r}_review_2026-12-19.csv", "mplus_topics_2026-12-19.txt")}  # fmt: skip
+    with pytest.raises(SystemExit, match="exist"):
+        package(tmp_path, b"anything", key_sha)
+
+
+def test_no_package_is_made_from_a_changed_sheet_or_key(tmp_path):
+    import pytest
+    from feeltriva_ingestion.medlineplus_evaluation import package
+    from feeltriva_ingestion.medlineplus_measure import FrozenFileChanged
+
+    key_sha = _drawn(tmp_path)
+    with pytest.raises(FrozenFileChanged):
+        package(tmp_path, b"text", "0" * 64)
+    (tmp_path / "blinded_secondary_review_2026-12-19.csv").write_text("Review ID,Your label\nV001,Ambiguous\n")
+    with pytest.raises(FrozenFileChanged):
+        package(tmp_path, b"text", key_sha)
+    assert not (tmp_path / "packages").exists()

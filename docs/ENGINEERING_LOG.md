@@ -11088,3 +11088,36 @@ relationships is the owner's decision. Relationships: 376 pending; other names: 
 **Tests.** `tests/unit/test_medlineplus_evaluation.py` (3: one candidate per pair with every exclusion counted; every
 positive of any version drawn and the rest by stratum with its probability, the same draw for the same seed; the two
 review files identical and saying nothing a rule read). `ruff check .` clean; mypy no issues (136 files). SQLite suite 777 passed, 137 skipped, 4 expected failures (3 min 59 s). PostgreSQL, Cassandra and the identity provider 912 passed, 2 skipped, 4 expected failures (9 min 14 s); full output saved. `detect_changes` LOW: no flow affected, the existing code unchanged (the new module and its test are new files; `apps/web/README.md` listed although it has no change).
+
+### E2E1g3d2c1 — The reviewers' packages (E186)
+
+**Why.** The first stage of the owner's E2E1g3d2c instruction, after the owner's verification of E2E1g3d2a and d2b; the
+indexed commit before it is `ab08467` (E2E1g3d2b). The owner's two corrections of the last report are recorded in E186:
+recall needs 10 reviewer-confirmed positives as precision needs 10 positive readings (already so in `scores()` since
+E181; the report said otherwise), and the passage measure of E184 is corrected in E2E1g3d2c2.
+
+**Implementation.** `medlineplus_evaluation.py`: a third step, `package`, run before any database work. `searchable()`
+(the MedlinePlus pages as text, as E2E1g3c1 wrote them), `package()` (each reviewer's folder: the sheet checked against
+the key's checksum, the key checked against its pinned `KEY_SHA256`, the instructions and the text; every file
+read-only; the checksums beside the folders; refuses to write over them) and `make_packages()` (the text rebuilt from
+the pinned file and refused unless it is the pinned `SOURCE_TEXT_SHA256`). `INSTRUCTIONS` rewritten: what the package
+holds and that nothing else is to be used; the six labels as before; how to fill a row (passages word for word, a list
+item with its lead; several passages and pages separated by ` || `; no evidence: no passage, no page, where one looked in
+Notes; pages that disagree: Ambiguous with both passages; unable to determine: why); change nothing else. The secondary
+reviewer is told to work in a session that has seen nothing of the project. The sheets are unchanged; the instruction
+files `draw` wrote beside them are superseded by the packages'.
+
+**Run** (offline, 0 requests; `requests.jsonl` still 3; nothing in the database read or changed). The text rebuilt from
+the pinned file: 1017 pages, SHA-256 `86d98fd3e2e1253bead76dfd276b9ced8e2ae16b84a560067e41eb3ca080c2f4`, byte for byte the
+file of the first review. Written: `packages/primary/` and `packages/secondary/`, each three files: the sheet
+`e2a5963942bb5b3b985745ff62f155f4a2f2ef076dfd97e1e8adc0e83c0154f3`, the text as above, `INSTRUCTIONS.md` (primary
+`747ec6336834baa7dca94ca6fbeb5da19b35ff4b44a798a924239fd2c7ca2101`, secondary
+`85ccc3b3333b8322b32624f7edd098fb3612b3dd7f0d2134c854b11705fc12c7`); `packages/checksums.json`. A second run refuses
+(exit 1).
+
+**Impact.** `main` (no callers) LOW; `write_files` LOW (called by `main` only; it formats the rewritten instructions,
+and `draw`, its only use, refuses to run again). Called from the new code: `frozen`, `read_topics`, `page_text`.
+
+**Tests.** `tests/unit/test_medlineplus_evaluation.py` (2 new: each package holds only its sheet, instructions and the
+source, nothing of the key, batch or readings, every file read-only, the instructions carry the three clarifications,
+a second run refuses; no package from a changed sheet or key). `ruff check .` clean; mypy no issues (136 files). SQLite suite 779 passed, 137 skipped, 4 expected failures (4 min 20 s). PostgreSQL, Cassandra and the identity provider 914 passed, 2 skipped, 4 expected failures (12 min 1 s); full output saved. `detect_changes` HIGH: 9 flows, all of this command's `main`, the one function changed beside the instructions; `write_files` and its `entries`, `rows` and `sums` were listed although `git diff` has no hunk in them (lines shifted by the longer instructions).
