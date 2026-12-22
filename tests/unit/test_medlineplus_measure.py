@@ -122,3 +122,35 @@ def test_a_relationship_of_the_catalogue_without_a_stored_reading_stops_the_meas
     missing = {"rel_2": (None, {**dict.fromkeys(CONFIGURATIONS, "no_evidence_found"), CONFIGURATIONS[2]: None})}
     code, out = _measured(monkeypatch, capsys, full, missing)
     assert code == 1 and "rel_2 (of the 2 relationships) rules-2 with approved other names: no stored reading" in out
+
+
+def test_a_measurement_counts_the_frozen_catalogue_and_refuses_a_relationship_missing_or_changed(tmp_path):
+    """E2E1g3d2a (E184), the owner's finding: a relationship removed from the input left 375 counted, and relationships
+    added later (the evaluation batch) must not move a past measurement."""
+    import hashlib
+    import json
+    from types import SimpleNamespace
+
+    from feeltriva_ingestion.medlineplus_measure import IncompleteMeasurement, in_catalogue
+
+    frozen_rows = [{"relationship_id": f"rel_{n}", "left_id": "dis_a", "relation": "subtype_of", "right_id": f"dis_{n}"}
+                   for n in (1, 2)]  # fmt: skip
+    path = tmp_path / "catalogue.json"
+    path.write_text(json.dumps({"relationships": frozen_rows}))
+    sha = hashlib.sha256(path.read_bytes()).hexdigest()
+
+    def found(*rows):
+        return {r["relationship_id"]: (SimpleNamespace(**{k: v for k, v in r.items() if k != "relationship_id"}), "x")
+                for r in rows}  # fmt: skip
+
+    added = {
+        **found(*frozen_rows),
+        **found({"relationship_id": "rel_9", "left_id": "a", "relation": "x", "right_id": "b"}),
+    }
+    assert list(in_catalogue(added, path, sha)) == ["rel_1", "rel_2"]  # the one added since is left out
+    with pytest.raises(IncompleteMeasurement, match="rel_2: a relationship of the frozen catalogue is missing"):
+        in_catalogue(found(frozen_rows[0]), path, sha)
+    with pytest.raises(IncompleteMeasurement, match="rel_2: changed since it was frozen"):
+        in_catalogue(found(frozen_rows[0], {**frozen_rows[1], "relation": "broader_than"}), path, sha)
+    with pytest.raises(FrozenFileChanged):
+        in_catalogue(added, path, "0" * 64)

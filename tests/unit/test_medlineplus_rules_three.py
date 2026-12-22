@@ -148,3 +148,25 @@ def test_a_name_ending_in_a_consonant_and_y_matches_its_plural_in_ies_and_no_oth
     assert (
         _31("<p>Gamma, a type of DELTAS, is rare.</p>", right="DELTA")["status"] == "no_evidence_found"
     )  # capitals: as written
+
+
+# E2E1g3d2a (E184): failures of rules-3.1 found by the owner, recorded for rules-3.2. Rules-3.1 stays frozen for the
+# independent evaluation, so these are expected to fail; `strict` makes a fix show, and the record then moves.
+@pytest.mark.xfail(
+    strict=True, reason="rules-3.2 (E184): a denial of something else in the clause cancels the statement"
+)
+def test_rules_3_2_a_denial_of_treatment_keeps_the_relation_it_states():
+    text = "<p>There is no cure for most types of delta, including gamma and omega.</p>"  # the Alzheimer's disease case
+    assert _31(text)["status"] == "directly_supported"
+
+
+@pytest.mark.xfail(strict=True, reason="rules-3.2 (E184): denials without a word of the list are read as support")
+@pytest.mark.parametrize("text", ["<p>It is false that gamma is a type of delta.</p>",
+                                  "<p>It isn\u2019t true that gamma is a type of delta.</p>"])  # fmt: skip
+def test_rules_3_2_more_denials_are_read_as_nothing(text):
+    assert _31(text)["status"] == "no_evidence_found"
+
+
+@pytest.mark.xfail(strict=True, reason='rules-3.2 (E184): "unlike" of another condition cancels the statement')
+def test_rules_3_2_unlike_another_condition_keeps_the_statement():
+    assert _31("<p>Unlike omega, gamma is a type of delta.</p>")["status"] == "directly_supported"

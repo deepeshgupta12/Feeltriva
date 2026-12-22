@@ -14,6 +14,7 @@ re-reading the pinned file; otherwise it stops, naming the rows. Reads only; sen
 from __future__ import annotations
 
 import argparse
+import re
 from collections import Counter
 from pathlib import Path
 from typing import Any
@@ -88,11 +89,14 @@ def measure(db: Any, version: str = "3") -> tuple[list[dict[str, Any]], dict[str
     topics = context["topics"]
     longer = frozenset(_norm(n) for t in topics for n in (t.title, *t.also_called))
     inside = {r["relationship_id"] for r in rows}
-    problems, every, population = [], {}, {}
+    problems, every, population, kept = [], {}, {}, {}
     for method in pin["methods"]:
         label, fixes = LABELS[method], FIXES_OF[method]
-        stored = {r.relationship_id: (r, f[CONFIGURATIONS[2]])
-                  for r, f in readings(db, key["source_version"], aliases, (FIRST, method))}  # fmt: skip
+        stored = {
+            r.relationship_id: (r, f[CONFIGURATIONS[2]])
+            for r, f in readings(db, key["source_version"], aliases, (FIRST, method))
+            if r.relationship_id in context["catalogue"]
+        }  # fmt: skip  (the frozen 376, E184)
         problems += [f"{rid} (of the {len(stored)} relationships) {label}: no stored reading"
                      for rid, (_, e) in sorted(stored.items()) if e is None and rid not in inside]  # fmt: skip
         for r in rows:
@@ -107,6 +111,7 @@ def measure(db: Any, version: str = "3") -> tuple[list[dict[str, Any]], dict[str
             if again["status"] != e.status:
                 problems.append(f"{where}: stored {e.status}, re-read {again['status']}")
         every[label] = Counter(e.status for _, e in stored.values() if e is not None)
+        kept[label] = {rid: e for rid, (_, e) in stored.items()}
         population[label] = [(rel, e) for rid, (rel, e) in stored.items() if rid not in inside and e is not None]
     if problems:
         raise IncompleteMeasurement(f"nothing is measured: {len(problems)} reading(s) of version {version} missing or "
@@ -115,7 +120,7 @@ def measure(db: Any, version: str = "3") -> tuple[list[dict[str, Any]], dict[str
     fixes = FIXES if version == "3.1" else frozenset()
     return rows, key, {**context, "names3": names, "parsed": parsed, "longer": longer, "approved": aliases,
                        "every": every, "population": population, "configs": configs, "fixes": fixes, "pin": pin,
-                       "version": version}  # fmt: skip
+                       "version": version, "kept": kept}  # fmt: skip
 
 
 def _read(r: dict[str, Any], context: dict[str, Any], **change: Any) -> str:
@@ -247,7 +252,7 @@ def report(rows: list[dict[str, Any]], key: dict[str, Any], context: dict[str, A
         lines += [f"## All 376 relationships, version {c.split()[0].removeprefix('rules-')} as stored", "",
                   "- " + ", ".join(f"{k.replace('_', ' ')} {v}" for k, v in context["every"][c].most_common()), ""]  # fmt: skip
     if version == "3.1":
-        lines += population(context)
+        lines += population(context) + passages(rows, context)
     return "\n".join(lines)
 
 
@@ -294,6 +299,62 @@ def main() -> int:
         print(f"written: {args.report}")
     print("nothing was sent and nothing was changed")
     return 0
+
+
+# E184: passage-level regression tracking, beside the relationship-level measures above.
+STANCES = ("supports", "contradicts", "compares")
+
+
+def _words(text: str) -> str:
+    return " ".join(re.findall(r"\w+", text.lower()))
+
+
+def cited(e: Any) -> set[tuple[str, str, str]]:
+    """A reading's passages that state something of the proposal: (address, its words, stance)."""
+    return {
+        (c["url"], _words(c["passage"]), c["stance"])
+        for c in (e.citations if e is not None else [])
+        if c["stance"] in STANCES
+    }
+
+
+def found_quote(passages: str, e: Any) -> bool:
+    """Whether a passage the reviewer's label rests on is among the reading's supporting passages."""
+    quotes = [_words(q) for q in passages.split(" || ") if _words(q)]
+    said = [words for _, words, stance in cited(e) if stance == "supports"]
+    return any(w in q or q in w for q in quotes for w in said if w)
+
+
+def passages(rows: list[dict[str, Any]], context: dict[str, Any]) -> list[str]:
+    """Per version, how often the reviewer's passage is among its supporting passages; and every passage that states
+    something lost or gained between the last two versions, over the frozen 376."""
+    from .medlineplus_audit import CONFIGURATIONS
+
+    readings = {V2: {rid: f[CONFIGURATIONS[2]] for rid, (_, f) in context["catalogue"].items()}, **context["kept"]}
+    positive = [r for r in rows if r["set"] == "evaluation" and r["label"] in TASKS["evidence detection"][0]]
+    lines = ["## Passages: the reviewer's passage among each version's supporting passages", "",
+             f"Evaluation rows labelled directly or partially supported or contradicted ({len(positive)}):", "",
+             "| Configuration | The reviewer's passage found | Of |", "|---|---|---|"]  # fmt: skip
+    for c in readings:
+        hits = sum(found_quote(r["passages"], readings[c][r["relationship_id"]]) for r in positive)
+        lines.append(f"| {c} | {hits} | {len(positive)} |")
+    before, after = list(readings)[-2:]
+    lost = {rid: cited(readings[before][rid]) - cited(readings[after][rid]) for rid in context["catalogue"]}
+    gained = {rid: cited(readings[after][rid]) - cited(readings[before][rid]) for rid in context["catalogue"]}
+    lines += ["", f"## Passages lost and gained from {_short(before).lower()} to {_short(after).lower()} (the frozen "
+              f"{len(context['catalogue'])})", "",
+              f"- Lost: {sum(map(len, lost.values()))} passage(s) in {sum(1 for v in lost.values() if v)} relationship(s); "
+              f"gained: {sum(map(len, gained.values()))} in {sum(1 for v in gained.values() if v)}. A lost passage is "
+              "a regression even where the status stays.", ""]  # fmt: skip
+    for kind, changes in (("lost", lost), ("gained", gained)):
+        for rid, found in sorted(changes.items()):
+            r = context["catalogue"][rid][0]
+            for url, words, stance in sorted(found):
+                text = next(c["passage"] for c in (readings[before if kind == "lost" else after][rid].citations)
+                            if c["url"] == url and _words(c["passage"]) == words)  # fmt: skip
+                lines.append(f"- {kind}: {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label} "
+                             f"({stance}): \"{text}\" ({url})")  # fmt: skip
+    return [*lines, ""]
 
 
 if __name__ == "__main__":

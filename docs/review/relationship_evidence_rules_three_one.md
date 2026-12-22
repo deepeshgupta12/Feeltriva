@@ -143,3 +143,20 @@ Each is for one condition only and is used once approved (E2E1g3c2); read here i
   - rel_df1e6dfcba1f53e7a63a thyroid cancer — subtype of — thyroid disease: directly_supported
   - rel_f2098e2ec49c27f8088d metabolic_syndrome — subtype of — metabolic disorder: directly_supported
 - The readings without evidence, by what MedlinePlus has (the strata of a random draw): topic for neither 25, topic for one 122, topics for both 90.
+
+## Passages: the reviewer's passage among each version's supporting passages
+
+Evaluation rows labelled directly or partially supported or contradicted (87):
+
+| Configuration | The reviewer's passage found | Of |
+|---|---|---|
+| rules-2 with approved other names | 43 | 87 |
+| rules-3 with approved other names | 57 | 87 |
+| rules-3.1 with approved other names | 57 | 87 |
+
+## Passages lost and gained from version 3 to version 3.1 (the frozen 376)
+
+- Lost: 1 passage(s) in 1 relationship(s); gained: 1 in 1. A lost passage is a regression even where the status stays.
+
+- lost: alzheimer disease — subtype of — dementia (supports): "There is no cure for most types of dementia, including Alzheimer's disease and Lewy body dementia." (https://medlineplus.gov/dementia.html)
+- gained: hay fever — subtype of — allergy (supports): "Having asthma or other allergies, such as hay fever." (https://medlineplus.gov/foodallergy.html)

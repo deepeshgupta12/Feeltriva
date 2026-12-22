@@ -11020,3 +11020,40 @@ of a continued one; the plural in "ies", "kidneys", and capitals as written); `t
 (a relationship of the catalogue without a reading, failing on the earlier check); `tests/unit/test_medlineplus_measure_three.py`
 2 (a name approved after the report, and a relationship outside the 133 without a reading, both failing on the earlier
 code for those reasons). `ruff check .` clean; mypy no issues (135 files). SQLite suite 772 passed, 137 skipped (4 min 2 s). PostgreSQL, Cassandra and the identity provider 907 passed, 2 skipped (9 min 51 s); full output saved. `detect_changes` CRITICAL: 25 flows, all of the three commands this step changes (the evidence audit, the E179 measurement, the rules-3 measurement, rewritten in full); no file outside them changed, and `apps/web/README.md` was listed although it has no change.
+
+### E2E1g3d2a — The catalogue frozen and passages tracked (E184)
+
+**Why.** The owner's independent verification of E2E1g3d1.1 (commit `ddd73d6`) and its two findings, BUG-069 and
+BUG-070; the instruction set out E2E1g3d2 in two stages, this is the first. The indexed commit before it is `ddd73d6`.
+
+**BUG-069 (found by the owner).** Removing a whole relationship from a measurement's input in memory let it run with
+375. Cause: the catalogue was whatever `readings()` returned, checked for missing readings but not against a fixed list;
+a relationship added later (the coming evaluation batch) would equally have joined it. Resolution: the frozen catalogue
+(`catalogue_2026-12-19.json`, 376 relationships with their conditions, relation and direction, SHA-256 pinned as
+`CATALOGUE_SHA256`), read by `load` through `in_catalogue`: one missing or changed stops the measurement, naming it, and
+one added since is left out.
+
+**BUG-070 (found by the owner).** Rules-3.1 lost a supporting passage of Alzheimer's disease as a subtype of dementia,
+"There is no cure for most types of dementia, including Alzheimer's disease and Lewy body dementia.": its "no" denies a
+cure, not the relation. The status stayed directly supported (two other passages), so no measure of statuses showed it.
+Rules-3.1 is kept unchanged for the independent evaluation; the case, "It is false that ...", "It isn't true that ..."
+(read as support) and "Unlike omega, gamma is a type of delta." (read as nothing) are strict expected-failure tests for
+rules-3.2. The passage level is now measured (below), and it shows this regression.
+
+**Implementation.** `medlineplus_measure`: `CATALOGUE`, `CATALOGUE_SHA256`, `in_catalogue()`, called by `load`.
+`medlineplus_measure_three`: the rules-3 readings restricted to the frozen catalogue; `cited()`, `found_quote()` and
+`passages()`; the rules-3.1 report gains two sections.
+
+**Measured** (offline, 0 requests). The E179 and rules-3 reports re-run byte-for-byte. The rules-3.1 report gains 17
+lines: the reviewer's passage is among the supporting passages in 43 (rules-2), 57 (rules-3) and 57 (rules-3.1) of the
+87 evaluation rows labelled with evidence; from rules-3 to rules-3.1, 1 passage lost (the Alzheimer's disease sentence)
+and 1 gained (hay fever, "Having asthma or other allergies, such as hay fever.").
+
+**Impact.** `load` HIGH (two callers, the E179 measurement and the rules-3 report): it returns the same catalogue when
+nothing has changed, shown by the byte-for-byte re-runs. `report` of the rules-3 report LOW (one caller).
+
+**Tests.** `tests/unit/test_medlineplus_measure.py` 1 (the frozen catalogue: one added left out, one missing and one
+changed refused, a changed file refused); `tests/unit/test_medlineplus_measure_three.py` 1 (a lost passage shown while
+the status stays, and the reviewer's passage found or not); `tests/unit/test_medlineplus_rules_three.py` 4 strict
+expected failures for rules-3.2. The new functions did not exist before, so the first two fail on the earlier code by
+import. `ruff check .` clean; mypy no issues (136 files). SQLite suite 777 passed, 137 skipped, 4 expected failures (4 min 30 s). PostgreSQL, Cassandra and the identity provider 912 passed, 2 skipped, 4 expected failures (11 min 2 s); full output saved; both counts include the 3 tests of E2E1g3d2b, present in the working tree and committed with it. `detect_changes` HIGH: 14 flows, all of the two measurement commands, through `load` and `measure`; `LABEL_WORDS`, `OUT_OF_SCORES`, `e`, `fixes`, `_read` and `population` were listed although `git diff` shows them unchanged (lines shifted).

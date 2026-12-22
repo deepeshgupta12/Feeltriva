@@ -45,6 +45,8 @@ LABELS_SHA256 = "60ac2efd5ce59a619ad6c20475f173755b509d79a08f2f513fdbfe7583ec4fd
 KEY_SHA256 = "c969ab045f15a61ed8c3bcc76ca552fe6354f860e8243623c996f6fb7ade1bcb"
 LABELS = CACHE / "review" / "labels" / "Feeltriva_reference_sample_2026-12-19_AI_review.csv"
 KEY = CACHE / "review" / "reference_sample_2026-12-19.key.json"
+CATALOGUE = CACHE / "review" / "catalogue_2026-12-19.json"  # E184: the 376 relationships every measurement counts
+CATALOGUE_SHA256 = "6207013f5dd1b907979b49d2b48bc4d1cdbcadce83491d31193aa0995cfb9936"
 LABEL_WORDS = ("Directly supported", "Partially supported", "Contradicted", "Ambiguous", "No evidence found",
                "Unable to determine")  # fmt: skip
 OUT_OF_SCORES = ("Ambiguous", "Unable to determine")
@@ -156,6 +158,7 @@ def load(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
     names, topics, aliases = pinned(db, PINNED)
     by_relationship = {r.relationship_id: (r, found) for r, found in
                        readings(db, key["source_version"], aliases, PINNED["methods"])}  # fmt: skip
+    by_relationship = in_catalogue(by_relationship)
     rows = []
     for label in labels:
         k = next(x for x in key["rows"] if x["review_id"] == label["Review ID"])
@@ -458,6 +461,26 @@ def check(rows: list[dict[str, Any]], context: dict[str, Any]) -> None:
         raise IncompleteMeasurement(
             f"nothing is measured: {len(problems)} reading(s) missing or not reproduced\n" + "\n".join(problems)
         )
+
+
+def in_catalogue(
+    found: dict[str, tuple[Any, Any]], path: Path = CATALOGUE, sha256: str = CATALOGUE_SHA256
+) -> dict[str, tuple[Any, Any]]:
+    """E184: the relationships of the frozen catalogue, each as it was frozen (direction, type, conditions); one
+    missing or changed stops the measurement, and a relationship added since is left out."""
+    frozen_rows = json.loads(frozen(path, sha256))["relationships"]
+    problems = []
+    for f in frozen_rows:
+        r = found.get(f["relationship_id"], (None, None))[0]
+        if r is None:
+            problems.append(f"{f['relationship_id']}: a relationship of the frozen catalogue is missing")
+        elif (r.left_id, r.relation, r.right_id) != (f["left_id"], f["relation"], f["right_id"]):
+            problems.append(f"{f['relationship_id']}: changed since it was frozen ({f['left_id']} {f['relation']} "
+                            f"{f['right_id']} → {r.left_id} {r.relation} {r.right_id})")  # fmt: skip
+    if problems:
+        raise IncompleteMeasurement(f"nothing is measured: the frozen catalogue of {len(frozen_rows)} relationships "
+                                    "does not hold\n" + "\n".join(problems))  # fmt: skip
+    return {f["relationship_id"]: found[f["relationship_id"]] for f in frozen_rows}
 
 
 if __name__ == "__main__":
