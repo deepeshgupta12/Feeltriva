@@ -11184,3 +11184,33 @@ readings of the shared pairs: HPO 35 of 84 positive (31 direct, 3 partial, 1 amb
 **Written.** `docs/review/additional_relationship_sources.md`: the counts, licences as recorded, suitability, and the
 proposal (an HPO batch built as the MONDO batch, a third population apart; the related topics only as a fourth). Nothing
 was built, read by a rules version or added anywhere.
+
+### E2E1g3d2d1 — Reviewer submission integrity (E189)
+
+**Why.** Stage 1 of the owner's E2E1g3d2d instruction, after the owner's verification of E2E1g3d2c; the indexed commit
+before it is `e7e457c` (E2E1g3d2c3). The owner also corrected the last report: the targeted command runs 47 tests and 4
+expected failures, not 53 (the assistant added the 6 new tests to a count that already held them).
+
+**Bugs.**
+- **BUG-071** (found by the owner): the import checked that a page exists, not that the quotation is on it, so an
+  invented quotation or a true one on the wrong page was accepted; and two quotations with one page passed. Cause:
+  `check()` received only the set of addresses. Fixed: `pages_of()` gives each page's text, quotations and pages are
+  paired, and each quotation must be on its page (`on_page()`).
+- **BUG-072** (found by the owner): No evidence found without a search note, Unable to determine without a reason, and
+  a changed row order were accepted, against the frozen instructions. Fixed in `_filled()` and `check()`; Ambiguous now
+  needs Notes as well.
+- **BUG-073** (found by the owner): binary kappa counted Ambiguous and Unable to determine as no evidence, so two
+  reviewers agreeing on two of four labels had a binary kappa of 1.00. Fixed: binary kappa on the rows both labelled
+  determinately, the rows left out counted beside it; six-label kappa unchanged.
+
+**Tests first.** Two regression tests written before the change, both failing on `256c1c7` (2 failed, 5 passed), then
+passing (7 passed).
+
+**Runs** (offline, in memory, 0 requests; nothing written to `submissions/`). On the real frozen sheet and text (1017
+pages): every row No evidence found with a note accepted; a real sentence on its page accepted, and a list item with
+its list's line; the owner's six cases rebuilt on real rows all refused with their reasons. The first review's labels
+read with the new rule: 185 quotations in 128 rows, every one on the page given beside it.
+
+**Impact.** `check`, `_filled`, `pages_of`, `_agreement` LOW (callers only in the module: `receive`, `evaluate`).
+
+**Tests.** `tests/unit/test_medlineplus_independent.py` (2 new, 1 changed for `pages_of`'s new shape). `ruff check .` clean; mypy no issues (137 files). SQLite suite 787 passed, 137 skipped, 4 expected failures (4 min 15 s). PostgreSQL, Cassandra and the identity provider 922 passed, 2 skipped, 4 expected failures (10 min 47 s); full output saved. `detect_changes` LOW, no flow affected; `addresses`, `_package`, `receive`, `kappa`, `main` and `measure_command` were listed although `git diff` has no hunk in them (lines shifted).

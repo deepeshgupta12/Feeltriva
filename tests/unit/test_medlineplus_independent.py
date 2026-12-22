@@ -13,7 +13,10 @@ import pytest
 from feeltriva_ingestion.medlineplus_independent import FILLED, accepted, check, evaluate, kappa, pages_of, receive
 
 HEADER = ["Review ID", "Left condition", "The proposal reads", *FILLED]
-TEXT = "Delta (https://example.org/delta)\nGamma is a type of delta.\n\n\nOmega (https://example.org/omega)\nOmega is rare."
+TEXT = (
+    "Delta (https://example.org/delta)\nGamma is a type of delta.\n\n\nOmega (https://example.org/omega)\nOmega is rare."
+    "\n\n\nBeta (https://example.org/beta)\nTypes of beta include:\n  - Alpha beta\n  - Kappa beta"
+)
 
 
 def _sheet(rows: list[dict[str, str]]) -> bytes:
@@ -40,7 +43,7 @@ def _labelled() -> list[dict[str, str]]:
 
 def test_a_complete_sheet_is_accepted_and_every_fault_is_named():
     sheet, pages = _sheet(_blank()), pages_of(TEXT)
-    assert pages == {"https://example.org/delta", "https://example.org/omega"}
+    assert set(pages) == {"https://example.org/delta", "https://example.org/omega", "https://example.org/beta"}
     rows, problems = check(_sheet(_labelled()), sheet, pages)
     assert problems == [] and set(rows) == {"V001", "V002"}
 
@@ -169,3 +172,96 @@ def test_the_populations_are_measured_apart_with_passages_errors_and_agreement()
     assert "| rules-3.1 | 5 | 5 | 5 | 5 | 5 | 0 | 10 | 10 | 10 |" in existing  # 5 complete, 5 partial only, of 10
     assert "- V000 gamma0 is a subtype of delta: primary Directly supported, secondary Partially supported" in lines
     assert "Dr Invented" not in text
+
+
+def test_e2e1g3d2d1_notes_quotations_pages_and_order_are_checked_as_the_instructions_ask():
+    """E2E1g3d2d1 (E189), the owner's verification: these were accepted. Each quotation must be on the page given
+    beside it (word for word: case, spaces, line ends, punctuation and list marks set aside; a list item may follow the
+    line that leads its list), one page for each quotation; Notes where the instructions ask for them; the rows in the
+    sheet's order."""
+    sheet, pages = _sheet(_blank()), pages_of(TEXT)
+
+    def faults(change) -> list[str]:
+        rows = _labelled()
+        rows = change(rows) or rows
+        return check(_sheet(rows), sheet, pages)[1]
+
+    assert faults(lambda r: r[1].update({"Notes": ""})) == [
+        "V002: No evidence found needs Notes saying where you looked"
+    ]
+    assert faults(lambda r: r[1].update({"Your label": "Unable to determine", "Notes": ""})) == [
+        "V002: Unable to determine needs Notes saying why"
+    ]
+    assert faults(lambda r: r[0].update({"Your label": "Ambiguous"})) == [
+        "V001: Ambiguous needs Notes saying how the passages can be read or which page says what"
+    ]
+    assert faults(lambda r: r[0].update({"The passage your label rests on": "Gamma is a kind of delta."})) == [
+        "V001: passage 1 is not on https://example.org/delta (compared word for word)"
+    ]
+    assert faults(lambda r: r[0].update({"Its page": "https://example.org/omega"})) == [
+        "V001: passage 1 is not on https://example.org/omega (compared word for word)"
+    ]
+    assert faults(
+        lambda r: r[0].update({"The passage your label rests on": "Gamma is a type of delta. || Omega is rare."})
+    ) == ["V001: 2 passages and 1 page: give one page for each passage, separated by ||"]
+    assert faults(lambda r: [r[1], r[0]]) == ["the rows are not in the sheet's order"]
+    assert (
+        faults(
+            lambda r: r[0].update(
+                {
+                    "The passage your label rests on": "gamma is a type of delta || Omega, is rare",
+                    "Its page": "https://example.org/delta || https://example.org/omega",
+                }
+            )
+        )
+        == []
+    )
+    assert (
+        faults(
+            lambda r: r[0].update(
+                {
+                    "The passage your label rests on": "Types of beta include: Kappa beta",
+                    "Its page": "https://example.org/beta",
+                }
+            )
+        )
+        == []
+    )  # the list line and its item
+    assert (
+        faults(
+            lambda r: r[0].update(
+                {"The passage your label rests on": "include: Alpha beta Kappa", "Its page": "https://example.org/beta"}
+            )
+        )
+        == []
+    )  # the text as it runs
+    assert (
+        faults(
+            lambda r: r[0].update(
+                {
+                    "The passage your label rests on": "Types of beta include: Kappa",
+                    "Its page": "https://example.org/beta",
+                }
+            )
+        )
+        == []
+    )  # words in order, a part of a line
+
+
+def test_e2e1g3d2d1_binary_kappa_is_on_rows_both_labelled_determinately_with_the_others_counted():
+    """The owner's case: two of four labels the same, and a binary kappa of 1.00, because Ambiguous and Unable to
+    determine counted as no evidence."""
+    from feeltriva_ingestion.medlineplus_independent import _agreement
+
+    labels = [
+        ("Directly supported", "Directly supported"),
+        ("No evidence found", "No evidence found"),
+        ("Ambiguous", "No evidence found"),
+        ("Unable to determine", "Directly supported"),
+    ]
+    rows = [
+        {"review_id": f"V{n}", "population": "existing", "says": "x", "label": a} for n, (a, _) in enumerate(labels)
+    ]
+    secondary = {f"V{n}": {"Your label": b} for n, (_, b) in enumerate(labels)}
+    table = [x for x in _agreement(rows, secondary) if x.startswith("| both |")]
+    assert table == ["| both | 4 | 2 | 0.33 | 2 of 4 (2 left out) | 1.00 |"]

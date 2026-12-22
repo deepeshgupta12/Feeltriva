@@ -44,25 +44,72 @@ def _cell(value: str | None) -> str:
     return (value or "").replace("\r\n", "\n")
 
 
-def pages_of(text: str) -> set[str]:
-    """The page addresses of the MedlinePlus text: each page opens with its title and address."""
-    return set(re.findall(r"^.* \((https?://\S+)\)$", text, flags=re.M))
+def pages_of(text: str) -> dict[str, str]:
+    """Each page of the MedlinePlus text by its address: a page opens with its title and address, and two empty lines
+    separate the pages."""
+    found = {}
+    for page in text.split("\n\n\n"):
+        opening = re.match(r"^.* \((https?://\S+)\)$", page.split("\n", 1)[0])
+        if opening:
+            found[opening.group(1)] = page
+    return found
+
+
+def _words(text: str) -> str:
+    return " " + " ".join(re.findall(r"\w+", text.lower())) + " "
+
+
+def on_page(quote: str, page: str) -> bool:
+    """Whether a quotation is on a page word for word: case, spaces, line ends, punctuation and list marks set aside;
+    a list item may follow the line that leads its list, as the instructions ask it to be copied (E189)."""
+    wanted = _words(quote)
+    if not wanted.strip():
+        return False
+    if wanted in _words(page):
+        return True
+    lead = ""
+    for line in page.split("\n"):
+        if not line.startswith("  - "):
+            lead = line
+        elif wanted in _words(f"{lead} {line}"):
+            return True
+    return False
 
 
 def addresses(cell: str) -> list[str]:
     return [u.rstrip(".,;)") for u in PAGE.findall(cell or "")]
 
 
-def _filled(row: dict[str, str], pages: set[str]) -> list[str]:
+def _filled(row: dict[str, str], pages: dict[str, str]) -> list[str]:
     from .medlineplus_measure import LABEL_WORDS
 
-    label, passage, page = (_cell(row[c]).strip() for c in FILLED[:3])
+    label, passage, page, notes = (_cell(row[c]).strip() for c in FILLED[:4])
     out = [] if label in LABEL_WORDS else [f"the label {label!r} is not one of the six"]
-    if label in RESTS_ON_A_PASSAGE and not (passage and addresses(page)):
+    quotes = [q for q in re.split(r"\s*\|\|\s*", passage) if q.strip()]
+    where = [w for w in re.split(r"\s*\|\|\s*", page) if w.strip()]
+    if label == "No evidence found":
+        if passage or page:
+            out.append("No evidence found has no passage and no page (say in Notes where you looked)")
+        elif not notes:
+            out.append("No evidence found needs Notes saying where you looked")
+    elif label in RESTS_ON_A_PASSAGE and not (quotes and where):
         out.append("a passage and its page are needed with this label")
-    if label == "No evidence found" and (passage or page):
-        out.append("No evidence found has no passage and no page (say in Notes where you looked)")
-    out += [f"{u} is not a page of the MedlinePlus file" for u in addresses(page) if u not in pages]
+    elif len(quotes) != len(where):
+        out.append(f"{len(quotes)} passage{'s' * (len(quotes) != 1)} and {len(where)} page{'s' * (len(where) != 1)}: "
+                   "give one page for each passage, separated by ||")  # fmt: skip
+    else:
+        for n, (quote, cell) in enumerate(zip(quotes, where, strict=True), 1):
+            found = addresses(cell)
+            if len(found) != 1:
+                out.append(f"page {n} is not one page address")
+            elif found[0] not in pages:
+                out.append(f"{found[0]} is not a page of the MedlinePlus file")
+            elif not on_page(quote, pages[found[0]]):
+                out.append(f"passage {n} is not on {found[0]} (compared word for word)")
+    if label == "Unable to determine" and not notes:
+        out.append("Unable to determine needs Notes saying why")
+    if label == "Ambiguous" and not notes:
+        out.append("Ambiguous needs Notes saying how the passages can be read or which page says what")
     if not _cell(row["Reviewer"]).strip():
         out.append("Reviewer is empty")
     try:
@@ -72,7 +119,7 @@ def _filled(row: dict[str, str], pages: set[str]) -> list[str]:
     return out
 
 
-def check(sent: bytes, sheet: bytes, pages: set[str]) -> tuple[dict[str, dict[str, str]], list[str]]:
+def check(sent: bytes, sheet: bytes, pages: dict[str, str]) -> tuple[dict[str, dict[str, str]], list[str]]:
     """A returned sheet's rows by review ID, and every reason it cannot be accepted."""
     try:
         text = sent.decode("utf-8-sig")
@@ -100,6 +147,8 @@ def check(sent: bytes, sheet: bytes, pages: set[str]) -> tuple[dict[str, dict[st
             problems += [f"{rid}: changed: {', '.join(changed)}"] if changed else []
             problems += [f"{rid}: {p}" for p in _filled(row, pages)]
     problems += [f"{rid}: missing" for rid in expected if rid not in rows]
+    if set(rows) == set(expected) and list(rows) != list(expected):
+        problems.append("the rows are not in the sheet's order")
     return rows, problems
 
 
@@ -227,21 +276,24 @@ def _errors(rows: list[dict[str, Any]]) -> list[str]:
 
 
 def _agreement(rows: list[dict[str, Any]], secondary: dict[str, dict[str, str]]) -> list[str]:
-    from .medlineplus_measure import TASKS
+    from .medlineplus_measure import OUT_OF_SCORES, TASKS
 
     evidence = TASKS["evidence detection"][0]
     lines = [
-        "| Population | Rows | Same label | Kappa (six labels) | Kappa (evidence or not) |",
-        "|---|---|---|---|---|",
-    ]
+        "| Population | Rows | Same label | Kappa (six labels) | Rows both determinate | Kappa (evidence or not, on "
+        "those rows) |",
+        "|---|---|---|---|---|---|",
+    ]  # E189: Ambiguous and Unable to determine are neither evidence nor its absence, so they are left out and counted
     disagreements = []
     for p in (*POPULATIONS, "both"):
         part = [r for r in rows if p in ("both", r["population"])]
         a = [r["label"] for r in part]
         b = [secondary[r["review_id"]]["Your label"].strip() for r in part]
-        k6, k2 = kappa(a, b), kappa([x in evidence for x in a], [x in evidence for x in b])
+        both = [(x, y) for x, y in zip(a, b, strict=True) if x not in OUT_OF_SCORES and y not in OUT_OF_SCORES]
+        k6, k2 = kappa(a, b), kappa([x in evidence for x, _ in both], [y in evidence for _, y in both])
         lines.append(f"| {p} | {len(part)} | {sum(x == y for x, y in zip(a, b, strict=True))} | "
-                     f"{'unavailable' if k6 is None else f'{k6:.2f}'} | {'unavailable' if k2 is None else f'{k2:.2f}'} |")  # fmt: skip
+                     f"{'unavailable' if k6 is None else f'{k6:.2f}'} | {len(both)} of {len(part)} ({len(part) - len(both)} "
+                     f"left out) | {'unavailable' if k2 is None else f'{k2:.2f}'} |")  # fmt: skip
         if p == "both":
             disagreements = [f"- {r['review_id']} {r['says']}: primary {x}, secondary {y}"
                              for r, x, y in zip(part, a, b, strict=True) if x != y]  # fmt: skip
