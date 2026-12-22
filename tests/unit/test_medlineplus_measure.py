@@ -75,7 +75,7 @@ def test_the_pinned_source_file_is_read_and_a_newer_or_changed_one_is_not(tmp_pa
         pinned(None, PINNED, tmp_path)
 
 
-def _measured(monkeypatch, capsys, stored: dict[str, str | None]) -> tuple[int, str]:
+def _measured(monkeypatch, capsys, stored: dict[str, str | None], outside: dict | None = None) -> tuple[int, str]:
     """The command run on one invented reference row whose stored readings are `stored`, its page read in memory."""
     import sys
 
@@ -88,7 +88,9 @@ def _measured(monkeypatch, capsys, stored: dict[str, str | None]) -> tuple[int, 
     row = {"review_id": "R001", "set": "evaluation", "stratum": "s", "relationship_id": "rel_1", "relation": "subtype_of",
            "left_id": "dis_c", "right_id": "dis_a", "says": "gamma — subtype of — alpha", "label": "Directly supported",
            "passages": "Gamma condition is the rarer one.", **dict(zip(CONFIGURATIONS, stored.values(), strict=True))}  # fmt: skip
-    context = {"names": {"dis_a": ["alpha condition"], "dis_c": ["gamma condition"]}, "aliases": {}, "topics": [page]}
+    catalogue = {"rel_1": (None, dict(zip(CONFIGURATIONS, stored.values(), strict=True))), **(outside or {})}
+    context = {"names": {"dis_a": ["alpha condition"], "dis_c": ["gamma condition"]}, "aliases": {}, "topics": [page],
+               "catalogue": catalogue}  # fmt: skip
     monkeypatch.setattr(medlineplus_measure, "load", lambda db: ([row], {}, context))
     monkeypatch.setattr(feeltriva_api.db, "Database", lambda url: None)
     monkeypatch.setattr(sys, "argv", ["medlineplus_measure"])
@@ -110,3 +112,13 @@ def test_a_stored_reading_the_code_does_not_reproduce_stops_the_measurement_and_
     code, out = _measured(monkeypatch, capsys, stored)
     assert code == 1 and "precision" not in out
     assert "R001 (rel_1) rules-2 without other names: stored no_evidence_found, re-read directly_supported" in out
+
+
+def test_a_relationship_of_the_catalogue_without_a_stored_reading_stops_the_measurement(monkeypatch, capsys):
+    """E2E1g3d1.1 (E183), the owner's finding: one reading outside the 133 removed, and 375 relationships were counted."""
+    from feeltriva_ingestion.medlineplus_audit import CONFIGURATIONS
+
+    full = dict.fromkeys(("first", "plain", "current"), "directly_supported")
+    missing = {"rel_2": (None, {**dict.fromkeys(CONFIGURATIONS, "no_evidence_found"), CONFIGURATIONS[2]: None})}
+    code, out = _measured(monkeypatch, capsys, full, missing)
+    assert code == 1 and "rel_2 (of the 2 relationships) rules-2 with approved other names: no stored reading" in out

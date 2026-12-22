@@ -1,6 +1,6 @@
 # What MedlinePlus says of the proposed relationships between conditions
 
-> Written by `python -m feeltriva_ingestion.medlineplus_evidence --report` (E2E1g3b, decision E175) from the MedlinePlus health topic file of 2026-12-19 (SHA-256 `4b69ce9fea96fb8e070e2585ac9c65fabaf95cfb8028f5806a743a80557af867`), read by the method `medlineplus-rules-3`. Source: MedlinePlus, National Library of Medicine. A status is what the source states, not a decision: no relationship was approved or rejected, and no clinical implication was written. One row per relationship, with every passage: `data/derived/medlineplus/` (CSV).
+> Written by `python -m feeltriva_ingestion.medlineplus_evidence --report` (E2E1g3b, decision E175) from the MedlinePlus health topic file of 2026-12-19 (SHA-256 `4b69ce9fea96fb8e070e2585ac9c65fabaf95cfb8028f5806a743a80557af867`), read by the method `medlineplus-rules-3.1`. Source: MedlinePlus, National Library of Medicine. A status is what the source states, not a decision: no relationship was approved or rejected, and no clinical implication was written. One row per relationship, with every passage: `data/derived/medlineplus/` (CSV).
 
 ## All relationships
 
@@ -11,7 +11,7 @@
   - only one condition has a MedlinePlus page: 158
   - neither condition has a MedlinePlus page: 30
   - reading the evidence failed: 0
-- Changed against an earlier reading (an earlier file or earlier rules), to be reviewed again: 23
+- Changed against an earlier reading (an earlier file or earlier rules), to be reviewed again: 2
 
 ## By relation type
 
@@ -240,15 +240,15 @@ Every relationship also needs a reviewer's clinical implication before it can be
 - This run: 0 sent, 0 failed; the file was read from the cache
 - All runs, from `requests.jsonl`: 3 sent, 0 failed
 
-## Rules version 2 and version 3, on the same file
+## Rules version 3 and version 3.1, on the same file
 
-- Version 2 (`medlineplus-rules-2`): directly supported 51, partially supported 13, contradicted 0, ambiguous 0, no evidence found 312
 - Version 3 (`medlineplus-rules-3`): directly supported 63, partially supported 8, contradicted 0, ambiguous 2, no evidence found 303
-- Statuses changed: 16. These are readings by rules, not measurements: the development results against the frozen reference labels are in `relationship_evidence_rules_three.md` (E2E1g3d1).
+- Version 3.1 (`medlineplus-rules-3.1`): directly supported 63, partially supported 8, contradicted 0, ambiguous 2, no evidence found 303
+- Statuses changed: 0. These are readings by rules, not measurements: the development results against the frozen reference labels are in `relationship_evidence_rules_three_one.md` (E2E1g3d1.1).
 
 ### The owner's 14
 
-| Relationship | Version 2 | Version 3 |
+| Relationship | Version 3 | Version 3.1 |
 |---|---|---|
 | acute copd exacerbation / infection — exacerbation of — chronic obstructive pulmonary disease | no evidence found | no evidence found |
 | acute laryngitis — subtype of — laryngitis | no evidence found | no evidence found |
@@ -267,42 +267,3 @@ Every relationship also needs a reviewer's clinical implication before it can be
 
 ### Every changed status
 
-- anorexia nervosa — subtype of — eating disorder: partially supported → **directly supported**
-  - "Having certain medical conditions, such as: Anorexia nervosa, a type of eating disorder" (Bone Density, https://medlineplus.gov/bonedensity.html; supports, sentence)
-  - "Common types of eating disorders include: Anorexia nervosa." (Eating Disorders, https://medlineplus.gov/eatingdisorders.html; supports, sentence)
-  - "Common types of eating disorders include: Anorexia nervosa is the least common of these three eating disorders, but it is often the most serious." (Eating Disorders, https://medlineplus.gov/eatingdisorders.html; supports, sentence)
-  - "Having other medical conditions, such as: Anorexia nervosa, a type of eating disorder" (Osteoporosis, https://medlineplus.gov/osteoporosis.html; supports, sentence)
-- brain cancer — subtype of — cancer: no evidence found → **directly supported**
-  - "There are other cancers that develop in the head and neck, such as brain cancer, eye cancer, and esophageal cancer." (Head and Neck Cancer, https://medlineplus.gov/headandneckcancer.html; supports, sentence)
-- cardiomyopathy — subtype of — heart disease: no evidence found → **directly supported**
-  - "This damage increases your chance of developing heart diseases, including: Cardiomyopathy." (Diabetic Heart Disease, https://medlineplus.gov/diabeticheartdisease.html; supports, sentence)
-- congenital heart defect — subtype of — heart disease: no evidence found → **directly supported**
-  - "Conditions that can cause heart failure include: Congenital heart defects or other types of heart diseases that you are born with" (Heart Failure, https://medlineplus.gov/heartfailure.html; supports, sentence)
-- endometrial cancer — subtype of — uterine cancer: partially supported → **directly supported**
-  - "There are two types of uterine cancer: Endometrial cancer is the most common type." (Uterine Cancer, https://medlineplus.gov/uterinecancer.html; supports, sentence)
-- fanconi_anemia — subtype of — aplastic anemia: no evidence found → **directly supported**
-  - "There are different types of aplastic anemia, including Fanconi anemia." (Aplastic Anemia, https://medlineplus.gov/aplasticanemia.html; supports, sentence)
-- generalized_anxiety_disorder — subtype of — anxiety disorder: no evidence found → **directly supported**
-  - "There are several types of anxiety disorders, including: Generalized anxiety disorder (GAD)." (Anxiety, https://medlineplus.gov/anxiety.html; supports, sentence)
-- hay fever — subtype of — allergy: no evidence found → **directly supported**
-  - "This can trigger a type of allergy called hay fever." (Hay Fever, https://medlineplus.gov/hayfever.html; supports, sentence)
-- head and neck cancer — subtype of — cancer: no evidence found → **directly supported**
-  - "Head and neck cancer is the name for cancers that develop in the mouth, nose and sinuses, salivary glands, and throat and voice box (larynx)." (Head and Neck Cancer, https://medlineplus.gov/headandneckcancer.html; supports, sentence)
-- heart failure — subtype of — heart disease: partially supported → **directly supported**
-  - "This damage increases your chance of developing heart diseases, including: Heart failure." (Diabetic Heart Disease, https://medlineplus.gov/diabeticheartdisease.html; supports, sentence)
-  - "Some of the possible causes include: Heart diseases, including left-sided heart failure and congenital heart disease" (Pulmonary Hypertension, https://medlineplus.gov/pulmonaryhypertension.html; supports, sentence, through MedlinePlus's other name for a condition)
-- hepatitis a — subtype of — liver disease: no evidence found → **directly supported**
-  - "There are many kinds of liver diseases: Diseases caused by viruses, such as hepatitis A, hepatitis B, and hepatitis C." (Liver Diseases, https://medlineplus.gov/liverdiseases.html; supports, sentence)
-- hepatitis b — subtype of — liver disease: no evidence found → **directly supported**
-  - "There are many kinds of liver diseases: Diseases caused by viruses, such as hepatitis A, hepatitis B, and hepatitis C." (Liver Diseases, https://medlineplus.gov/liverdiseases.html; supports, sentence)
-- obsessive-compulsive disorder — subtype of — anxiety disorder: directly supported → **ambiguous**
-  - "Some common ones include: Anxiety disorders, including panic disorder, obsessive-compulsive disorder, and phobias" (Mental Disorders, https://medlineplus.gov/mentaldisorders.html; supports, sentence)
-  - "Its symptoms are like those of other mental disorders, such as anxiety disorders." (Obsessive-Compulsive Disorder, https://medlineplus.gov/obsessivecompulsivedisorder.html; compares, page)
-- peptic ulcer disease — subtype of — ulcer: partially supported → **directly supported**
-  - "Problems with the small intestine can include: Ulcers, such as peptic ulcer" (Small Intestine Disorders, https://medlineplus.gov/smallintestinedisorders.html; supports, sentence)
-- preeclampsia — subtype of — high blood pressure: partially supported → **directly supported**
-  - "There are different types of high blood pressure in pregnancy: Some women with gestational hypertension do go on to develop preeclampsia, a more serious type of high blood pressure in pregnancy." (High Blood Pressure in Pregnancy, https://medlineplus.gov/highbloodpressureinpregnancy.html; supports, sentence)
-- transient ischemic attack — subtype of — stroke: directly supported → **ambiguous**
-  - "Another sign is a transient ischemic attack (TIA), a "mini-stroke." A TIA is like a stroke, but it only lasts a few minutes, and the symptoms usually go away within an hour." (Carotid Artery Disease, https://medlineplus.gov/carotidarterydisease.html; compares, sentence, through MedlinePlus's other name for a condition)
-  - "Another condition that's similar to a stroke is a transient ischemic attack (TIA)." (Stroke, https://medlineplus.gov/stroke.html; compares, sentence)
-  - "A transient ischemic attack (TIA) is a stroke that lasts only a few minutes." (Transient Ischemic Attack, https://medlineplus.gov/transientischemicattack.html; supports, sentence)

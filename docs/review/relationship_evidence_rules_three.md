@@ -2,7 +2,7 @@
 
 > Written by `python -m feeltriva_ingestion.medlineplus_measure_three` (E2E1g3d1, decision E182). **Development results, not an independent evaluation**: version 3 was written from version 2's misses on these very labels, and its author read every status it changed. An engineering review of what a source states, not a clinical validation. Nothing was sent; nothing was changed.
 
-- The baselines were checked first: the pinned setting of E180 and all 399 rules-1 and rules-2 readings of the 133 reference rows reproduced (E181). Version 3 (`medlineplus-rules-3`) is read from its stored rows, each reproduced by re-reading the pinned file, with the other names approved now (1).
+- The baselines were checked first: the pinned setting of E180 and all 399 rules-1 and rules-2 readings of the 133 reference rows reproduced (E181). Version 3 (`medlineplus-rules-3`) is read from its stored rows, each reproduced by re-reading the pinned file, with its pinned other names (1); every one of the 376 relationships has its stored reading (E183).
 
 ## Direct relationship identification
 

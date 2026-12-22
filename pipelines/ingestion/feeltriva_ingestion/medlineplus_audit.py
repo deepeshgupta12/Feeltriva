@@ -37,10 +37,10 @@ from .medlineplus_evidence import (
     read_topics,
     topics_file,
 )
-from .medlineplus_rules_three import classify3, parse
+from .medlineplus_rules_three import FIXES_OF, classify3, parse
 
-METHOD = "medlineplus-rules-3"  # a change of the rules is a new method: its rows are new, the old ones stay
-PREVIOUS = "medlineplus-rules-2"  # the method before it, set beside it in the audit (E2E1g3d1)
+METHOD = "medlineplus-rules-3.1"  # a change of the rules is a new method: its rows are new, the old ones stay
+PREVIOUS = "medlineplus-rules-3"  # the method before it, set beside it in the audit (E2E1g3d1.1)
 FIRST = "medlineplus-rules-1"  # the first reading, kept as it was (E2E1g3b)
 STRONG = ("supports", "contradicts")
 RELATIONS = ("exact_synonym", "subtype_of", "exacerbation_of", "stage_of", "associated_with", "broader_than")
@@ -114,7 +114,8 @@ def gather(
                 continue
             eid = evidence_id(r.relationship_id, version, METHOD, fingerprint, len(rows))
             try:
-                found = classify3(r.relation, names[r.left_id] + left, names[r.right_id] + right, topics, parsed=parsed)
+                found = classify3(r.relation, names[r.left_id] + left, names[r.right_id] + right, topics, parsed=parsed,
+                                  fixes=FIXES_OF.get(METHOD, frozenset()))  # fmt: skip
                 error = None
             except Exception as failure:  # noqa: BLE001 - one relationship's failure is recorded, the rest go on
                 found = {"status": "no_evidence_found", "coverage": "extraction_failed", "citations": [], "topics": {}}
@@ -210,12 +211,13 @@ def before_after(
 
     changed = [(r, a, b) for r, a, b in pairs if a is not None and b is not None and a.status != b.status]
     owner = [(r, a, b) for r, a, b in pairs if r.proposed_by.startswith("the owner")]
-    lines = ["## Rules version 2 and version 3, on the same file", "",
-             f"- Version 2 (`{PREVIOUS}`): {counts([a for _, a, _ in pairs])}",
-             f"- Version 3 (`{METHOD}`): {counts([b for _, _, b in pairs])}",
+    lines = ["## Rules version 3 and version 3.1, on the same file", "",
+             f"- Version 3 (`{PREVIOUS}`): {counts([a for _, a, _ in pairs])}",
+             f"- Version 3.1 (`{METHOD}`): {counts([b for _, _, b in pairs])}",
              f"- Statuses changed: {len(changed)}. These are readings by rules, not measurements: the development "
-             f"results against the frozen reference labels are in `relationship_evidence_rules_three.md` (E2E1g3d1).", "",
-             "### The owner's 14", "", "| Relationship | Version 2 | Version 3 |", "|---|---|---|"]  # fmt: skip
+             f"results against the frozen reference labels are in `relationship_evidence_rules_three_one.md` "
+             f"(E2E1g3d1.1).", "",
+             "### The owner's 14", "", "| Relationship | Version 3 | Version 3.1 |", "|---|---|---|"]  # fmt: skip
     lines += [f"| {r.left_label} — {r.relation.replace('_', ' ')} — {r.right_label} | {WORDS[a.status] if a else ''} "
               f"| {WORDS[b.status] if b else ''} |" for r, a, b in owner]  # fmt: skip
     lines += ["", "### Every changed status", ""]

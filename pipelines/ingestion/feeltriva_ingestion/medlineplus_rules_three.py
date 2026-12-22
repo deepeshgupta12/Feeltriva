@@ -34,14 +34,17 @@ from .medlineplus_evidence import (
     _STANCE,
     Sentence,
     Topic,
-    _kinds,
     _marked,
     _norm,
-    _pattern,
     names_of,
 )
+from .medlineplus_evidence import _kinds as _kinds_3
+from .medlineplus_evidence import _pattern as _pattern_3
 
 METHOD = "medlineplus-rules-3"
+METHOD_31 = "medlineplus-rules-3.1"  # E2E1g3d1.1 (E183): version 3 with the corrections of `FIXES`
+FIXES = frozenset({"negation", "pronoun", "plural"})
+FIXES_OF = {METHOD: frozenset(), METHOD_31: FIXES}  # what each method of this module reads with
 _TAG = re.compile(r"<(/?)(h\d|p|li|ul|ol)\b([^>]*)>", flags=re.I)
 _ITEMS = r"(?:[a-z'-]+\s*,?\s+(?:and\s+|or\s+)?){{0,6}}?"  # the names listed before x ("hepatitis a, ")
 _AFFIRMED = r"(?<!\bnot\s)(?<!\bnot\sa\s)(?<!\bnot\san\s)(?<!\bno\s)"  # "is not a type of y called x" says nothing
@@ -173,15 +176,20 @@ def classify3(
     longer: frozenset[str] | None = None,
     says: dict[str, tuple[str, ...]] | None = None,
     parsed: dict[str, tuple[Sentence, ...]] | None = None,
+    fixes: frozenset[str] = frozenset(),
 ) -> dict[str, Any]:
     """The MedlinePlus evidence for "left <relation> right" by rules version 3, in the form of version 2's; `parsed`
-    holds the topics' sentences as version 3 reads them (`parse`), a topic without them is read as it is given."""
+    holds the topics' sentences as version 3 reads them (`parse`), a topic without them is read as it is given.
+    `fixes` are the corrections of version 3.1 to apply (`FIXES`; none: version 3 exactly as frozen)."""
     says = says if says is not None else tables()
+    _kinds, _pattern = (_affirmed if "negation" in fixes else _kinds_3), (_plural if "plural" in fixes else _pattern_3)
     pairs = (("A", "B"), ("B", "A"))
     names_a, topics_a, near_a = names_of(left, topics)
     names_b, topics_b, near_b = names_of(right, topics)
     if longer is None:
         longer = frozenset(_norm(n) for t in topics for n in (t.title, *t.also_called))
+    if "plural" in fixes:  # "food allergies" is the page "Food Allergy" too
+        longer = longer | {n[:-1] + "ie" for n in longer if re.search(r"[^aeiou]y$", n)}
     own_a, own_b = {_norm(n) for n in left}, {_norm(n) for n in right}
     shared = {_norm(n) for n in names_a} & {_norm(n) for n in names_b}
     keep_a = {k for k in shared if k in own_a and k not in own_b}  # one condition's own name stays its own
@@ -204,7 +212,7 @@ def classify3(
         named = "supports" if relation == "exact_synonym" else "connects"
         cite(t, [Sentence("also called", "", f"{t.title}, also called: {'; '.join(t.also_called)}", 0)], named, "topic")
     for t in topics if a and b else []:
-        opener: dict[int, tuple[str, Sentence]] = {}  # paragraph: its latest sentence opening with a condition
+        opener: dict[int, tuple[str, list[Sentence]]] = {}  # paragraph: the condition its sentences are about, and them
         for s in (parsed or {}).get(t.url, t.sentences):
             text = f"{s.lead} {s.text}".strip()
             marked, seen = _marked(text, a, b, longer)  # type: ignore[arg-type]
@@ -231,15 +239,23 @@ def classify3(
                     stance = _stance(_kinds(f"types of {head}: {marked}", says, pairs), relation)
                     if stance is not None:
                         cite(t, [Sentence(s.section, "", s.section, 0), s], stance, "heading")
-            x, first = opener.get(s.paragraph, ("", s))
-            if x and _PRONOUN.match(s.text):  # "This is the most common type of y." after a sentence opened by x
+            x, chain = opener.get(s.paragraph, ("", [s]))
+            pronoun = bool(_PRONOUN.match(s.text))
+            if x and pronoun:  # "This is the most common type of y." after a sentence opened by x
                 joined, also = _marked(_PRONOUN.sub("", s.text), a, b, longer)  # type: ignore[arg-type]
                 if also == {"A", "B"} - {x}:
                     if (stance := _stance(_kinds(f"<{x}> {joined}", says, pairs), relation)) is not None:
-                        cite(t, [first, s], stance, "consecutive sentences")
+                        cite(t, [*chain, s] if "pronoun" in fixes else [chain[0], s], stance, "consecutive sentences")
             own_text = _marked(s.text, a, b, longer)[0]  # type: ignore[arg-type]
             if opening := next((y for y in "AB" if own_text.startswith(f"<{y}>")), ""):
-                opener[s.paragraph] = (opening, s)
+                opener[s.paragraph] = (opening, [s])
+            elif (
+                "pronoun" in fixes and x
+            ):  # version 3.1: a pronoun goes on with the subject; any other sentence ends it
+                if pronoun:
+                    chain.append(s)
+                else:
+                    del opener[s.paragraph]
     direct = {c["stance"] for c in cited if c["level"] in ("sentence", "page", "topic")}
     across = {c["stance"] for c in cited if c["level"] not in ("sentence", "page", "topic")}
     every = direct | across
@@ -261,3 +277,40 @@ def classify3(
             "topics": {"left": sorted(t.title for t in topics_a), "right": sorted(t.title for t in topics_b),
                        "left_pointed_to": sorted(t.title for t in near_a),
                        "right_pointed_to": sorted(t.title for t in near_b)}}  # fmt: skip
+
+
+# Rules version 3.1 (E2E1g3d1.1, decision E183): three corrections, each switched by its name in `fixes`.
+_NEGATION = re.compile(r"\b(?:no|not|never|none|neither|nor|without|cannot|can't|isn't|aren't|doesn't|don't|unlike)\b")
+
+
+def _affirmed(
+    marked: str, table: dict[str, tuple[str, ...]], pairs: tuple[tuple[str, str], ...]
+) -> set[tuple[str, str, str]]:
+    """As version 3 reads (kind, x, y), except a statement with a denial before it in its clause ("There is no known
+    type of y called x"): a comparison is kept, since its words of difference are what it says."""
+    found = set()
+    for kind, patterns in table.items():
+        for x, y in pairs:
+            for p in patterns:
+                for m in re.finditer(p.format(x=f"<{x}>", y=f"<{y}>"), marked):
+                    start = max(marked.rfind(c, 0, m.start()) for c in ".;:") + 1
+                    if kind == "compare" or not _NEGATION.search(marked[start : m.end()]):
+                        found.add((kind, x, y))
+                        break
+    return found
+
+
+def _plural(names: set[str]) -> re.Pattern[str] | None:
+    """As version 3 matches names, and a last word in a consonant and "y" also as "ies" ("allergy", "allergies";
+    "kidney" stays "kidneys"); a short name in capitals still only as written."""
+    exact = sorted({n for n in names if n.isupper() and len(n) <= 6}, key=len, reverse=True)
+    loose = sorted({n for n in names if n not in exact and _norm(n)}, key=len, reverse=True)
+    parts = [r"(?-i:\b" + re.escape(n) + r"\b)" for n in exact]
+    for n in loose:
+        words = [re.escape(w) for w in _norm(n).split()]
+        if re.search(r"[^aeiou]y$", words[-1]):
+            words[-1] = words[-1][:-1] + "(?:y|ies)"
+        else:
+            words[-1] += "(?:s|es)?"
+        parts.append(r"\b" + r"\W+".join(words) + r"\b")
+    return re.compile("|".join(parts), flags=re.I) if parts else None

@@ -170,7 +170,7 @@ def load(db: Any) -> tuple[list[dict[str, Any]], dict[str, Any], dict[str, Any]]
     coverage = Counter(e.coverage for e in current.values() if e is not None)
     statuses = {c: Counter(s for _, f in by_relationship.values() if (s := _status(f[c]))) for c in CONFIGURATIONS}
     outside = Counter(e.status for rid, e in current.items() if e is not None and rid not in inside)
-    return rows, key, {"names": names, "aliases": aliases, "topics": topics, "coverage": coverage, "statuses": statuses,
+    return rows, key, {"names": names, "aliases": aliases, "topics": topics, "catalogue": by_relationship, "coverage": coverage, "statuses": statuses,
                        "outside": outside}  # fmt: skip
 
 
@@ -434,7 +434,8 @@ class IncompleteMeasurement(RuntimeError):
 
 def check(rows: list[dict[str, Any]], context: dict[str, Any]) -> None:
     """E181: every reference row has a stored reading in each configuration, and re-reading it in memory with that
-    configuration's rules and names gives that reading again; otherwise nothing is measured and the rows are named."""
+    configuration's rules and names gives that reading again; E183: so has every relationship of the catalogue the
+    report counts; otherwise nothing is measured and the rows are named."""
     from .medlineplus_audit import CONFIGURATIONS
 
     topics, aliases = context["topics"], context["aliases"]
@@ -442,7 +443,8 @@ def check(rows: list[dict[str, Any]], context: dict[str, Any]) -> None:
     plain = {d: [n for n in ns if n not in aliases.get(d, [])] for d, ns in context["names"].items()}
     setting = dict(zip(CONFIGURATIONS, ((tables_without(*RULES_TWO), plain), (tables_without(), plain),
                                         (tables_without(), context["names"])), strict=True))  # fmt: skip
-    problems = []
+    problems = [f"{rid} (of the {len(context['catalogue'])} relationships) {c}: no stored reading"
+                for rid, (_, found) in sorted(context["catalogue"].items()) for c in CONFIGURATIONS if found[c] is None]  # fmt: skip
     for r in rows:
         for c, (tables, names) in setting.items():
             where = f"{r['review_id']} ({r['relationship_id']}) {c}"

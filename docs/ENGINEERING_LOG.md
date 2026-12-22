@@ -10965,3 +10965,58 @@ read as the reverse and version 2 not reading it; denials and comparisons alone;
 sentences; a shared name; comparisons across pages; a name inside a longer name), `tests/unit/test_medlineplus_measure_three.py`
 (1: a missing and an unreproduced rules-3 reading refused), `tests/api/test_relationship_evidence.py` (1 new: the
 comparison shown in the review list, failing before the change; two earlier ones adjusted to rules-3). `ruff check .` clean; mypy no issues (135 files). SQLite suite 764 passed, 137 skipped (3 min 59 s). PostgreSQL, Cassandra and the identity provider 899 passed, 2 skipped (9 min 19 s); full output saved. `detect_changes` HIGH: 8 flows, all of the audit command's `main` through `gather`, the code meant to change; `FIRST`, `STRONG` and `audit` were listed although `git diff` shows them unchanged (lines shifted), and `apps/web/README.md` although it has no change.
+
+### E2E1g3d1.1 — Rules version 3.1 and the measurement's last gaps (E183)
+
+**Why.** The owner verified E2E1g3d1 (commit `62caeee`) independently and found four faults, BUG-065 to BUG-068 below;
+the instruction was rules-3.1 as a separate method, the corrections tested, the measurements closed, the evaluation plan
+revised, then a stop. The indexed commit before it is `62caeee`.
+
+**BUG-065 (found by the owner).** "There is no known type of delta called gamma" read as direct support. Cause: the
+guard of E182 looked only at "not", "not a", "not an" and "no" right before the type word. **BUG-066 (found by the
+owner).** "Gamma is rare. Omega is common. It is a type of delta." read as partial support for gamma, citing "Gamma is
+rare. It is a type of delta.". Cause: the pronoun was given to the last sentence that opened with a condition, however
+many sentences came between. **BUG-067 (found by the owner).** Approving "skin disease" made three reference readings
+of the rules-3 report unavailable. Cause: the report read the other names approved now, and the stored rows were read
+with the earlier ones. **BUG-068 (found by the owner).** A stored reading removed outside the 133 left 375 relationships
+counted, and the measurement went on. Cause: the catalogue counts skipped missing readings, in the E179 measurement and
+in the rules-3 report. A fifth gap, found while writing rules-3.1 and reported in E182: a name ending in a consonant
+and "y" never matched its plural in "ies".
+
+**Resolution.** `medlineplus_rules_three`: `classify3(..., fixes=)` with three named corrections (`FIXES`), none for
+rules-3, all for `medlineplus-rules-3.1` (`FIXES_OF`): `_affirmed` drops a statement with a denial between the start of
+its clause and its end (a comparison is kept); a pronoun goes on with the subject only through pronoun sentences, any
+other sentence ends it, and every sentence from the one naming the condition is cited; `_plural` matches a last word of
+a consonant and "y" also as "ies", and the page names are extended so that a name inside a longer one stays that one.
+`medlineplus_audit` stores rules-3.1 and sets rules-3 beside it. `medlineplus_measure.check` refuses any relationship of
+the catalogue without a stored reading. `medlineplus_measure_three` has a pinned setting per report (`VERSIONS`:
+methods, approved and pending other names by identifier and text, read whatever their decision now), requires all 376
+readings of each method, reproduces those of the 133, and for 3.1 adds the share of each correction and the population
+for the independent evaluation.
+
+**Measured** (offline, 0 requests; `requests.jsonl` still 3). Rules-3 re-read by the new code: 376 of 376 stored
+readings equal, statuses and citations. Rules-3.1 in memory, then stored (376 rows): no status changes against rules-3;
+citations change in three relationships (hay fever as a subtype of allergy gains "Having asthma or other allergies,
+such as hay fever."; two others gain passages that name both conditions and state no relation). The E179 report re-run:
+byte-for-byte as committed. The rules-3 report re-run: one sentence changed (its other names are now pinned, and the 376
+complete); every number as before. Development results of 3.1 equal those of 3 (direct: 55 said, 0 false, recall
+82.1 % of 67; evidence 70.1 % of 87); each correction's share on the sample is 0 (they remove faults shown on invented
+passages); with 3.1 each pending name would turn one direct miss into a direct reading (R065, R076, R079, and R109
+through the plural). Relationships: 376 pending; other names: 1 approved, 4 pending, unchanged.
+
+**The independent evaluation, recalculated.** Outside the 133: 243 relationships, 6 positive readings (4 direct, 2
+partial), 237 without evidence (topic for neither 25, for one 122, for both 90). Six positives cannot give a precision
+under the minimum of 10; the revised plan (`docs/review/independent_evaluation_plan.md`) adds an unseen batch of MONDO's
+pairs left out in E174 and aims at 30 positive readings.
+
+**Impact.** `classify3` HIGH (four callers: the audit's `gather`, the rules-3 report's `measure`, `shares`, `pending`):
+the new keyword defaults to rules-3, every caller was read and passes it explicitly where it reads 3.1, and rules-3 was
+re-read in full (376 of 376). `check` HIGH (both measurement commands): it only adds a refusal; both callers give it the
+catalogue from `load`. `measure` LOW (one caller).
+
+**Tests.** `tests/unit/test_medlineplus_rules_three.py` gains 5 (three denials, each read as support by rules-3 and as
+nothing by 3.1, with the same statement affirmed still read; the pronoun across a change of subject and the full citation
+of a continued one; the plural in "ies", "kidneys", and capitals as written); `tests/unit/test_medlineplus_measure.py` 1
+(a relationship of the catalogue without a reading, failing on the earlier check); `tests/unit/test_medlineplus_measure_three.py`
+2 (a name approved after the report, and a relationship outside the 133 without a reading, both failing on the earlier
+code for those reasons). `ruff check .` clean; mypy no issues (135 files). SQLite suite 772 passed, 137 skipped (4 min 2 s). PostgreSQL, Cassandra and the identity provider 907 passed, 2 skipped (9 min 51 s); full output saved. `detect_changes` CRITICAL: 25 flows, all of the three commands this step changes (the evidence audit, the E179 measurement, the rules-3 measurement, rewritten in full); no file outside them changed, and `apps/web/README.md` was listed although it has no change.

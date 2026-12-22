@@ -1,5 +1,6 @@
-"""E2E1g3d1 (E182): the development measurement of rules version 3 refuses a missing or unreproduced reading of
-version 3, as the measurement of E179 does for versions 1 and 2. Invented rows and page; nothing read or sent."""
+"""E2E1g3d1 (E182) and E2E1g3d1.1 (E183): the development measurement of rules version 3 and 3.1 refuses a missing or
+unreproduced reading, reads the other names pinned for its report whatever was decided since, and requires a stored
+reading for every relationship it counts. Invented rows and page; nothing read or sent."""
 
 from __future__ import annotations
 
@@ -13,26 +14,40 @@ from feeltriva_ingestion.medlineplus_measure import IncompleteMeasurement
 from feeltriva_ingestion.medlineplus_rules_three import sentences
 
 
-def _measure(monkeypatch, stored: str | None):
+def _measure(monkeypatch, stored: str | None, outside: str | None = "no_evidence_found", approved_since: bool = False):
     import feeltriva_api.condition_aliases
 
-    page = Topic(
-        "Other",
-        "https://example.org/o",
-        (),
-        tuple(sentences("<p>Pollen can trigger a type of delta called gamma.</p>")),
-    )
+    text = "<p>Pollen can trigger a type of delta called gamma.</p>"
+    page = Topic("Other", "https://example.org/o", (), tuple(sentences(text)))
     row = {"review_id": "R001", "set": "evaluation", "stratum": "s", "relationship_id": "rel_1", "relation": "subtype_of",
            "left_id": "dis_g", "right_id": "dis_d", "label": "Directly supported", "passages": "",
            **dict.fromkeys(CONFIGURATIONS, "no_evidence_found")}  # fmt: skip
     context = {"names": {"dis_g": ["gamma"], "dis_d": ["delta"]}, "aliases": {}, "topics": [page]}
-    reading = None if stored is None else SimpleNamespace(status=stored)
-    found = (SimpleNamespace(relationship_id="rel_1"), {CONFIGURATIONS[2]: reading})
+    pinned = [("ali_1", "dis_x", "epsilon", "x")]  # the pinned other names, whatever their decision now
     monkeypatch.setattr(medlineplus_measure_three, "load", lambda db: ([row], {"source_version": "v"}, context))
     monkeypatch.setattr(medlineplus_measure_three, "check", lambda rows, context: None)
-    monkeypatch.setattr(feeltriva_api.condition_aliases, "approved", lambda db: {})
+    monkeypatch.setattr(medlineplus_measure_three, "other_names", lambda db, pin: pinned, raising=False)
+    monkeypatch.setattr(feeltriva_api.condition_aliases, "approved",  # a name approved after the report was written
+                        lambda db: {"dis_d": ["zeta"]} if approved_since else {"dis_x": ["epsilon"]})  # fmt: skip
     monkeypatch.setattr(medlineplus_rules_three, "parse", lambda path: {})
-    monkeypatch.setattr(medlineplus_audit, "readings", lambda db, version, aliases, methods: [found])
+
+    def readings(db, version, aliases, methods):  # the stored rows exist only for the names they were read with
+        def reading(status):
+            return (
+                SimpleNamespace(status=status, coverage="topic_for_one")
+                if status and aliases == {"dis_x": ["epsilon"]}
+                else None
+            )
+
+        def rel(rid):
+            return SimpleNamespace(relationship_id=rid, left_label="a", right_label="b", relation="subtype_of")
+
+        return [
+            (rel("rel_1"), {CONFIGURATIONS[2]: reading(stored)}),
+            (rel("rel_2"), {CONFIGURATIONS[2]: reading(outside)}),
+        ]
+
+    monkeypatch.setattr(medlineplus_audit, "readings", readings)
     return medlineplus_measure_three.measure(None)
 
 
@@ -45,3 +60,17 @@ def test_version_three_is_measured_only_on_complete_and_reproduced_readings(monk
         _measure(monkeypatch, None)
     with pytest.raises(IncompleteMeasurement, match="stored no_evidence_found, re-read directly_supported"):
         _measure(monkeypatch, "no_evidence_found")
+
+
+def test_a_name_approved_after_the_report_does_not_move_it(monkeypatch):
+    """The owner's finding (E183): approving "skin disease" made three reference readings unavailable."""
+    rows, _, context = _measure(monkeypatch, "directly_supported", approved_since=True)
+    assert rows[0][medlineplus_measure_three.V3] == "directly_supported" and context["approved"] == {
+        "dis_x": ["epsilon"]
+    }
+
+
+def test_a_relationship_outside_the_reference_rows_without_a_stored_reading_stops_it(monkeypatch):
+    """The owner's finding (E183): one reading outside the 133 removed, and 375 relationships were counted."""
+    with pytest.raises(IncompleteMeasurement, match="rel_2 .of the 2 relationships. rules-3 with approved other names"):
+        _measure(monkeypatch, "directly_supported", outside=None)

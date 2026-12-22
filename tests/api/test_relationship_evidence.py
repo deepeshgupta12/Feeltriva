@@ -37,7 +37,7 @@ def test_evidence_is_stored_once_per_version_and_a_newer_version_names_what_chan
     assert gather(world, NAMES, [SILENT], "2026-12-20", "sha-2", WHEN) == {"stored": 1}
     ((r, e),) = latest(world)
     assert e.changes == (
-        "to be reviewed again: status directly_supported in 2026-12-19 (medlineplus-rules-3), now no_evidence_found; "
+        "to be reviewed again: status directly_supported in 2026-12-19 (medlineplus-rules-3.1), now no_evidence_found; "
         "1 supporting or contradicting passage(s) no longer found"
     )
     with world.transaction(None, role="migration") as tx:

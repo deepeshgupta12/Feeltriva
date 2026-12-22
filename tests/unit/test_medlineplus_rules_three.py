@@ -108,3 +108,43 @@ def test_a_condition_named_inside_a_longer_name_or_after_a_determiner_is_not_rea
     both = [_page("<ul><li>Deltas, including gamma and alpha</li></ul>"),
             _page("<p>These two deltas are like gamma, and they have the same treatments.</p>", url="https://example.org/t")]  # fmt: skip
     assert classify3("subtype_of", ["gamma"], ["delta"], both)["status"] == "directly_supported"
+
+
+# E2E1g3d1.1 (E183): rules version 3.1, the owner's findings. Each case is first shown on version 3, as frozen.
+from feeltriva_ingestion.medlineplus_rules_three import FIXES  # noqa: E402
+
+
+def _31(html: str, left: str = "gamma", right: str = "delta", fixes: frozenset[str] = FIXES) -> dict:
+    return classify3("subtype_of", [left], [right], [_page(html)], fixes=fixes)
+
+
+@pytest.mark.parametrize(("text", "affirmed"), [
+    ("<p>There is no known type of delta called gamma.</p>", "<p>There is a known type of delta called gamma.</p>"),
+    ("<p>There are no deltas, such as gamma, in children.</p>", "<p>There are many deltas, such as gamma, in children.</p>"),
+    ("<p>It is not true that gamma is a type of delta.</p>", "<p>It is true that gamma is a type of delta.</p>"),
+])  # fmt: skip
+def test_a_denial_anywhere_before_the_statement_in_its_clause_is_read_as_nothing(text, affirmed):
+    assert _31(text, fixes=frozenset())["status"] == "directly_supported"  # version 3, as frozen
+    assert _31(text)["status"] == "no_evidence_found"
+    assert _31(affirmed)["status"] == "directly_supported"  # the same statement without the denial is still read
+
+
+def test_a_pronoun_is_read_only_while_the_subject_goes_on_and_every_sentence_between_is_cited():
+    changed = "<p>Gamma is rare. Omega is common. It is a type of delta.</p>"
+    assert _31(changed, fixes=frozenset())["status"] == "partially_supported"  # version 3, as frozen
+    assert _31(changed)["status"] == "no_evidence_found"
+    kept = _31("<p>Gamma is rare. It starts early. It is a type of delta.</p>")
+    assert kept["status"] == "partially_supported"
+    (cited,) = [c for c in kept["citations"] if c["level"] == "consecutive sentences"]
+    assert cited["passage"] == "Gamma is rare. It starts early. It is a type of delta."
+
+
+def test_a_name_ending_in_a_consonant_and_y_matches_its_plural_in_ies_and_no_other_name_changes():
+    text = "<p>There are many kinds of delta allergies, including gamma.</p>"
+    assert _31(text, right="delta allergy", fixes=frozenset())["status"] == "no_evidence_found"  # version 3
+    assert _31(text, right="delta allergy")["status"] == "directly_supported"
+    assert _31("<p>There are many kinds of delta kidneys, including gamma.</p>", right="delta kidney")["status"] == (
+        "directly_supported")  # fmt: skip
+    assert (
+        _31("<p>Gamma, a type of DELTAS, is rare.</p>", right="DELTA")["status"] == "no_evidence_found"
+    )  # capitals: as written
