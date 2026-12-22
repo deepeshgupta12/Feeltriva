@@ -11164,3 +11164,23 @@ and F1 both; kappa; the populations measured apart with passages, errors and agr
 `tests/unit/test_medlineplus_measure_three.py` 1 new (a short passage is a partial overlap, not a complete quotation;
 the list line; every quotation; pages; stance; whole words) and 2 changed (the passage table's new columns; the helper
 stubs the reviewer's pages). `ruff check .` clean; mypy no issues (137 files). SQLite suite 785 passed, 137 skipped, 4 expected failures (4 min 25 s). PostgreSQL, Cassandra and the identity provider 920 passed, 2 skipped, 4 expected failures (10 min 57 s); full output saved. `detect_changes` HIGH: 12 flows, 3 of the evaluation's `main` through `existing` and 9 of the rules-3 measurement through `measure`, the functions changed; both checked by the runs above. `plain` and the test's `rel` were listed although `git diff` has no change in them (lines shifted).
+
+### E2E1g3d2c3 — Further sources of unseen relationships: an inventory (E188)
+
+**Why.** Item 9 of the owner's E2E1g3d2c instruction; the indexed commit before it is `256c1c7` (E2E1g3d2c2).
+Documentation only: no code changed, so no impact analysis or suite run was needed for it (CLAUDE.md's one exception);
+the suites of E2E1g3d2c2 ran on the same code.
+
+**Counted** (read-only, offline, 0 requests; the database read with the migration role, nothing written; scripts kept
+outside the repository). Conditions of `mapping-lexical-0.r2`; approved links per vocabulary. HPO (495 conditions
+linked; the two roots of `hp.json` left out): 718 pairs, 593 subtypes and 125 sharing a term; 84 among the 376, 30 in the
+MONDO batch, 604 new. MedlinePlus `related-topic` links between pages whose title or other name is a condition's name
+(293 pages): 215 pairs, 62 among the 376, 2 in the batch, 151 new. ICD-11 MMS by code structure (824 conditions): 88
+pairs, 40 subtypes and 48 sharing a code; 16 and 13 overlapping, 59 new; the parents in the 730 cached WHO entities add
+none. ICD-10 of DDXPlus (49): 0. HPO and ICD-11 share 17 pairs; HPO and the related topics 33. rules-3.1's stored
+readings of the shared pairs: HPO 35 of 84 positive (31 direct, 3 partial, 1 ambiguous), related topics 32 of 62, ICD-11
+0 of 16; the 376 are not a random sample, so this is an upper estimate (the MONDO batch read 3 of 880).
+
+**Written.** `docs/review/additional_relationship_sources.md`: the counts, licences as recorded, suitability, and the
+proposal (an HPO batch built as the MONDO batch, a third population apart; the related topics only as a fourth). Nothing
+was built, read by a rules version or added anywhere.
