@@ -11057,3 +11057,34 @@ changed refused, a changed file refused); `tests/unit/test_medlineplus_measure_t
 the status stays, and the reviewer's passage found or not); `tests/unit/test_medlineplus_rules_three.py` 4 strict
 expected failures for rules-3.2. The new functions did not exist before, so the first two fail on the earlier code by
 import. `ruff check .` clean; mypy no issues (136 files). SQLite suite 777 passed, 137 skipped, 4 expected failures (4 min 30 s). PostgreSQL, Cassandra and the identity provider 912 passed, 2 skipped, 4 expected failures (11 min 2 s); full output saved; both counts include the 3 tests of E2E1g3d2b, present in the working tree and committed with it. `detect_changes` HIGH: 14 flows, all of the two measurement commands, through `load` and `measure`; `LABEL_WORDS`, `OUT_OF_SCORES`, `e`, `fixes`, `_read` and `population` were listed although `git diff` shows them unchanged (lines shifted).
+
+### E2E1g3d2b — The independent evaluation prepared (E185)
+
+**Why.** The second stage of the owner's E2E1g3d2 instruction; the indexed commit before it is `d9cee1b` (E2E1g3d2a).
+
+**Implementation.** New `medlineplus_evaluation.py`: `pairs()` (the batch's candidates and the exclusions, from the
+approved MONDO links and MONDO's terms as E174 reads them), `read()` (the four versions in memory), `existing()` (the
+frozen catalogue outside the 133 with the four stored readings), `sample()` (every positive reading of any version, and
+100 of the rest by stratum with inclusion probabilities), `write_files()` (two blinded sheets and their instructions,
+through `medlineplus_review.review_rows`, without its "Set" column), `counts()` and `report()` (counts and checksums
+only), and the command (`build`, then `draw`, each refusing to run twice).
+
+**Run** (offline, 0 requests; `requests.jsonl` still 3; the database unchanged). `build` (12 min 40 s): 880 candidates
+(710 through MONDO's hierarchy, 170 through one term), 368 pairs left out as already among the 376, none proposed more
+than once; SHA-256 `83f614ac88b11d21b5900c200d752878c2f56ddb5b9fc70b81df6c49e549b57c`, then pinned as `BATCH_SHA256`.
+Only counts of the batch were looked at: rules-1 reads 2 candidates as directly supported, rules-2, 3 and 3.1 read 3,
+and none other as positive. `draw` (seed 20261222): existing 106 (6 positive readings; negatives 11 of 25, 51 of 122,
+38 of 90), batch 103 (3 positive readings; negatives 51, 41 and 8 at about 0.114); 209 rows in each of two identical
+blinded files (SHA-256 `e2a5963942bb…`), no reading, population, stratum, probability or identifier of a relationship in
+them (searched); the key (SHA-256 `63ecf8a34eb5…`) read-only beside them.
+
+**Found.** The unseen batch does not supply positives: 3 in 880. With 6 in the existing population, neither population
+reaches the 10 positive readings a precision needs, nor the target of 30. The rule is kept; a further source of unseen
+relationships is the owner's decision. Relationships: 376 pending; other names: 1 approved, 4 pending.
+
+**Impact.** No existing symbol changed. Called from the new module: `review_rows` LOW (two callers now),
+`condition_relationships._above` LOW, `load`, `readings`, `classify`, `classify3` read only.
+
+**Tests.** `tests/unit/test_medlineplus_evaluation.py` (3: one candidate per pair with every exclusion counted; every
+positive of any version drawn and the rest by stratum with its probability, the same draw for the same seed; the two
+review files identical and saying nothing a rule read). `ruff check .` clean; mypy no issues (136 files). SQLite suite 777 passed, 137 skipped, 4 expected failures (3 min 59 s). PostgreSQL, Cassandra and the identity provider 912 passed, 2 skipped, 4 expected failures (9 min 14 s); full output saved. `detect_changes` LOW: no flow affected, the existing code unchanged (the new module and its test are new files; `apps/web/README.md` listed although it has no change).
