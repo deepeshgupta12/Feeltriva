@@ -292,7 +292,7 @@ export interface components {
             /** @description Given only in the answer to a message the person wrote: what the product understood, in words, for the person to check (M5.8). Absent in an urgent state. */
             reply?: string;
             /**
-             * @description Given only in the answer to a message the person wrote, when the language model did not read it (unavailable, or not needed because the words alone meet an emergency rule): the message was read by matching its words to the vocabulary, and some details may be missing (BUG-077, E194).
+             * @description Given only in the answer to a message or a free-text answer the person wrote, when it was read by matching its words to the vocabulary alone: the language model was unavailable, or not waited for because the words alone meet an emergency rule, or the answer could not be read for its question while its words were urgent. Some details may be missing (BUG-077, E194, E195).
              * @enum {string}
              */
             reading?: "words";

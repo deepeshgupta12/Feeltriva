@@ -221,3 +221,82 @@ def test_a_failing_classifier_or_evidence_gives_no_result_rather_than_a_reassuri
     result = caller.assess(sid, session["observation_version"])
     assert result.status_code == 503 and result.json()["code"] == "assessment_unavailable", result.json()
     assert caller.get(sid).json()["state"] == "system_unavailable"
+
+
+# ---- Milestone 1A (E195): the owner's defects of 2026-12-23 -------------------------------------------------------
+@pytest.mark.parametrize("model", [MockExtractor, Down], ids=["reader-finds-no-place", "reader-down"])
+def test_a_warning_sign_in_an_answer_naming_no_place_is_screened_not_refused(container, settings, api: Api, model):
+    """Defect A: a "where" answer with a warning sign but no place the reader knows was refused (422) before the check."""
+    caller = _caller(_served(container, settings, _where_bundle(), MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, "I have alpha").json()
+    question = caller.next_question(sid, session["observation_version"]).json()
+    answering = _caller(_served(container, settings, _where_bundle(), model()), api)
+    answered = answering.answer(sid, session["observation_version"], question["question_id"], MARKER)
+    assert answered.status_code == 200, answered.json()
+    assert (answered.json()["state"], answered.json()["reading"]) == ("urgent_handoff", "words")
+    other = caller.start({"age_years": 30}).json()["session_id"]
+    first = caller.text(other, 0, "I have alpha").json()
+    asked = caller.next_question(other, first["observation_version"]).json()
+    refused = answering.answer(other, first["observation_version"], asked["question_id"], "somewhere odd")
+    assert refused.status_code in (422, 503)  # no warning sign and no place: refused as before
+
+
+class PlacesNotAsked(MockExtractor):
+    def match_places(self, lines: Any, places: Any) -> Any:
+        raise AssertionError("the place reader was asked before the emergency was shown")
+
+
+def test_an_emergency_in_an_answer_is_shown_without_reading_the_place(container, settings, api: Api):
+    bundle = _emergency_fixture().model_copy(update={"questions": _where_bundle().questions})
+    caller = _caller(_served(container, settings, bundle, MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, "I have alpha").json()
+    question = caller.next_question(sid, session["observation_version"]).json()
+    answering = _caller(_served(container, settings, bundle, PlacesNotAsked()), api)
+    answered = answering.answer(sid, session["observation_version"], question["question_id"], f"left side. {MARKER}")
+    assert answered.status_code == 200, answered.json()
+    assert answered.json()["state"] == "urgent_handoff"
+
+
+def _serving() -> ReleaseBundle:
+    return ReleaseBundle.model_validate(json.loads(SERVING.read_text(encoding="utf-8")))
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+@pytest.mark.parametrize(
+    ("words", "urgency"),
+    [
+        ("I don't have chest pain and sweating.", None),
+        ("I don’t have chest pain and sweating.", None),
+        ("I have no fever but I have chest pain and sweating.", "emergency"),
+        ("I have no fever, but I have chest pain and sweating.", "emergency"),
+        ("I have chest pain but I am not sweating.", "urgent"),
+        # Pinned as read today; the clinician decides whether these should escalate (decisions 6 and 14).
+        ("My father has chest pain and sweating.", "emergency"),
+        ("I had chest pain yesterday but I do not have it now.", "urgent"),
+    ],
+)
+def test_the_owners_sentences_with_the_model_down(container, settings, api: Api, words, urgency):
+    caller = _caller(_served(container, settings, _serving(), Down()), api)
+    sid = caller.start({"age_years": 60}).json()["session_id"]
+    sent = caller.text(sid, 0, words)
+    if urgency is None:
+        assert sent.status_code == 503 and "Nothing was saved" in sent.json()["message"], sent.json()
+    else:
+        assert sent.status_code == 200, sent.json()
+        assert caller.assess(sid, 1).json()["urgency"] == urgency
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+@pytest.mark.xfail(strict=True, reason="needs the reviewed everyday urgency vocabulary (E195): 'short of breath' and "
+                   "'crushing pain in the middle of my chest' are not in the approved vocabulary")  # fmt: skip
+def test_the_crushing_chest_pain_of_the_demonstration_is_an_emergency_with_the_model_down(
+    container, settings, api: Api
+):
+    caller = _caller(_served(container, settings, _serving(), Down()), api)
+    sid = caller.start({"age_years": 55}).json()["session_id"]
+    words = ("About an hour ago I got a heavy, crushing pain in the middle of my chest that spreads to my left arm. "
+             "I'm sweating and short of breath.")  # fmt: skip
+    assert caller.text(sid, 0, words).status_code == 200
+    assert caller.assess(sid, 1).json()["urgency"] == "emergency"

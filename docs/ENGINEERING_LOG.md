@@ -11412,3 +11412,32 @@ waiting for Claude; case B's words read by Claude (1 request) and shown as the s
 unavailable (API started with `ANTHROPIC_BASE_URL` at a closed local port; nothing left the machine): case F the
 emergency with the words-only notice; case B refused truthfully with the safety sentence (the vocabulary gap above); a
 plain message refused truthfully. The API restarted normally afterwards. Requests to Anthropic: 1.
+
+### Milestone 1A — three further urgency defects and text normalisation (E195)
+
+**Why.** The owner's verification of milestone 1 (E195); the indexed commit before it is `5436e3d`.
+
+**Bugs** (found by the owner, reproduced here first as failing tests):
+- **BUG-086** (critical): a "where" answer with a warning sign but no place the reader recognised was refused (422
+  `place_not_understood`) before urgency screening; only a 503 had been caught. **Fixed:** `submit_answer` screens the
+  words of any free-text answer before reading the answer for its question; an emergency they meet skips the reading (and
+  the place reader) entirely; a 422 or 503 from the reading cannot suppress an urgent finding, which is stored without
+  the answer; `reading: "words"` tells the person.
+- **BUG-087**: "I don’t have …" with a curly apostrophe was not read as a denial (the cue was written with a straight
+  one). **Fixed:** `normalise()` in `feeltriva_llm` makes equivalent characters the same, one for one, before matching and
+  in `stated_absent`.
+- **BUG-088**: a denial ran on past "but" ("I have no fever but I have chest pain and sweating": the chest pain read as
+  denied). **Fixed:** a denial or an uncertainty stops at a turn word as it stops at a comma; spacing inside the cue is
+  free.
+
+**Impact.** `MockExtractor` MEDIUM (11 direct users: the service's word matcher, the stand-in model of the container
+and tests); its reading only changes for curly or unusual characters and for clauses turned by a turn word, and the full
+suites show the effect. `stated_absent` LOW (one caller). `submit_answer` LOW (REST; MCP tested apart). `answerQuestion`
+(web) LOW: one notice added.
+
+**Tests first.** `tests/unit/test_word_matcher.py` (14: normalising; the owner's seven sentences and equivalents; the
+person's own "no"), failing at collection before (`normalise` did not exist). In `tests/api/test_urgency_without_model.py`
+11 more: a warning sign in a "where" answer naming no place, reader up and down; an emergency in an answer with the place
+reader never asked; the seven sentences on the real bundle with the model down; and the crushing-chest-pain case as a
+strict expected failure until the reviewed vocabulary covers it. 5 of them failed before the change. Web: 1 more
+(`answerQuestion` and the notice). `ruff check .` clean; mypy no issues (138 files). Web: type check and lint clean, 252 tests passed. SQLite suite 837 passed, 137 skipped, 5 expected failures (4 min 21 s); PostgreSQL, Cassandra and the identity provider 972 passed, 2 skipped, 5 expected failures (11 min 18 s): the fifth expected failure is the crushing-chest-pain case. `detect_changes` LOW, no flow affected; `match_places` listed although unchanged (lines shifted).

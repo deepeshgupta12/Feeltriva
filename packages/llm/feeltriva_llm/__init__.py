@@ -51,8 +51,25 @@ class Extractor(Protocol):
     def extract(self, message: str, vocabulary: list[VocabularyTerm]) -> ExtractionResult: ...
 
 
-_UNCERTAIN = re.compile(r"\b(maybe|might|possibly|perhaps|not sure|unsure)\b[^.;,!?]*$", re.I)
-_NEGATED = re.compile(r"\b(no|not|without|never|don't have|do not have|didn't have)\b[^.;,!?]*$", re.I)
+# Milestone 1A (E195): equivalent characters read alike, one for one, so that every position stays that of the
+# person's own text: curly and straight apostrophes and quotes, dashes, unusual spaces, tabs and line breaks.
+_SAME = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4\u0060", "'"),
+                       **dict.fromkeys("\u201c\u201d\u201e\u2033", '"'),
+                       **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
+                       **dict.fromkeys("\u00a0\u2007\u2009\u200a\u202f\u3000\t\r\n\f\v", " ")})  # fmt: skip
+
+
+def normalise(text: str) -> str:
+    """The text with equivalent characters made the same, of the same length."""
+    return text.translate(_SAME)
+
+
+# A "no" or an "I'm not sure" covers what follows it in its clause, up to a full stop, a comma or similar, or a word that
+# turns the sentence ("I have no fever but I have chest pain": the chest pain is not denied).
+_TURN = r"(?:but|however|although|though|yet|whereas|except)"
+_SCOPE = rf"(?:(?!\b{_TURN}\b)[^.;,!?])*$"
+_UNCERTAIN = re.compile(rf"\b(maybe|might|possibly|perhaps|not\s+sure|unsure)\b{_SCOPE}", re.I)
+_NEGATED = re.compile(rf"\b(no|not|without|never|don't\s+have|do\s+not\s+have|didn't\s+have)\b{_SCOPE}", re.I)
 
 
 class MockExtractor:
@@ -67,10 +84,11 @@ class MockExtractor:
 
     def extract(self, message: str, vocabulary: list[VocabularyTerm]) -> ExtractionResult:
         found: dict[str, ExtractedObservation] = {}
+        text = normalise(message)  # read normalised; quoted from the person's own words at the same positions
         for term in vocabulary:
             for alias in term.aliases:
-                for m in re.finditer(rf"(?<![\w-]){re.escape(alias)}(?![\w-])", message, re.I):
-                    clause = message[: m.start()]
+                for m in re.finditer(rf"(?<![\w-]){re.escape(normalise(alias))}(?![\w-])", text, re.I):
+                    clause = text[: m.start()]
                     if _UNCERTAIN.search(clause):
                         presence = "uncertain"
                     elif _NEGATED.search(clause):
@@ -144,7 +162,7 @@ def stated_absent(message: str, end: int) -> bool:
     """Whether the person's own words say "no" to what is quoted, ending at `end`: a negation in the quote or before
     it in the same clause ("no fever", "I do not have fever"). A model may only mark a detail absent on such words; a
     hidden instruction to mark everything absent cannot (M5.4, E149)."""
-    return _NEGATED.search(message[:end]) is not None
+    return _NEGATED.search(normalise(message)[:end]) is not None
 
 
 class PlaceReader(Protocol):

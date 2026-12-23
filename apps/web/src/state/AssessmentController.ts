@@ -83,10 +83,10 @@ export interface AssessmentViewState {
   deletion: DeletionReceipt | null;
 }
 
-// BUG-077 (E194): said when the service read a message by matching its words alone (the language model was
-// unavailable, or not waited for because the words met an emergency rule).
+// BUG-077 (E194), milestone 1A (E195): said when the service read a message or a free-text answer by matching its words
+// alone (the language model unavailable, or not waited for because the words met an emergency rule).
 export const WORDS_ONLY_NOTICE =
-  'The language assistant was not used for this message, so it was read by matching its words only. Some details may be missing: please check what you’ve shared.';
+  'What you just wrote was read by matching its words only: the language assistant was not used. Some details may be missing, so please check what you’ve shared.';
 
 export const CONFLICT_MESSAGE = 'Your details changed. Refreshing this assessment…';
 export const OPENING_PROMPT = 'What have you been feeling?';
@@ -364,6 +364,7 @@ export class AssessmentController {
       this.pushEntry('user', 'answer', label);
       this.patch({ unsentAnswer: null, question: null, conflict: null });
       this.applySession(next);
+      if (next.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
       accepted = true;
     } catch (error) {
       resync = await this.handleMutationError('answer', error);

@@ -635,6 +635,20 @@ describe('a message read without the language model (BUG-077, E194)', () => {
     expect(notices.map((entry) => entry.text)).toContain(WORDS_ONLY_NOTICE);
   });
 
+  it('says so after an answer read by its words only, too', async () => {
+    class AnsweredByWords extends MockAssessmentService {
+      override async submitAnswer(...args: Parameters<MockAssessmentService['submitAnswer']>) {
+        return { ...(await super.submitAnswer(...args)), reading: 'words' as const };
+      }
+    }
+    const mock = new AnsweredByWords({ latencyMs: 0, scenario: 'normal' });
+    const session = await mock.startSession({ consent_version: CONSENT_VERSION });
+    const controller = new AssessmentController(mock, session.session_id, session);
+    expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
+    expect(await controller.answerQuestion('no', 'No')).toBe(true);
+    expect(controller.getSnapshot().transcript.some((entry) => entry.text === WORDS_ONLY_NOTICE)).toBe(true);
+  });
+
   it('says nothing of the kind when the model read the message', async () => {
     const { controller } = await startWithIntake('normal');
     expect(controller.getSnapshot().transcript.some((entry) => entry.text === WORDS_ONLY_NOTICE)).toBe(false);

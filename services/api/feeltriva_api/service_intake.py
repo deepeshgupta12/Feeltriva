@@ -318,30 +318,32 @@ class IntakeOperations(ServiceCore):
                     "This question is no longer current. Refresh and answer the current question.",
                 )
             declined = question.stores == "context" and payload.answer == PREFER_NOT_TO_ANSWER
-            try:
-                # "Prefer not to answer" is always an answer to a context question. It leaves the fact unknown.
-                outcome = (
-                    AnswerOutcome("uncertain")
-                    if declined
-                    else interpret_answer(question.answer_schema, payload.answer, question.option_presence)
-                )
-            except AnswerValidationError as exc:
-                raise ApiError(422, "invalid_answer", f"The answer is not valid for this question: {exc}.") from exc
-            # BUG-077 (E194): words written in a free-text answer are screened as a message is, whatever reads them.
-            said = self._said(outcome.raw_phrase) if outcome.raw_phrase else {}
-            unread: ApiError | None = None
-            if outcome.raw_phrase and place_answers.asks_where(question.answer_schema):  # E2E1f3b: where, in words
+            # BUG-077 (E194), milestone 1A (E195): the words of a free-text answer are screened before the answer is
+            # read for its question. An emergency they meet is shown without reading the answer (nor its place), and an
+            # urgent finding is never lost to an answer that cannot be read or is not valid for its question.
+            free = question.answer_schema.get("type") == "free_text" and isinstance(payload.answer, str)
+            said = self._said(str(payload.answer)) if free else {}
+            outcome, unread = AnswerOutcome("uncertain"), None
+            read_by_words = self._emergency_in(current, said, session.demographics)
+            if not read_by_words:
                 try:
-                    outcome = place_answers.read(
-                        self._extractor, question.answer_schema, question.option_presence, outcome.raw_phrase
-                    )
+                    # "Prefer not to answer" is always an answer to a context question. It leaves the fact unknown.
+                    if not declined:
+                        outcome = interpret_answer(question.answer_schema, payload.answer, question.option_presence)
+                    if outcome.raw_phrase and place_answers.asks_where(question.answer_schema):  # E2E1f3b: where
+                        outcome = place_answers.read(
+                            self._extractor, question.answer_schema, question.option_presence, outcome.raw_phrase
+                        )
+                except AnswerValidationError as exc:
+                    unread = ApiError(422, "invalid_answer", f"The answer is not valid for this question: {exc}.")
                 except ApiError as exc:
-                    if exc.status != 503 or not said:
-                        raise
-                    unread = exc  # the place could not be read; an urgent sign in the words still counts
+                    unread = exc
+                if unread is not None and not said:
+                    raise unread
+                read_by_words = unread is not None
             version, stamp = payload.observation_version + 1, self._now()
             change = Change()
-            if unread is None:
+            if not read_by_words:
                 change.answers.append(
                     StoredAnswer(
                         answer_id=uuid.uuid4(),
@@ -352,7 +354,7 @@ class IntakeOperations(ServiceCore):
                         rule_bundle_id=self._bundle.bundle_id,
                     )
                 )
-            if unread is None and question.stores == "context":
+            if not read_by_words and question.stores == "context":
                 # Kept with the session's context, apart from the observations and from the self-described gender.
                 kept = dict((session.demographics or {}).get(CONTEXT) or {})
                 kept[question.feature_id] = {
@@ -363,7 +365,7 @@ class IntakeOperations(ServiceCore):
                     "observation_version": version,
                 }
                 session.demographics = {**(session.demographics or {}), CONTEXT: kept}
-            elif unread is None:
+            elif not read_by_words:
                 prior = next((o for o in current if o.feature_id == question.feature_id), None)
                 change.observations.append(
                     StoredObservation(
@@ -390,6 +392,8 @@ class IntakeOperations(ServiceCore):
             if unread is not None and session.state != "urgent_handoff":
                 raise unread  # nothing urgent in the words: nothing is stored, as before
             body = self._session_out(session, current)
+            if read_by_words:
+                body["reading"] = "words"  # the answer was not read for its question: the person is told (E195)
             self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
                 principal,
