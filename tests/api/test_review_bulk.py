@@ -221,8 +221,15 @@ def test_follow_up_questions_and_sets_of_rules_are_listed_and_decided_like_any_o
     questions, sets = "/internal/v1/review/questions", "/internal/v1/review/rule-sets"
     for path in (questions, sets):
         assert client.get(path).status_code == 401 and client.get(path, headers=api.headers(None)).status_code == 403
-    listed = client.get(questions, params={"limit": 200}, headers=reviewer.headers(None)).json()
-    mine = [item for item in listed["items"] if item["bundle_id"] == f"aa-{tag}"]
+
+    def every(**params) -> list[dict]:  # BUG-076: every page, since the shared test database keeps earlier runs' rows
+        items: list[dict] = []
+        while page := client.get(questions, params={**params, "limit": 200, "offset": len(items)},
+                                 headers=reviewer.headers(None)).json()["items"]:  # fmt: skip
+            items += page
+        return items
+
+    mine = [item for item in every() if item["bundle_id"] == f"aa-{tag}"]
     assert mine == [
         {
             "question_id": f"q.{tag}.one",
@@ -248,8 +255,7 @@ def test_follow_up_questions_and_sets_of_rules_are_listed_and_decided_like_any_o
         headers=reviewer.headers(None),
     )
     assert decided.status_code == 200
-    approved = client.get(questions, params={"status": "approved", "limit": 200}, headers=reviewer.headers(None)).json()
-    assert f"q.{tag}.one" in [item["question_id"] for item in approved["items"]]
+    assert f"q.{tag}.one" in [item["question_id"] for item in every(status="approved")]
     body = client.get(sets, headers=reviewer.headers(None)).json()
     assert body["total"] == len(body["items"])
     (mine_set,) = [item for item in body["items"] if item["bundle_id"] == f"aa-{tag}"]
