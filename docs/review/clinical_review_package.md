@@ -1,7 +1,7 @@
 # Clinical review package: urgency screening and the clinical behaviour around it (P3)
 
 > For a qualified clinician reviewing Feeltriva before any patient-facing use (E172). Prepared on 2026-12-23
-> (decision E194). Every clinical decision in it is the clinician's; the engineering facts are stated as built and
+> (decisions E194 and E195; updated in milestone 1B). Every clinical decision in it is the clinician's; the engineering facts are stated as built and
 > tested. Nothing here is approved by this document. The responsible clinician is to be confirmed by the owner; the
 > doctor named earlier (D-C2) is not assumed to have accepted responsibility for the product or approved its behaviour.
 
@@ -12,6 +12,8 @@
   telephone numbers, what the rules do not cover, and what stays true after approval.
 - [`product_walkthrough.md`](product_walkthrough.md): the product as it runs, with screenshots of the urgent messages.
 - [`../INTENDED_USE.md`](../INTENDED_USE.md): who the product is for, and who is excluded.
+- [`urgency_vocabulary.md`](urgency_vocabulary.md): the proposed everyday expressions for every warning sign.
+- [`urgency_evaluation.md`](urgency_evaluation.md): the engineering results of the urgency evaluation suite.
 
 ## The rules at a glance
 
@@ -67,34 +69,64 @@ the language model available and with it unavailable.
   ("no assessment could be made"); a result never looks reassuring because a part failed. With a warning sign, those parts
   are never asked.
 
-## Decisions for the clinician
+## Two readers: deterministic screening and model-assisted screening
 
-1. **The 20 rules**: approve, amend or reject each, and the set. They were drafted by an engineering assistant from NHS
-   pages and approved by the owner without a clinical review.
-2. **Emergency or urgent**: is each rule at the right level?
-3. **Uncertain warning signs** ("I'm not sure if …"): should an uncertain sign escalate, ask a question, or neither?
-   Today it fires nothing.
-4. **A correction after an emergency message**: should an emergency message, once shown, stay visible after the person
-   removes the sign? Today it follows the corrected details.
-5. **Reading by words alone during an outage**: is escalation on a word match acceptable, knowing it can over-escalate
-   (a word used in another sense) and miss signs said in other words?
-6. **Signs about someone else** ("my father has chest pain"): the product is for people describing themselves; how
-   should such a sentence be treated?
-7. **Severity, duration and speed of change**: the rules use none. Which signs need them (sudden severe headache,
-   worsening breathlessness), and with what wording? Thresholds are the clinician's to set; none has been invented.
-8. **Age**: the rules apply at every adult age; under 18 is excluded from routine assessment (intended use). Are any
-   rules age-dependent?
-9. **Pregnancy**: excluded from routine assessment pending this review. Rules 12 and 20 concern bleeding in pregnancy.
-   What should an excluded pregnant person see, beyond the emergency guidance that stays available?
-10. **Mental health**: rule 10 shows an emergency message with 112 and Tele MANAS 14416. Is the wording right, and should
-    other mental-health signs be covered?
-11. **Missing warning-sign categories**: one-sided weakness, sudden loss of vision, a non-fading rash and other sepsis
-    signs, choking, serious injury, burns, poisoning or overdose (see "What these rules do not cover"). Which must exist
-    before a pilot?
-12. **"No warning sign found"**: today a result without an urgent finding says "Urgency not assessed … does not mean low
-    urgency". What should it say?
-13. **Adaptation to India**: the wording comes from English (NHS) advice; is it right for India, and should the ambulance
-    number 108 appear?
+| | Deterministic (word matcher) | Model-assisted (Claude) |
+|---|---|---|
+| What it reads | The words the vocabulary holds, as whole words, after normalising characters | The meaning of the message, against the same vocabulary |
+| When | Every message and every free-text answer, first | Every message unless the words alone already meet an emergency rule |
+| Without an outside service | Yes | No |
+| Known misses | Wording outside the vocabulary ("crushing pain in the middle of my chest", "short of breath") | When unavailable, nothing |
+| What the person is told | "What you just wrote was read by matching its words only … Some details may be missing" when only it read the message | Nothing extra |
+
+Recognised today without the model: every rule's own symptom names and their everyday names (`urgency_evaluation.md`:
+all 20 rules, available and unavailable). Not recognised without the model: 129 of the 140 everyday expressions
+proposed in [`urgency_vocabulary.md`](urgency_vocabulary.md), and the walkthrough's crushing-chest-pain wording (a
+mandatory regression case, expected to fail until the vocabulary is approved).
+
+## Defects found by the owner's independent verification, and their state
+
+| Defect | Example | State |
+|---|---|---|
+| A "where" answer with a warning sign but no recognised place was refused before screening | "I have chest pain and sweating" in "Where is the pain?" | Fixed (E195): free-text answers are screened first; an emergency skips the place reading |
+| A curly apostrophe changed the outcome | "I don’t have chest pain and sweating" | Fixed (E195): characters normalised before matching |
+| A denial ran past "but" | "I have no fever but I have chest pain and sweating" | Fixed (E195): a denial stops at a turn word as at a comma |
+
+## How negation, conflicts, the past and corrections are read today
+
+- "I don't have chest pain and sweating": both denied; nothing fires.
+- "I have no fever but I have chest pain and sweating": fever denied, chest pain and sweating present; emergency.
+- "I have chest pain but I am not sweating": chest pain present, sweating denied; the urgent chest-pain message.
+- "I'm not sure if I have chest pain": uncertain; nothing fires (decision U3).
+- "My father has chest pain and sweating": read as present; emergency (decision U6).
+- "I had chest pain yesterday but I do not have it now": chest pain read as present ("it" is not resolved); urgent
+  (decision U14).
+- A detail the person later marks "I don't have this": screened again at once; an earlier emergency message is not kept
+  (decision U4).
+
+## Decisions for the clinician (structured review form)
+
+For each decision: **Approve** the current behaviour, **Amend** (say how), or **Reject** (say what instead), with a
+rationale. The completed form is recorded in the decision register under the reviewer's name and date; nothing here is
+approved by the engineering team or by the owner on the clinician's behalf.
+
+| No. | Question | Current behaviour | Decision (approve / amend / reject) | Rationale | Reviewer, date |
+|---|---|---|---|---|---|
+| U1 | Are the 20 rules right (each, and the set)? | Drafted from NHS pages; approved by the owner without clinical review | | | |
+| U2 | Is each rule at the right level (emergency or urgent)? | 12 emergency, 8 urgent | | | |
+| U3 | Should an uncertain sign ("I'm not sure if …") escalate, ask, or neither? | Neither | | | |
+| U4 | Should an emergency message stay after the sign is removed? | No: it follows the corrected details | | | |
+| U5 | Is escalation on a word match alone acceptable during an outage? | Yes | | | |
+| U6 | How should a sign about someone else be treated? | As the person's own | | | |
+| U7 | Which signs need severity, duration or speed of change, and with what wording? | None used; no threshold invented | | | |
+| U8 | Are any rules age-dependent? | No; under 18 excluded from routine assessment | | | |
+| U9 | What should an excluded pregnant person see? | Excluded from routine assessment; emergency guidance kept | | | |
+| U10 | Is the mental-health wording (112, Tele MANAS 14416) right; should more be covered? | Rule 10 only | | | |
+| U11 | Which missing warning-sign categories must exist before a pilot? | See "What these rules do not cover" | | | |
+| U12 | What should a result without an urgent finding say? | "Urgency not assessed … does not mean low urgency" | | | |
+| U13 | Is the wording right for India; should 108 appear? | NHS-based wording; 112 and 14416 | | | |
+| U14 | Should a sign described as past ("I had … but not now") escalate? | Yes, read as present | | | |
+| U15 | The 140 proposed everyday expressions (`urgency_vocabulary.md`): approve, amend or reject each | All pending, none active | | | |
 
 ## Representative test cases
 
@@ -110,6 +142,9 @@ the language model available and with it unavailable.
 | A correction removing the sign | Screened again | `tests/api/test_urgency_without_model.py`; walkthrough case B |
 | Two rules' signs at once | The emergency rule's message | `tests/api/test_urgency_without_model.py` |
 | The same over MCP | The same results and refusals | `tests/mcp/test_mcp_urgency_without_model.py` |
+| The owner's seven sentences (apostrophes, "but", someone else, the past) | As listed above | `tests/unit/test_word_matcher.py`, `tests/api/test_urgency_without_model.py` |
+| A warning sign in a "where" answer naming no place | Urgent message, the answer not stored | `tests/api/test_urgency_without_model.py` |
+| The whole suite by dimension and model mode | Counts, misses, timings, model requests | `python -m evaluations.urgency` → `urgency_evaluation.md` |
 | Real cases labelled by a clinician | — | not yet: no clinician-labelled case set exists (M6.2) |
 
 ## How approval, rejection and amendment work

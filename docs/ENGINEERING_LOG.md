@@ -11441,3 +11441,27 @@ person's own "no"), failing at collection before (`normalise` did not exist). In
 reader never asked; the seven sentences on the real bundle with the model down; and the crushing-chest-pain case as a
 strict expected failure until the reviewed vocabulary covers it. 5 of them failed before the change. Web: 1 more
 (`answerQuestion` and the notice). `ruff check .` clean; mypy no issues (138 files). Web: type check and lint clean, 252 tests passed. SQLite suite 837 passed, 137 skipped, 5 expected failures (4 min 21 s); PostgreSQL, Cassandra and the identity provider 972 passed, 2 skipped, 5 expected failures (11 min 18 s): the fifth expected failure is the crushing-chest-pain case. `detect_changes` LOW, no flow affected; `match_places` listed although unchanged (lines shifted).
+
+### Milestone 1B — the urgency vocabulary draft and the urgency evaluation suite (E195)
+
+**Why.** The owner's decisions 2 and 3 of E195; the indexed commit before it is `f834095`. No existing code changed.
+
+**Implementation.** `packages/clinical/feeltriva_clinical/drafts/urgency_vocabulary_draft.json` (28 warning signs
+covering all 81 symptom names the 20 rules read; 140 proposed everyday expressions, each pending with its source and an
+empty history; negated, uncertain, past and third-person examples; false-positive risks; decisions) and
+`feeltriva_clinical/urgency_vocabulary.py` (`load`, `approved` (only approved expressions, none today), `check`,
+`recognised`, `missed`, `report`). `evaluations/urgency.py`: the service on an in-memory database with the real serving
+bundle and a counting stand-in model (up, unavailable, timeout, malformed); cases by dimension from the rules and the
+draft; `summarise` and the Markdown report. `docs/review/clinical_review_package.md` gained the two readers, the three
+defects and their state, how negation, conflicts, the past and corrections are read, and a structured form of 15
+decisions (approve, amend or reject, with a rationale).
+
+**Runs** (nothing sent). The draft: no problem against the bundle; 194 expressions recognised today; 129 of the 140
+proposed missed today. The suite (1 min 32 s): every case of the approved rules as expected; the only misses are the
+mandatory crushing-chest-pain case (in all four model modes) and the pending vocabulary (137 of 141 not recognised yet);
+60 cases pinned for the clinician; emergencies shown without a model request 122 of 134; median 62 ms, at most 240 ms to
+the urgent message in-process. **Found and fixed while writing it:** the first run counted 30 denials as wrong
+escalations; the cause was the case generator, which joined two signs with a full stop, so the denial rightly covered
+only the first; denial, uncertainty, past and third-person cases now join the signs with "and".
+
+**Tests.** `tests/unit/test_urgency_vocabulary.py` (3), `tests/unit/test_urgency_evaluation.py` (1). `ruff check .` clean; mypy no issues (140 files). SQLite suite 841 passed, 137 skipped, 5 expected failures (4 min 40 s); PostgreSQL, Cassandra and the identity provider 976 passed, 2 skipped, 5 expected failures (12 min 17 s). `detect_changes` LOW: documentation only among tracked files; the new modules and tests are new files.

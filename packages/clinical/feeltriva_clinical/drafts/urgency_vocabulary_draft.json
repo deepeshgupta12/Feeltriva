@@ -1,0 +1,2017 @@
+{
+ "vocabulary": "urgency-vocabulary-draft-1",
+ "status": "pending",
+ "prepared": "2026-12-23 by the engineering assistant (E195); nothing in it is active until a qualified clinician approves it",
+ "rules_file_sha256": "19147c0f5df211a961bd1abcdb57d1dc60520e2165100bf82f17c8bc6abd0193",
+ "signs": [
+  {
+   "sign_id": "sign.chest_pain",
+   "label": "Chest pain",
+   "rules": [
+    1,
+    13
+   ],
+   "canonical_features": [
+    "chest pain",
+    "sharp chest pain",
+    "burning pain in the chest",
+    "chest pain during physical effort",
+    "chest pain even when resting",
+    "chest pain that worsens when breathing in"
+   ],
+   "proposed": [
+    {
+     "expression": "pain in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain in the middle of my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "my chest hurts",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "chest hurts",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "chest ache",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "aching chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "crushing pain in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "crushing chest pain",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain across my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have pain in my chest.",
+     "No pain in my chest."
+    ],
+    "uncertain": [
+     "I'm not sure if I have pain in my chest."
+    ],
+    "historical": [
+     "I had pain in my chest last year but not now."
+    ],
+    "third_person": [
+     "My father has pain in my chest."
+    ]
+   },
+   "false_positive_risks": [
+    "heartburn described as 'burning in my chest'",
+    "a muscle strain 'my chest muscles hurt after the gym'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.chest_pressure",
+   "label": "Chest pressure or tightness",
+   "rules": [
+    1,
+    2,
+    13
+   ],
+   "canonical_features": [
+    "chest pain with a feeling of pressure",
+    "a tight feeling in the chest"
+   ],
+   "proposed": [
+    {
+     "expression": "pressure on my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pressure in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "heavy feeling in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "heaviness in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "chest feels heavy",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "chest feels tight",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "tightness in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "squeezing in my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "weight on my chest",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have pressure on my chest.",
+     "No pressure on my chest."
+    ],
+    "uncertain": [
+     "I'm not sure if I have pressure on my chest."
+    ],
+    "historical": [
+     "I had pressure on my chest last year but not now."
+    ],
+    "third_person": [
+     "My father has pressure on my chest."
+    ]
+   },
+   "false_positive_risks": [
+    "'tight chest' from anxiety or a cold"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.breathless",
+   "label": "Breathlessness or difficulty breathing",
+   "rules": [
+    1,
+    2,
+    5,
+    8,
+    9,
+    14
+   ],
+   "canonical_features": [
+    "shortness of breath",
+    "being short of breath",
+    "badly short of breath or struggling to breathe",
+    "trouble breathing"
+   ],
+   "proposed": [
+    {
+     "expression": "short of breath",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "out of breath",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "breathless",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't breathe",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "cannot breathe",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "hard to breathe",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "difficulty breathing",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "struggling to breathe",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't catch my breath",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "gasping for breath",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have short of breath.",
+     "No short of breath."
+    ],
+    "uncertain": [
+     "I'm not sure if I have short of breath."
+    ],
+    "historical": [
+     "I had short of breath last year but not now."
+    ],
+    "third_person": [
+     "My father has short of breath."
+    ]
+   },
+   "false_positive_risks": [
+    "'out of breath' after running, described as usual"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.sweating",
+   "label": "Sweating",
+   "rules": [
+    1
+   ],
+   "canonical_features": [
+    "sweating",
+    "sweating much more than usual"
+   ],
+   "proposed": [
+    {
+     "expression": "sweaty",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "sweating a lot",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "cold sweat",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "drenched in sweat",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have sweaty.",
+     "No sweaty."
+    ],
+    "uncertain": [
+     "I'm not sure if I have sweaty."
+    ],
+    "historical": [
+     "I had sweaty last year but not now."
+    ],
+    "third_person": [
+     "My father has sweaty."
+    ]
+   },
+   "false_positive_risks": [
+    "sweating in hot weather"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.nausea_vomiting",
+   "label": "Feeling sick or vomiting",
+   "rules": [
+    1
+   ],
+   "canonical_features": [
+    "feeling sick to your stomach",
+    "feeling sick or like throwing up",
+    "throwing up"
+   ],
+   "proposed": [
+    {
+     "expression": "feel sick",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "nauseous",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "nausea",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "vomiting",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "being sick",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "threw up",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have feel sick.",
+     "No feel sick."
+    ],
+    "uncertain": [
+     "I'm not sure if I have feel sick."
+    ],
+    "historical": [
+     "I had feel sick last year but not now."
+    ],
+    "third_person": [
+     "My father has feel sick."
+    ]
+   },
+   "false_positive_risks": [
+    "'feel sick' meaning unwell in general"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.lightheaded",
+   "label": "Light-headedness or dizziness",
+   "rules": [
+    1,
+    12
+   ],
+   "canonical_features": [
+    "feeling lightheaded, dizzy or about to faint",
+    "feeling slightly dizzy or lightheaded"
+   ],
+   "proposed": [
+    {
+     "expression": "dizzy",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "light-headed",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "lightheaded",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "feel faint",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "about to faint",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have dizzy.",
+     "No dizzy."
+    ],
+    "uncertain": [
+     "I'm not sure if I have dizzy."
+    ],
+    "historical": [
+     "I had dizzy last year but not now."
+    ],
+    "third_person": [
+     "My father has dizzy."
+    ]
+   },
+   "false_positive_risks": [
+    "dizziness from standing up quickly"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.radiating_pain",
+   "label": "Pain in an arm, the jaw or the neck",
+   "rules": [
+    1
+   ],
+   "canonical_features": [
+    "arm pain",
+    "jaw pain",
+    "neck pain"
+   ],
+   "proposed": [
+    {
+     "expression": "pain in my arm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain in my left arm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain spreads to my arm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain in my jaw",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain in my neck",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have pain in my arm.",
+     "No pain in my arm."
+    ],
+    "uncertain": [
+     "I'm not sure if I have pain in my arm."
+    ],
+    "historical": [
+     "I had pain in my arm last year but not now."
+    ],
+    "third_person": [
+     "My father has pain in my arm."
+    ]
+   },
+   "false_positive_risks": [
+    "arm pain from an injury"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.choking_blue",
+   "label": "Choking, suffocating or blue lips",
+   "rules": [
+    2
+   ],
+   "canonical_features": [
+    "feeling like you are choking or suffocating",
+    "bluish color of the skin or lips"
+   ],
+   "proposed": [
+    {
+     "expression": "choking",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "suffocating",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blue lips",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "lips turning blue",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "grey lips",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have choking.",
+     "No choking."
+    ],
+    "uncertain": [
+     "I'm not sure if I have choking."
+    ],
+    "historical": [
+     "I had choking last year but not now."
+    ],
+    "third_person": [
+     "My father has choking."
+    ]
+   },
+   "false_positive_risks": [
+    "'choking' on a cough"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.confusion",
+   "label": "Confusion or changed alertness",
+   "rules": [
+    2,
+    7,
+    11,
+    19
+   ],
+   "canonical_features": [
+    "feeling confused",
+    "feeling confused or disoriented lately",
+    "changed awareness or alertness"
+   ],
+   "proposed": [
+    {
+     "expression": "confused",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "not making sense",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "disoriented",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "drowsy and hard to wake",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have confused.",
+     "No confused."
+    ],
+    "uncertain": [
+     "I'm not sure if I have confused."
+    ],
+    "historical": [
+     "I had confused last year but not now."
+    ],
+    "third_person": [
+     "My father has confused."
+    ]
+   },
+   "false_positive_risks": [
+    "'confused' about instructions"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.stroke_face_speech",
+   "label": "Face drooping or speech trouble",
+   "rules": [
+    3
+   ],
+   "canonical_features": [
+    "drooping of the face",
+    "slurred speech",
+    "slurring words",
+    "trouble saying words clearly or speaking",
+    "trouble speaking",
+    "weakness or no movement on one face side"
+   ],
+   "proposed": [
+    {
+     "expression": "face drooping",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "face has dropped",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "one side of my face drooping",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't speak properly",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "words are slurred",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "speech is slurred",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have face drooping.",
+     "No face drooping."
+    ],
+    "uncertain": [
+     "I'm not sure if I have face drooping."
+    ],
+    "historical": [
+     "I had face drooping last year but not now."
+    ],
+    "third_person": [
+     "My father has face drooping."
+    ]
+   },
+   "false_positive_risks": [
+    "slurred speech after alcohol"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.stroke_weakness",
+   "label": "Weakness or paralysis",
+   "rules": [
+    3,
+    5
+   ],
+   "canonical_features": [
+    "weakness in one part of the body",
+    "weakness in the arm",
+    "weakness or paralysis in limbs or face",
+    "paralysis (being unable to move)",
+    "being unable to move your body"
+   ],
+   "proposed": [
+    {
+     "expression": "can't move my arm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't lift my arm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "one side of my body is weak",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "numb and weak on one side",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have can't move my arm.",
+     "No can't move my arm."
+    ],
+    "uncertain": [
+     "I'm not sure if I have can't move my arm."
+    ],
+    "historical": [
+     "I had can't move my arm last year but not now."
+    ],
+    "third_person": [
+     "My father has can't move my arm."
+    ]
+   },
+   "false_positive_risks": [
+    "general tiredness described as 'weak'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.seizure",
+   "label": "Seizure (fit)",
+   "rules": [
+    4,
+    5
+   ],
+   "canonical_features": [
+    "seizures (fits)",
+    "seizures symptom",
+    "blackouts with violent muscle spasms, or blank spells",
+    "sudden uncontrolled electrical disturbances in brain"
+   ],
+   "proposed": [
+    {
+     "expression": "seizure",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "a fit",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "having fits",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "convulsions",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "shaking uncontrollably and passed out",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have seizure.",
+     "No seizure."
+    ],
+    "uncertain": [
+     "I'm not sure if I have seizure."
+    ],
+    "historical": [
+     "I had seizure last year but not now."
+    ],
+    "third_person": [
+     "My father has seizure."
+    ]
+   },
+   "false_positive_risks": [
+    "'a fit of coughing'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.unconscious",
+   "label": "Loss of consciousness",
+   "rules": [
+    5,
+    7,
+    9,
+    12,
+    15
+   ],
+   "canonical_features": [
+    "being in a coma",
+    "passing out",
+    "fainting",
+    "syncope",
+    "Did you lose consciousness?"
+   ],
+   "proposed": [
+    {
+     "expression": "passed out",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "fainted",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blacked out",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "lost consciousness",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "collapsed",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "unconscious",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have passed out.",
+     "No passed out."
+    ],
+    "uncertain": [
+     "I'm not sure if I have passed out."
+    ],
+    "historical": [
+     "I had passed out last year but not now."
+    ],
+    "third_person": [
+     "My father has passed out."
+    ]
+   },
+   "false_positive_risks": [
+    "'passed out' meaning fell asleep"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.palpitations",
+   "label": "Fast or irregular heartbeat",
+   "rules": [
+    5,
+    8
+   ],
+   "canonical_features": [
+    "feeling your heart pounding, racing or fluttering",
+    "heart racing, skipping beats, or pounding",
+    "an irregular heartbeat",
+    "fast heartbeat"
+   ],
+   "proposed": [
+    {
+     "expression": "heart racing",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "heart pounding",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "palpitations",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "heart skipping beats",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "heart beating fast",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have heart racing.",
+     "No heart racing."
+    ],
+    "uncertain": [
+     "I'm not sure if I have heart racing."
+    ],
+    "historical": [
+     "I had heart racing last year but not now."
+    ],
+    "third_person": [
+     "My father has heart racing."
+    ]
+   },
+   "false_positive_risks": [
+    "heart racing after coffee or exercise"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.heavy_bleeding",
+   "label": "Heavy bleeding",
+   "rules": [
+    6
+   ],
+   "canonical_features": [
+    "bleeding too much",
+    "bleeding that takes long to stop"
+   ],
+   "proposed": [
+    {
+     "expression": "bleeding heavily",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "bleeding a lot",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "won't stop bleeding",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't stop the bleeding",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have bleeding heavily.",
+     "No bleeding heavily."
+    ],
+    "uncertain": [
+     "I'm not sure if I have bleeding heavily."
+    ],
+    "historical": [
+     "I had bleeding heavily last year but not now."
+    ],
+    "third_person": [
+     "My father has bleeding heavily."
+    ]
+   },
+   "false_positive_risks": [
+    "heavy periods described as 'bleeding a lot'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.vomiting_blood",
+   "label": "Vomiting blood",
+   "rules": [
+    7,
+    16
+   ],
+   "canonical_features": [
+    "vomiting blood",
+    "recently throwing up blood or coffee-bean-like bits"
+   ],
+   "proposed": [
+    {
+     "expression": "throwing up blood",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blood in my vomit",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "vomit looks like coffee grounds",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "sick with blood in it",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have throwing up blood.",
+     "No throwing up blood."
+    ],
+    "uncertain": [
+     "I'm not sure if I have throwing up blood."
+    ],
+    "historical": [
+     "I had throwing up blood last year but not now."
+    ],
+    "third_person": [
+     "My father has throwing up blood."
+    ]
+   },
+   "false_positive_risks": [
+    "vomiting red food or drink"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.shock_signs",
+   "label": "Cold, damp, pale skin or fast breathing",
+   "rules": [
+    7
+   ],
+   "canonical_features": [
+    "cold, damp skin",
+    "skin much paler than usual",
+    "breathing fast",
+    "fast breathing"
+   ],
+   "proposed": [
+    {
+     "expression": "cold and clammy",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "clammy skin",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "very pale",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "breathing very fast",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have cold and clammy.",
+     "No cold and clammy."
+    ],
+    "uncertain": [
+     "I'm not sure if I have cold and clammy."
+    ],
+    "historical": [
+     "I had cold and clammy last year but not now."
+    ],
+    "third_person": [
+     "My father has cold and clammy."
+    ]
+   },
+   "false_positive_risks": [
+    "pale from a cold"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.gi_bleeding",
+   "label": "Black stools or bleeding in the gut",
+   "rules": [
+    7,
+    18
+   ],
+   "canonical_features": [
+    "black, sticky, tar-like stools",
+    "recent black, coal-like poop",
+    "bleeding in the digestive system",
+    "bleeding in the stomach",
+    "diarrhea with blood"
+   ],
+   "proposed": [
+    {
+     "expression": "black stools",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "black poo",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "tarry stools",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blood in my poo with diarrhoea",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "bloody diarrhoea",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have black stools.",
+     "No black stools."
+    ],
+    "uncertain": [
+     "I'm not sure if I have black stools."
+    ],
+    "historical": [
+     "I had black stools last year but not now."
+    ],
+    "third_person": [
+     "My father has black stools."
+    ]
+   },
+   "false_positive_risks": [
+    "black stools from iron tablets"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.coughing_blood",
+   "label": "Coughing up blood",
+   "rules": [
+    8,
+    17
+   ],
+   "canonical_features": [
+    "coughing up blood",
+    "blood in the phlegm you cough up"
+   ],
+   "proposed": [
+    {
+     "expression": "coughing blood",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blood when I cough",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blood in my phlegm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "blood in my spit",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have coughing blood.",
+     "No coughing blood."
+    ],
+    "uncertain": [
+     "I'm not sure if I have coughing blood."
+    ],
+    "historical": [
+     "I had coughing blood last year but not now."
+    ],
+    "third_person": [
+     "My father has coughing blood."
+    ]
+   },
+   "false_positive_risks": [
+    "blood from the gums"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.allergy_swelling",
+   "label": "Swelling of the lips or throat",
+   "rules": [
+    9
+   ],
+   "canonical_features": [
+    "swollen lips",
+    "swelling in the throat"
+   ],
+   "proposed": [
+    {
+     "expression": "lips are swelling",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "throat is swelling",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "throat closing",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "tongue swelling",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have lips are swelling.",
+     "No lips are swelling."
+    ],
+    "uncertain": [
+     "I'm not sure if I have lips are swelling."
+    ],
+    "historical": [
+     "I had lips are swelling last year but not now."
+    ],
+    "third_person": [
+     "My father has lips are swelling."
+    ]
+   },
+   "false_positive_risks": [
+    "swollen lip after an injury"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.allergy_exposure",
+   "label": "An allergic reaction or exposure",
+   "rules": [
+    9
+   ],
+   "canonical_features": [
+    "an allergic reaction",
+    "touching or eating something you're allergic to"
+   ],
+   "proposed": [
+    {
+     "expression": "allergic reaction",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "ate something I'm allergic to",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "stung by a bee and I'm allergic",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have allergic reaction.",
+     "No allergic reaction."
+    ],
+    "uncertain": [
+     "I'm not sure if I have allergic reaction."
+    ],
+    "historical": [
+     "I had allergic reaction last year but not now."
+    ],
+    "third_person": [
+     "My father has allergic reaction."
+    ]
+   },
+   "false_positive_risks": [
+    "mild hay fever described as 'allergic'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.swallowing",
+   "label": "Trouble swallowing",
+   "rules": [
+    9
+   ],
+   "canonical_features": [
+    "trouble swallowing",
+    "trouble, discomfort or blockage when swallowing"
+   ],
+   "proposed": [
+    {
+     "expression": "can't swallow",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "difficulty swallowing",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "hard to swallow",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have can't swallow.",
+     "No can't swallow."
+    ],
+    "uncertain": [
+     "I'm not sure if I have can't swallow."
+    ],
+    "historical": [
+     "I had can't swallow last year but not now."
+    ],
+    "third_person": [
+     "My father has can't swallow."
+    ]
+   },
+   "false_positive_risks": [
+    "sore throat making swallowing uncomfortable"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.suicidal",
+   "label": "Thoughts of suicide or self-harm",
+   "rules": [
+    10
+   ],
+   "canonical_features": [
+    "thoughts of ending your own life"
+   ],
+   "proposed": [
+    {
+     "expression": "want to end my life",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "thinking of killing myself",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "want to die",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "thoughts of suicide",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "suicidal",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "want to hurt myself",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "self-harm",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have want to end my life.",
+     "No want to end my life."
+    ],
+    "uncertain": [
+     "I'm not sure if I have want to end my life."
+    ],
+    "historical": [
+     "I had want to end my life last year but not now."
+    ],
+    "third_person": [
+     "My father has want to end my life."
+    ]
+   },
+   "false_positive_risks": [
+    "'I could die of embarrassment'"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.stiff_neck",
+   "label": "Stiff neck",
+   "rules": [
+    11
+   ],
+   "canonical_features": [
+    "stiff neck",
+    "stiff or tight neck"
+   ],
+   "proposed": [
+    {
+     "expression": "neck is stiff",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't bend my neck",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "neck stiffness",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have neck is stiff.",
+     "No neck is stiff."
+    ],
+    "uncertain": [
+     "I'm not sure if I have neck is stiff."
+    ],
+    "historical": [
+     "I had neck is stiff last year but not now."
+    ],
+    "third_person": [
+     "My father has neck is stiff."
+    ]
+   },
+   "false_positive_risks": [
+    "stiff neck from sleeping badly"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.light_sensitivity",
+   "label": "Light hurting the eyes",
+   "rules": [
+    11
+   ],
+   "canonical_features": [
+    "light bothering or hurting the eyes",
+    "sensitivity to light"
+   ],
+   "proposed": [
+    {
+     "expression": "light hurts my eyes",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "can't bear the light",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "bright light hurts",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "sensitive to light",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have light hurts my eyes.",
+     "No light hurts my eyes."
+    ],
+    "uncertain": [
+     "I'm not sure if I have light hurts my eyes."
+    ],
+    "historical": [
+     "I had light hurts my eyes last year but not now."
+    ],
+    "third_person": [
+     "My father has light hurts my eyes."
+    ]
+   },
+   "false_positive_risks": [
+    "glare from a screen"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.headache",
+   "label": "Headache",
+   "rules": [
+    11
+   ],
+   "canonical_features": [
+    "headache",
+    "headache in the forehead"
+   ],
+   "proposed": [
+    {
+     "expression": "head hurts",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "my head is pounding",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pain in my head",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "bad headache",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have head hurts.",
+     "No head hurts."
+    ],
+    "uncertain": [
+     "I'm not sure if I have head hurts."
+    ],
+    "historical": [
+     "I had head hurts last year but not now."
+    ],
+    "third_person": [
+     "My father has head hurts."
+    ]
+   },
+   "false_positive_risks": [
+    "a usual tension headache"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.high_fever",
+   "label": "High fever",
+   "rules": [
+    11
+   ],
+   "canonical_features": [
+    "high fever"
+   ],
+   "proposed": [
+    {
+     "expression": "high temperature",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "very high temperature",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "burning up",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "temperature of 39",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "temperature of 40",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have high temperature.",
+     "No high temperature."
+    ],
+    "uncertain": [
+     "I'm not sure if I have high temperature."
+    ],
+    "historical": [
+     "I had high temperature last year but not now."
+    ],
+    "third_person": [
+     "My father has high temperature."
+    ]
+   },
+   "false_positive_risks": [
+    "'feverish' without a high temperature"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  },
+  {
+   "sign_id": "sign.pregnancy_bleeding",
+   "label": "Bleeding or spotting in pregnancy",
+   "rules": [
+    12,
+    20
+   ],
+   "canonical_features": [
+    "spotting or bleeding during pregnancy"
+   ],
+   "proposed": [
+    {
+     "expression": "bleeding and I'm pregnant",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "spotting and I'm pregnant",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    },
+    {
+     "expression": "pregnant and bleeding",
+     "kind": "everyday",
+     "status": "pending",
+     "source": "candidate prepared by the engineering assistant; to be checked against the rule's published source or a clinician's wording",
+     "history": []
+    }
+   ],
+   "examples": {
+    "negated": [
+     "I don't have bleeding and I'm pregnant.",
+     "No bleeding and I'm pregnant."
+    ],
+    "uncertain": [
+     "I'm not sure if I have bleeding and I'm pregnant."
+    ],
+    "historical": [
+     "I had bleeding and I'm pregnant last year but not now."
+    ],
+    "third_person": [
+     "My father has bleeding and I'm pregnant."
+    ]
+   },
+   "false_positive_risks": [
+    "spotting outside pregnancy"
+   ],
+   "clinical_decisions": [
+    "approve, amend or reject each proposed expression",
+    "whether past, uncertain or someone else's mentions of this sign should escalate"
+   ]
+  }
+ ]
+}
