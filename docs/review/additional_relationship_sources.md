@@ -20,14 +20,16 @@ precision.
 - **Overlap:** a pair is counted as overlap when it is already among the frozen 376 (either direction) or in the MONDO
   batch of 880. "New" means outside both.
 - **Expected yield:** the only estimate that reads nothing new is how rules-3.1, as stored, reads the pairs a source
-  shares with the 376. Those 376 are not a random sample (MONDO's exact-name proposals and the owner's pairs), so the
+  shares with the 376. Corrected in E190 (the owner's verification): only a pair the 376 propose with the same relation
+  and direction is comparable ("y is broader than x" read as "x is a subtype of y"), and an ambiguous reading is not
+  counted as positive. Those 376 are not a random sample (MONDO's exact-name proposals and the owner's pairs), so the
   estimate is high: the MONDO batch, built the same way, read 3 of its 880 as positive.
 
 ## The sources held offline
 
 | Source (held as) | Conditions linked | Pairs | Among the 376 | In the MONDO batch | New | Of the overlap, read positive by rules-3.1 | Licence, as recorded |
 |---|---|---|---|---|---|---|---|
-| **HPO** hierarchy (`hp.json`, release 2026-09-01) | 495 | 718 (subtype 593, same term 125) | 84 | 30 | **604** | 35 of 84 (direct 31, partial 3, ambiguous 1) | HPO licence: free to use with credit to the HPO Consortium, the version shown, the content and its relationships unchanged, and a statement that the product uses HPO |
+| **HPO** hierarchy (`hp.json`, release 2026-09-01) | 495 | 718 (subtype 593, same term 125) | 84 | 30 | **604** (hierarchy 512, shared term 92) | 25 of 59 comparable (direct 23, partial 2; 1 ambiguous kept out); the other 25 of the 84 are different propositions (corrected in E190) | HPO licence: free to use with credit to the HPO Consortium, the version shown, the content and its relationships unchanged, and a statement that the product uses HPO |
 | **MedlinePlus related topics** (the `related-topic` links of the pinned file) | 293 pages with a condition | 215 (no relation type) | 62 | 2 | **151** | 32 of 62 (direct 27, partial 4, ambiguous 1) | Health topic summaries not copyrighted under U.S. law; the file already in use |
 | **ICD-11 MMS** code structure (approved links; the 730 cached WHO entities add no pair beyond the code structure) | 824 | 88 (subtype 40, same code 48) | 16 | 13 | **59** | 0 of 16 | CC BY-ND 3.0 IGO under WHO's terms of use (E56): relating ICD-11 to other classifications needs WHO's written agreement |
 | **ICD-10** codes of the DDXPlus release (49 conditions) | 49 | 0 | 0 | 0 | 0 | — | CC BY 4.0 (the release) |
@@ -43,7 +45,8 @@ pairs from HPO and ICD-11, and 151 from the related topics.
 1. **HPO: suitable, and the first choice.**
    - It is the largest held source of new pairs (604), and its hierarchy is independent of MedlinePlus and of the rules.
    - It proposes a relation type (subtype or same term), as the MONDO batch does.
-   - Its overlap with the 376 reads well: 35 of 84 positive, against 0 of 16 for ICD-11.
+   - Its overlap with the 376 reads well: 25 of the 59 comparable pairs positive (35 of 84 before the correction), against
+     0 of 16 for ICD-11. Neither figure predicts the yield of the 604 new pairs.
    - Limits:
      - HPO describes phenotypes, so some links reach broad grouping terms, and a pair can be true in HPO without
        MedlinePlus stating it. Two conditions linked to one HPO term are not always the same condition, and the review

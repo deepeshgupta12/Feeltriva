@@ -11214,3 +11214,47 @@ read with the new rule: 185 quotations in 128 rows, every one on the page given 
 **Impact.** `check`, `_filled`, `pages_of`, `_agreement` LOW (callers only in the module: `receive`, `evaluate`).
 
 **Tests.** `tests/unit/test_medlineplus_independent.py` (2 new, 1 changed for `pages_of`'s new shape). `ruff check .` clean; mypy no issues (137 files). SQLite suite 787 passed, 137 skipped, 4 expected failures (4 min 15 s). PostgreSQL, Cassandra and the identity provider 922 passed, 2 skipped, 4 expected failures (10 min 47 s); full output saved. `detect_changes` LOW, no flow affected; `addresses`, `_package`, `receive`, `kappa`, `main` and `measure_command` were listed although `git diff` has no hunk in them (lines shifted).
+
+### E2E1g3d2d2 — HPO as a third population (E190)
+
+**Why.** Stage 2 of the owner's E2E1g3d2d instruction; the indexed commit before it is `b302a3c` (E2E1g3d2d1).
+
+**Implementation.** New `medlineplus_evaluation_hpo.py`: `candidates()` (the pairs of E185's `pairs()` with HPO's
+group names, and the MONDO batch's pairs left out and counted), `summary()` (counts by group and version), `packages()`
+(H001 ..., one read-only folder per reviewer with the sheet, the instructions of E186 and the MedlinePlus text),
+`build()`, `draw()`, `report()`. `medlineplus_evaluation.pairs()` takes the group names and `mondo()` the vocabulary and
+file, both with the old values as defaults. `medlineplus_independent`: `REVIEWS` (the first sheet, HPO's); `receive`,
+`accepted` and `_package` take the review, each with its own frozen record; the populations include HPO's two, a
+population without rows is not reported, agreement is on the rows the secondary reviewer labelled; `measure_command`
+adds HPO's key and batch, each by its pinned checksum, once HPO labels are accepted. The inventory's HPO figures
+corrected.
+
+**Found first** (read-only, before building): reproducing the owner's corrected overlap gave 57 matching and 27
+differing pairs, two fewer than the owner's 59; the two are the 376's "broader than" relationships read in reverse,
+the same proposition as a subtype, so the owner's 59 and 25 are right and are used. Of the 59: 23 direct, 2 partial
+(25 evidence), 1 ambiguous kept out.
+
+**Runs** (offline, 0 requests; `requests.jsonl` still 3; the database read only). `build` (38 min 39 s, most of it
+waiting beside other jobs): 604 candidates (84 left out as among the 376, 30 as in the MONDO batch, none proposed
+twice); HPO hierarchy 512, shared term 92. Counts only, positive readings: hierarchy rules-1 3, rules-2 5, rules-3 7,
+rules-3.1 7 (direct 5, partial 2); shared term 1 for every version. SHA-256
+`b36942f051d954a3f5eefaff59bb36084f34357f838d17d4bd8245c9a6776981`, pinned. `draw` (seed 20261223): hierarchy 107 (7
+positive; 11, 45, 44 negatives at about 0.2), shared term 92 (all, weight 1); two identical blinded sheets of 199 rows
+(`137fa46fbca072a6ee803fc90b02a67225aac26fafdadd9794982856d8681e8b`), no reading, group, stratum, probability or
+identifier in them (searched); instructions primary `24450b3de6ad…`, secondary `61dbe06eb043…`; the text
+`86d98fd3e2e1…`; `packages_hpo/checksums.json` `44e51b8aaae7…` and the key
+`c31fd85031a9b0c000b4c80e2ebc33c8658025f7863ae3eb279eee7240cdb3f0` pinned. A second `draw` refuses. In memory with
+invented labels: both sheets filled are accepted by the import, and the measurement reports all four populations with
+the 408 readings as frozen.
+
+**Found.** Neither HPO population reaches 10 positive readings (7 and 1), so precision stays unavailable there; recall
+and the negatives can be measured where 10 reviewer-confirmed positives exist. Populations are not pooled.
+Relationships: 376 pending; other names: 1 approved, 4 pending.
+
+**Impact.** `pairs` LOW (one caller, `main`), `mondo` LOW (one caller), `receive`, `measure_command` LOW (`main`
+only); `accepted`, `_package`, `evaluate`, `_agreement` inside the module.
+
+**Tests.** New `tests/unit/test_medlineplus_evaluation_hpo.py` (2: the groups apart with the known pairs left out and
+counted; counts by group and packages holding only the sheet, instructions and source, a second run refused), and in
+`tests/unit/test_medlineplus_independent.py` 2 new, failing before the change (the HPO review received and frozen apart;
+a population without rows not reported and agreement only where both labelled). `ruff check .` clean; mypy no issues (138 files). SQLite suite 791 passed, 137 skipped, 4 expected failures (4 min 28 s). PostgreSQL, Cassandra and the identity provider 926 passed, 2 skipped, 4 expected failures (11 min 9 s); full output saved. `detect_changes` MEDIUM: 2 flows, both of the evaluation's `main` through `pairs` and `mondo`, the two functions given parameters; `report`, `_cell` and `kappa` were listed although `git diff` has no hunk in them (lines shifted).

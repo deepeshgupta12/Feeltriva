@@ -43,8 +43,10 @@ EMPTY = "no_evidence_found"
 
 
 def pairs(names: dict[str, str], links: dict[str, set[tuple[str, str]]], terms: dict[str, tuple[str, tuple[str, ...]]],
-          existing: set[frozenset[str]]) -> tuple[list[dict[str, str]], Counter[str]]:  # fmt: skip
-    """The batch's candidates, one per pair of conditions, and what was left out, by reason."""
+          existing: set[frozenset[str]], groups: tuple[str, str] = ("MONDO hierarchy", "one MONDO term"),
+          ) -> tuple[list[dict[str, str]], Counter[str]]:  # fmt: skip
+    """The batch's candidates, one per pair of conditions, and what was left out, by reason; `groups` names the
+    hierarchy's candidates and the shared terms'."""
     from .condition_relationships import _above
 
     found: dict[frozenset[str], list[tuple[str, str, str, str]]] = {}
@@ -57,9 +59,9 @@ def pairs(names: dict[str, str], links: dict[str, set[tuple[str, str]]], terms: 
                 continue
             codes_b = {code for code, _ in links[b]}
             if codes_b & above:
-                found.setdefault(frozenset((a, b)), []).append(("subtype_of", a, b, "MONDO hierarchy"))
+                found.setdefault(frozenset((a, b)), []).append(("subtype_of", a, b, groups[0]))
             if a < b and codes_a & codes_b:
-                found.setdefault(frozenset((a, b)), []).append(("exact_synonym", a, b, "one MONDO term"))
+                found.setdefault(frozenset((a, b)), []).append(("exact_synonym", a, b, groups[1]))
     out: list[dict[str, str]] = []
     left_out: Counter[str] = Counter()
     for pair, proposed in sorted(found.items(), key=lambda p: sorted(p[0])):
@@ -295,9 +297,10 @@ def main() -> int:  # noqa: C901
 
 
 def mondo(
-    db: Any,
+    db: Any, system: str = "MONDO", file: str = "mondo.owl"
 ) -> tuple[dict[str, str], dict[str, set[tuple[str, str]]], dict[str, tuple[str, tuple[str, ...]]], str]:
-    """The conditions' names, their approved MONDO links and MONDO's terms, read as E174 reads them (offline)."""
+    """The conditions' names, their approved links of `system` and its terms from `file`, read as E174 reads MONDO's
+    (offline)."""
     from feeltriva_api import publishing
     from feeltriva_api.models import PublishedMapping, TerminologyLink
     from sqlalchemy import select
@@ -312,7 +315,7 @@ def mondo(
         redirect = mapping.content.get("redirects") or {}
         names = {d["disease_id"]: d["preferred_name"] for d in mapping.content["diseases"]}
         links: dict[str, set[tuple[str, str]]] = {}
-        for link in tx.scalars(select(TerminologyLink).where(TerminologyLink.system == "MONDO",
+        for link in tx.scalars(select(TerminologyLink).where(TerminologyLink.system == system,
                                                             TerminologyLink.status == "approved",
                                                             TerminologyLink.disease_id.is_not(None))):  # fmt: skip
             disease = redirect.get(link.disease_id, link.disease_id) or ""
@@ -320,7 +323,7 @@ def mondo(
                 links.setdefault(disease, set()).add((link.code, link.match_method))
     entries = json.loads((ROOT / "specs" / "supplementary_sources.json").read_text(encoding="utf-8"))
     entries = entries["sources"] if isinstance(entries, dict) else entries
-    vocabulary = read_vocabulary(Path(RAW_DIR), next(e for e in entries if e.get("name") == "mondo.owl"))
+    vocabulary = read_vocabulary(Path(RAW_DIR), next(e for e in entries if e.get("name") == file))
     return names, links, {code: (t.label, t.parents) for code, t in vocabulary.terms.items()}, vocabulary.version
 
 

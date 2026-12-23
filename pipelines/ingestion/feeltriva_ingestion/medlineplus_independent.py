@@ -37,7 +37,9 @@ PACKAGES_SHA256 = "064f19adf3c2748f289451a23156e178d90bd84ad10c94639a91d687f1c9b
 FILLED = ("Your label", "The passage your label rests on", "Its page", "Notes", "Reviewer", "Reviewed on")
 RESTS_ON_A_PASSAGE = ("Directly supported", "Partially supported", "Contradicted", "Ambiguous")
 PAGE = re.compile(r"https?://[^\s|]+")
-POPULATIONS = ("existing", "MONDO batch")
+POPULATIONS = ("existing", "MONDO batch", "HPO hierarchy", "HPO shared term")  # E190: HPO's two groups apart
+REVIEWS = {"main": ("packages", "blinded_{role}_review_2026-12-19.csv"),
+           "hpo": ("packages_hpo", "blinded_{role}_review_hpo_2026-12-19.csv")}  # fmt: skip
 
 
 def _cell(value: str | None) -> str:
@@ -152,20 +154,26 @@ def check(sent: bytes, sheet: bytes, pages: dict[str, str]) -> tuple[dict[str, d
     return rows, problems
 
 
-def _package(role: str, out: Path, packages_sha256: str) -> tuple[bytes, str]:
-    """The role's frozen sheet and MedlinePlus text, each checked against the packages' checksums."""
+def _package(role: str, out: Path, packages_sha256: str, review: str = "main") -> tuple[bytes, str]:
+    """The role's frozen sheet and MedlinePlus text of a review, each checked against its packages' checksums."""
     from .medlineplus_measure import frozen
 
-    sums = json.loads(frozen(out / "packages" / "checksums.json", packages_sha256))
-    sheet = f"blinded_{role}_review_2026-12-19.csv"
-    folder = out / "packages" / role
+    folder_name, pattern = REVIEWS[review]
+    sums = json.loads(frozen(out / folder_name / "checksums.json", packages_sha256))
+    sheet = pattern.format(role=role)
+    folder = out / folder_name / role
     return (frozen(folder / sheet, sums[f"{role}/{sheet}"]),
             frozen(folder / SOURCE_TEXT, sums[f"{role}/{SOURCE_TEXT}"]).decode())  # fmt: skip
 
 
-def receive(role: str, path: Path, out: Path = OUT, packages_sha256: str = PACKAGES_SHA256) -> dict[str, Any]:
-    """Keep the file as it arrived, check it, and record the outcome."""
-    sheet, text = _package(role, out, packages_sha256)
+def receive(
+    role: str, path: Path, out: Path = OUT, packages_sha256: str | None = None, review: str = "main"
+) -> dict[str, Any]:
+    """Keep the file as it arrived, check it against the review's sheet (the first, or HPO's), and record the outcome."""
+    from .medlineplus_evaluation_hpo import PACKAGES_SHA256 as HPO_PACKAGES_SHA256
+
+    pin = packages_sha256 or (PACKAGES_SHA256 if review == "main" else HPO_PACKAGES_SHA256)
+    sheet, text = _package(role, out, pin, review)
     sent = path.read_bytes()
     sha = hashlib.sha256(sent).hexdigest()
     kept = out / "submissions" / f"{role}_{sha[:16]}.csv"
@@ -174,22 +182,24 @@ def receive(role: str, path: Path, out: Path = OUT, packages_sha256: str = PACKA
         kept.write_bytes(sent)
         kept.chmod(0o444)
     _, problems = check(sent, sheet, pages_of(text))
-    if not problems and accepted(role, out) is not None:
+    if not problems and accepted(role, out, review) is not None:
         problems = [f"a file of the {role} reviewer is already accepted and frozen"]
-    record = {"role": role, "file": kept.name, "sha256": sha, "sent_as": path.name,
+    record = {"role": role, "review": review, "file": kept.name, "sha256": sha, "sent_as": path.name,
               "received_at": datetime.now(UTC).isoformat(), "accepted": not problems, "problems": problems}  # fmt: skip
     with (out / "submissions" / "submissions.jsonl").open("a", encoding="utf-8") as f:
         f.write(json.dumps(record, sort_keys=True) + "\n")
     return record
 
 
-def accepted(role: str, out: Path = OUT) -> dict[str, dict[str, str]] | None:
-    """The role's accepted labels by review ID, read from the kept file after its checksum; None if none."""
+def accepted(role: str, out: Path = OUT, review: str = "main") -> dict[str, dict[str, str]] | None:
+    """The role's accepted labels of a review by review ID, read from the kept file after its checksum; None if none."""
     from .medlineplus_measure import frozen
 
     log = out / "submissions" / "submissions.jsonl"
     records = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()] if log.exists() else []
-    first = next((r for r in records if r["role"] == role and r["accepted"]), None)
+    first = next(
+        (r for r in records if r["role"] == role and r.get("review", "main") == review and r["accepted"]), None
+    )
     if first is None:
         return None
     data = frozen(out / "submissions" / first["file"], first["sha256"])
@@ -287,6 +297,8 @@ def _agreement(rows: list[dict[str, Any]], secondary: dict[str, dict[str, str]])
     disagreements = []
     for p in (*POPULATIONS, "both"):
         part = [r for r in rows if p in ("both", r["population"])]
+        if not part:
+            continue
         a = [r["label"] for r in part]
         b = [secondary[r["review_id"]]["Your label"].strip() for r in part]
         both = [(x, y) for x, y in zip(a, b, strict=True) if x not in OUT_OF_SCORES and y not in OUT_OF_SCORES]
@@ -310,6 +322,8 @@ def evaluate(key_rows: list[dict[str, Any]], primary: dict[str, dict[str, str]],
     lines = []
     for p in POPULATIONS:
         part = [r for r in rows if r["population"] == p]
+        if not part:
+            continue
         weights = {r["stratum"]: 1 / r["probability"] for r in part}
         labels = Counter(r["label"] for r in part)
         lines += [f"## Population: {p}", "",
@@ -320,7 +334,8 @@ def evaluate(key_rows: list[dict[str, Any]], primary: dict[str, dict[str, str]],
                   *[x for c in CONFIGS for x in _confusion(part, c)], "### Passages", "", *_passages(part, cited),
                   "### Every error", "", *_errors(part), ""]  # fmt: skip
     if secondary is not None:
-        lines += ["## The two reviewers' agreement", "", *_agreement(rows, secondary)]
+        both = [r for r in rows if r["review_id"] in secondary]  # rows the secondary reviewer has labelled
+        lines += ["## The two reviewers' agreement", "", *_agreement(both, secondary)]
     return lines
 
 
@@ -329,11 +344,12 @@ def main() -> int:
     sub = parser.add_subparsers(dest="step", required=True)
     got = sub.add_parser("receive")
     got.add_argument("--role", choices=("primary", "secondary"), required=True)
+    got.add_argument("--review", choices=tuple(REVIEWS), default="main", help="the first sheet, or HPO's (E190)")
     got.add_argument("path", type=Path)
     sub.add_parser("measure").add_argument("--report", type=Path)
     args = parser.parse_args()
     if args.step == "receive":
-        record = receive(args.role, args.path)
+        record = receive(args.role, args.path, review=args.review)
         print(f"kept as {record['file']} (SHA-256 {record['sha256']}); "
               + ("accepted and frozen" if record["accepted"] else f"not accepted, {len(record['problems'])} reason(s):"))  # fmt: skip
         print("\n".join(record["problems"][:100]))
@@ -346,6 +362,7 @@ def measure_command(report: Path | None) -> int:
     from feeltriva_api.db import Database
     from feeltriva_api.settings import get_settings
 
+    from . import medlineplus_evaluation_hpo as hpo
     from .medlineplus_evaluation import BATCH, BATCH_SHA256, KEY_SHA256, existing
     from .medlineplus_measure import frozen
 
@@ -358,21 +375,30 @@ def measure_command(report: Path | None) -> int:
     settings = get_settings()
     population, _ = existing(Database(settings.migration_database_url or settings.database_url))
     stored = {r["id"]: r for r in population}
+    sources = {"existing": stored, "MONDO batch": batch}
+    rows, note = key["rows"], "No HPO labels are accepted yet: the HPO populations are not measured."
+    primary_hpo = accepted("primary", review="hpo")
+    if primary_hpo is not None:  # E190: HPO's key and batch, each by its pinned checksum
+        rows = rows + json.loads(frozen(hpo.KEY, hpo.KEY_SHA256))["rows"]
+        candidates = {c["candidate_id"]: c for c in json.loads(frozen(hpo.BATCH, hpo.BATCH_SHA256))["candidates"]}
+        sources |= dict.fromkeys(hpo.GROUPS, candidates)
+        primary, note = {**primary, **primary_hpo}, "The HPO batch was not read; its pairs are Feeltriva's hypotheses."
     cited, problems = {}, []
-    for k in key["rows"]:
-        found = (batch if k["population"] == "MONDO batch" else stored)[k["id"]]["readings"]
+    for k in rows:
+        found = sources[k["population"]][k["id"]]["readings"]
         problems += [f"{k['review_id']} {c}: the key says {k['readings'][c]}, now {found[c]['status']}"
                      for c in CONFIGS if found[c]["status"] != k["readings"][c]]  # fmt: skip
         cited[k["review_id"]] = {c: found[c]["citations"] for c in CONFIGS}
     if problems:
         print("nothing is measured: readings not as frozen\n" + "\n".join(problems))
         return 1
+    secondary = {**(accepted("secondary") or {}), **(accepted("secondary", review="hpo") or {})} or None
     lines = ["# The independent evaluation of the MedlinePlus evidence: measured (E2E1g3d2)", "",
              "> Written by `python -m feeltriva_ingestion.medlineplus_independent measure` (decision E187), on the "
              "accepted labels. An engineering evaluation of what a source states, not a clinical validation. The six "
              "positive readings of the existing population were read by the extractor's author (as readings, not "
-             "labels); the MONDO batch was not read.", "",
-             *evaluate(key["rows"], primary, accepted("secondary"), cited)]  # fmt: skip
+             f"labels); the MONDO batch was not read. {note}", "",
+             *evaluate(rows, primary, secondary, cited)]  # fmt: skip
     print("\n".join(lines))
     if report:
         report.write_text("\n".join(lines), encoding="utf-8")

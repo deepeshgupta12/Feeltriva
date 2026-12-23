@@ -265,3 +265,46 @@ def test_e2e1g3d2d1_binary_kappa_is_on_rows_both_labelled_determinately_with_the
     secondary = {f"V{n}": {"Your label": b} for n, (_, b) in enumerate(labels)}
     table = [x for x in _agreement(rows, secondary) if x.startswith("| both |")]
     assert table == ["| both | 4 | 2 | 0.33 | 2 of 4 (2 left out) | 1.00 |"]
+
+
+def test_e2e1g3d2d2_the_hpo_review_is_received_and_frozen_apart_from_the_first(tmp_path):
+    """E190: the HPO packages have their own sheet and record; an accepted HPO file is not the first review's."""
+    sums = {}
+    for role in ("primary", "secondary"):
+        folder = tmp_path / "packages_hpo" / role
+        folder.mkdir(parents=True)
+        for name, data in ((f"blinded_{role}_review_hpo_2026-12-19.csv", _sheet(_blank())),
+                           ("mplus_topics_2026-12-19.txt", TEXT.encode())):  # fmt: skip
+            (folder / name).write_bytes(data)
+            sums[f"{role}/{name}"] = hashlib.sha256(data).hexdigest()
+    (tmp_path / "packages_hpo" / "checksums.json").write_text(json.dumps(sums))
+    pin = hashlib.sha256((tmp_path / "packages_hpo" / "checksums.json").read_bytes()).hexdigest()
+    sent = tmp_path / "returned.csv"
+    sent.write_bytes(_sheet(_labelled()))
+    record = receive("primary", sent, tmp_path, pin, review="hpo")
+    assert record["accepted"] and record["review"] == "hpo"
+    assert accepted("primary", tmp_path) is None and set(accepted("primary", tmp_path, review="hpo")) == {
+        "V001",
+        "V002",
+    }
+    assert receive("primary", sent, tmp_path, pin, review="hpo")["problems"] == [
+        "a file of the primary reviewer is already accepted and frozen"
+    ]
+
+
+def test_e2e1g3d2d2_a_population_without_rows_is_not_reported_and_agreement_needs_both_labels():
+    from feeltriva_ingestion.medlineplus_evaluation import CONFIGS
+
+    keys, primary, cited = [], {}, {}
+    for n, population in enumerate(["existing", "HPO shared term", "HPO shared term"]):
+        rid = f"V{n}"
+        keys.append({"review_id": rid, "population": population, "stratum": "s", "probability": 1.0,
+                     "readings": dict.fromkeys(CONFIGS, "no_evidence_found")})  # fmt: skip
+        primary[rid] = {"The proposal reads": "x", "Your label": "No evidence found",
+                        "The passage your label rests on": "", "Its page": ""}  # fmt: skip
+        cited[rid] = dict.fromkeys(CONFIGS, [])
+    lines = evaluate(keys, primary, {"V1": {"Your label": "No evidence found"}}, cited)
+    assert "## Population: HPO shared term" in lines and "## Population: MONDO batch" not in lines
+    assert [x for x in lines if x.startswith("| HPO shared term | 1 |")] and not [
+        x for x in lines if x.startswith("| existing |")
+    ]
