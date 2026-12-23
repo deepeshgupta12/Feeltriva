@@ -40,18 +40,19 @@ rather than replaces tests. Preserve these instructions if indexing generates fi
 
 ## Working agreement for this repository
 
-- **One sub-step at a time, then stop for the owner's go-ahead.** (Owner's instruction,
-  2026-11-16, repeated after it was not followed.) The cycle for every sub-step is:
-  1. State which single sub-step is next and what it will change; run the impact analysis.
-  2. Implement only that sub-step.
-  3. Run the tests; commit and push.
-  4. Report to the owner: what was done, test results, bugs and their status, and the
-     **test scenarios the owner should run themselves** (commands, and click-by-click steps
-     with the expected result).
-  5. **Stop. Do not start the next sub-step until the owner says to go ahead.** Planning the
-     next sub-step in the report is fine; starting it is not.
-  Never batch several sub-steps into one run, and never continue because a background job
-  finished or because the next step "is obvious".
+- **Milestones, one consolidated report each** (owner's instruction, 2026-12-23, replacing the rule of 2026-11-16 of
+  one sub-step at a time with a stop after each). Related sub-steps are grouped into a milestone and carried out without
+  waiting for confirmation between authorised activities. Each sub-step is still its own commit, with the impact
+  analysis, the full tests, `detect_changes`, the re-index and the records below. Routine engineering defects are
+  resolved without asking. **Stop and ask** for any decision involving clinical judgement, a material architecture
+  change, a new external source, privacy, expenditure, licensing or production exposure. Do not grow a milestone into
+  further research unless safety, correctness or pilot readiness requires it. At the end of each milestone, one
+  consolidated report: (1) what was delivered, (2) what changed for the user, (3) before-and-after screenshots or a
+  working demonstration, (4) measurable improvement, (5) tests run and results, (6) bugs found and resolved,
+  (7) outstanding risks and dependencies, (8) what the owner can test personally (commands, and click-by-click steps
+  with the expected result), (9) the next milestone and its expected product outcome. Every product-facing milestone has
+  an output the owner can interact with or observe. Never provision paid infrastructure, expose the application
+  publicly or begin real patient consultations without the owner's explicit approval.
 - **Plan from the whole handoff, not a summary of it.** Before adding or starting a sub-step,
   check it against every relevant handoff document (`docs/01` – `docs/06`, `specs/`,
   `data_audit/`, `figures/`) and against `docs/FIGURES_CROSSCHECK.md`. A requirement that has

@@ -11297,3 +11297,19 @@ failed (`assert [] == [...]`). **Cause:** the test adds two follow-up questions 
 were no longer on the first page. Not a fault of the service. **Fixed:** the test reads every page (`every()`), for the
 pending and the approved lists. Impact: the test function, no callers, LOW. Verified: `tests/api/test_review_bulk.py` 6
 passed on PostgreSQL and on SQLite.
+
+### P4 — The plan reconciled and reordered towards the pilot (E192)
+
+**Why.** The owner's instruction of 2026-12-23 (items 2, 3 and 7). Documentation only; no code changed. The indexed
+commit before it is `f5b6616`.
+
+**Done.** `docs/IMPLEMENTATION_PLAN.md`: "Pilot priorities" at the top (P0, P1, P2, parked), the deployment stages and
+the reconciled count; the earlier execution order kept as history; Step P (P1 – P6); E2E1g3d2 parked; E2E1g3d3, g5, g6
+marked P1; L2 – L12 marked P2. `CLAUDE.md`: the working agreement replaced by the owner's milestone rule.
+
+**The count, made from the file** (a script reading every table row with an ID): 220 rows before the reorder, 14 of them
+umbrellas (M2.4, M2.5, M2.5c, M2.5d, M2.5e, L1, E2E1, E2E1c, E2E1f, E2E1f2, E2E1f3, E2E1f3c, E2E1g, M6.4a) left out;
+206 work rows, 175 done, 1 partly done (E2E1c1), 29 not started, 1 parked. The report of the day before had counted the
+umbrellas, the header rows of the tables and two rows broken by a bar inside a cell (E2E1g3d2c2 and E2E1g3d2d3, both
+fixed in E2E1g3d2d3's commit and here). After the reorder: 212 work rows, 176 done, 1 partly done, 33 not started, 2
+parked.
