@@ -1,0 +1,138 @@
+# Product readiness dashboard (P5)
+
+> State on 2026-12-23 (decision E193). Each figure is marked **M** (measured, with its source), **E** (estimated, with
+> its basis) or **U** (unavailable, with what would measure it). Update it at the end of every milestone. Nothing here is
+> a clinical validation.
+
+## Summary
+
+| Area | State | Pilot blocker |
+|---|---|---|
+| Knowledge coverage | 750 conditions can be suggested; 80 have no reviewed description; descriptions not plain language and not from readable sources | Yes (sources) |
+| Classifier | Orders 23 of the 750; strong on its own synthetic data, weak with few details; no external test | Needs M6.2, M6.3 |
+| Conversation | Works end to end; questions repeat and stop early; no severity or change asked | Yes (question quality) |
+| Urgency | 20 rules fire correctly in the cases tried; **nothing when the language model fails**; not reviewed by a doctor | **Yes (safety)** |
+| Explanations | Present for each possibility; sources are internal file names | Yes |
+| Performance | 3 – 8 s for a free-text message; concurrency unknown | Needs M6.5 |
+| Reliability | Fails fast and clearly; no fallback for safety | Yes (see urgency) |
+| Operating cost | About $0.02 – 0.05 per consultation on a warm cache; infrastructure not priced by quote | No |
+| Privacy and security | Consent, retention, deletion with receipt; earlier conversations cannot be deleted; no threat model | Yes |
+| Deployment | Local only; no images, monitoring or staging | Yes |
+| Clinical readiness | No doctor's review of the rules or behaviour; intended use not yet signed | Yes |
+
+## Knowledge coverage
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Conditions in the mapping release | 917 | M | `docs/review/condition_coverage.md` (E173) |
+| Conditions that can be suggested | 750 | M | same |
+| Not suggestible: no reviewed description / fewer than 3 linked symptoms | 80 / 87 | M | same |
+| Condition–symptom links of suggestible conditions | 10,804 (each condition at least 3) | M | same |
+| Data sources, and their approval | 14, all approved by the owner (rights decided by the owner, no licence verified by the assistant) | M | README, M2 row |
+| Review status (condition names / symptom names / texts approved) | 3,117 / 1,962 / 6,477 approved; 121 vocabulary matches and 387 name pairs waiting | M | review workspace overview, 2026-12-23 ([screenshot](images/walkthrough/23-review-overview.png)) |
+| Reviewed by a clinician | None of the groupings and matches; the doctor named by the owner approved lists (E102, E103) | M | review workspace, D-C2 |
+| Descriptions in plain language with a readable source | 0 of 750 (shown text is encyclopedia-style, source shown as a data file) | M | walkthrough case A |
+
+## Classifier
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Conditions it knows / of them suggestible | 49 / 23 | M | E173 |
+| First choice right, all details known (synthetic DDXPlus validation) | 99.70 % | M | run `2f49a2a9e1d75fad`, E171 |
+| First choice right with 3 / 5 / 10 details known | 39.8 % / 55.5 % / 79.9 % | M | E171 |
+| Top-3, top-5 | — | U | not measured for the served run; would need a run of `feeltriva_training.evaluate`-style measurement on few details |
+| Performance on real patients or an external case set | — | U | M6.2, M6.3 |
+| Conditions ordered without it | 727 of 750 | M | E173 |
+
+## Conversation
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Cases completed to a result or an urgent message | 6 of 6 tried (plus 1 failure case, by design) | M | walkthrough, 8 invented cases |
+| Follow-up questions per consultation | 1 (A), 1 asked (C, D before urgent), 5 (H) | M | walkthrough |
+| Questions repeating what was said | 2 of 2 first questions in A and H | M | walkthrough |
+| Severity, duration or progression asked | 0 of 4 ordinary cases | M | walkthrough |
+| Phrases not captured from the first message | 1 in B, 1 in H | M | walkthrough |
+| Completion rate, question count and repeats over many consultations | — | U | needs the case set (M6.2) and the learning store's counts |
+
+## Urgency
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Rules | 20 (12 emergency, 8 urgent), approved by the owner; not reviewed by a doctor | M | `docs/review/urgency_rules_final.md`, E78 |
+| Fires on every served rule's own terms, whatever else fails (model finding nothing) | yes, all 20 | M | `tests/api/test_urgency_stands_alone.py` (E2E1g1) |
+| Fires when the language model is unavailable | **no** | M | walkthrough case F |
+| Fires on signs added in a later message / after a correction | yes / re-screened | M | walkthrough cases D, B |
+| Missed warning signs, false escalations on a case set | — | U | needs a clinician-labelled case set (P3, M6.2) |
+
+## Explanation quality
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Possibilities with an explanation and a source line | all shown in case A | M | walkthrough |
+| Sources a person can open | 0 ("No link was supplied for this source") | M | walkthrough |
+| Unsupported claims, consistency | — | U | the M5.6 harnesses exist and run on invented cases with stand-ins; not run on the real models (needs the owner's approval to send requests) |
+
+## Performance
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Account created and signed in | 3.0 s | M | walkthrough |
+| A free-text message read and answered | 3.1 – 7.8 s (4 cases) | M | walkthrough |
+| A yes/no answer | about 0.85 s | M | walkthrough |
+| A result with explanations | under a minute in A; not timed precisely | M (rough) | walkthrough |
+| Consultation completion time | 2 – 5 minutes for the cases tried, typing excluded | E | walkthrough |
+| Concurrency, latency under load | — | U | M6.5 |
+
+## Reliability
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Anthropic requests that failed | 0 of 10 | M | walkthrough, API log |
+| Behaviour with the language model unreachable | 503 after 2 retries in about 1.5 s; text kept; "Try again" | M | walkthrough case F |
+| Conversation store restore | drill passes | M | `infra/cassandra/restore-drill.sh` |
+| Availability of dependencies over time | — | U | M0.9 monitoring |
+
+## Operating cost
+
+Prices measured on the real API in E2E1p and E2E1p2 (Opus 5.5): a first message after a quiet hour $0.33 (the vocabulary
+written to the cache), a further message within the hour about $0.011, an explanation $0.004 – 0.010.
+
+| Measurement | Value | Kind | Basis |
+|---|---|---|---|
+| Per message | $0.011 warm, $0.33 first in an hour | M | E164 |
+| Per consultation (1 – 2 messages, 2 – 3 explanations) | $0.02 – 0.05 warm; add $0.32 when it is the first in an hour | E | E164 and the walkthrough |
+| 100 consultations a month | about $35 – 40 (most start a cold hour) | E | as above |
+| 1,000 a month | about $150 – 250 | E | as above, about half the hours warm |
+| 10,000 a month | about $550 – 750 (every hour warm: 720 cache writes plus $0.04 each) | E | as above |
+| Infrastructure | see `docs/DEPLOYMENT_STRATEGY.md` | E | list-price estimates, not quotes |
+
+## Privacy and security
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Consent before use, versioned terms | yes (terms v2) | M | E156, walkthrough |
+| Retention | 30 days, applied by the store and a daily job | M | step C, retention command |
+| Deletion by the person, with a receipt | yes, for conversations of the current visit | M | walkthrough case G |
+| Deletion of earlier conversations | **no way for the person to find them** with saved history off (the default) | M | walkthrough |
+| Access control | token per person, ownership enforced in the service, reviewer role | M | tests, M6.4a |
+| Session encryption key | the development key is in use locally ("SESSION_ENCRYPTION_KEY unset") | M | API log |
+| Threat model, outstanding findings | — | U | M6.6 |
+
+## Deployment
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Environments | local only | M | — |
+| Images, staging, monitoring, alerting | none | M | M0.9, M0.10 not started |
+| Rollback | releases of rules, mapping and knowledge can be rolled back; application rollback none | M | M2.5 |
+| Recovery | Cassandra restore drill; PostgreSQL backups not verified | M / U | — |
+
+## Clinical readiness
+
+| Measurement | Value | Kind | Source |
+|---|---|---|---|
+| Urgency rules reviewed by a qualified clinician | no | M | D-C2, E78 |
+| Open clinical decisions | listed in P2 and P3 (thresholds, wording, corrections, age and pregnancy) | M | this milestone |
+| External validation | none | M | M6.2, M6.3 |
+| Intended use signed | draft (M6.1) | M | `docs/INTENDED_USE.md` |

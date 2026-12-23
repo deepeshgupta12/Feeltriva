@@ -11313,3 +11313,53 @@ umbrellas (M2.4, M2.5, M2.5c, M2.5d, M2.5e, L1, E2E1, E2E1c, E2E1f, E2E1f2, E2E1
 umbrellas, the header rows of the tables and two rows broken by a bar inside a cell (E2E1g3d2c2 and E2E1g3d2d3, both
 fixed in E2E1g3d2d3's commit and here). After the reorder: 212 work rows, 176 done, 1 partly done, 33 not started, 2
 parked.
+
+### P1, P5, P6, M6.1 draft, E2E1c1 and E2E1g4's source requirements (E193)
+
+**Why.** The owner's instruction of 2026-12-23, items 3 to 6 and 8. Documentation, screenshots and one data run; no
+code changed (a scratch browser driver was used outside the repository and removed). The indexed commit before it is
+`d9b7a43`.
+
+**P1, the walkthrough.** The running app (web 5173 in `dev:signin` mode, API 8000 in clinical mode on
+`urgency-draft.r1`, Cassandra, Zitadel) driven in a real browser with eight invented cases (an account made through the
+app, and an invented reviewer made at the local Zitadel). Requests to Anthropic: 10, synthetic text only, counted from
+the API's "provider request" log lines; none to Voyage (the service's evidence comes from the serving bundle). The
+failure case: the API restarted with `ANTHROPIC_BASE_URL=http://127.0.0.1:9` (nothing left the machine), then restarted
+normally. 25 screenshots kept in `docs/images/walkthrough/` (no account address or code in them, checked).
+`docs/review/product_walkthrough.md`: the cases, a table per capability, the order of fixes, two diagrams.
+
+**Bugs registered, open** (found by the walkthrough; each fixed in the milestone named):
+- **BUG-077** (safety): with the language model unavailable, a message with warning signs gets "service unavailable"
+  and no urgent message; screening runs only after the model has read the message (`tests/api/test_urgency_stands_alone.py`
+  covers a model that finds nothing, not one that fails). P2, first.
+- **BUG-078**: live mode shows demo wording: "This is a design demo… No account is created" on the landing page,
+  "Design demo · Sample information" on the summary, "Urgent-state preview", "the retention policy, which is still a
+  draft", "The demo shows a preview only". P0 conversation milestone.
+- **BUG-079**: the supporting information names internal data files ("archive(16).zip/…csv") as sources, with "No link
+  was supplied for this source". E2E1g4.
+- **BUG-080**: with saved history off (the default) a person cannot find or delete an earlier conversation; deletion
+  covers only the current visit, though the terms promise deletion at any time. M6.4.
+- **BUG-081**: the consultation summary says "No follow-up answers recorded in this session" while the service's text
+  in the same summary lists the answer (after the page was reopened). P0 conversation milestone.
+- **BUG-082**: the first follow-up asks again what was just said ("Do you have pain in your belly?" after stomach pain;
+  "Do you have back pain?" after lower back pain); case A stopped after one question; no severity, duration or change
+  asked in any ordinary case. E2E1f3c3 and P2.
+- **BUG-083**: condition names shown as stored ("gerd"). P0 conversation milestone.
+- **BUG-084**: reopening a conversation does not show its earlier messages ("Earlier messages aren't kept on this
+  device"). P0 conversation milestone.
+
+**P5 and P6.** `docs/PRODUCT_READINESS.md` and `docs/DEPLOYMENT_STRATEGY.md`, every figure marked measured, estimated
+or unavailable; costs from E164's measured prices and list-price ranges.
+
+**M6.1.** `docs/INTENDED_USE.md`, a draft: the statement, population, exclusions, limitations, six decisions for the
+owner.
+
+**E2E1c1.** `uv run python -m feeltriva_api.plain_words --online` (on the owner's instruction to proceed with
+E2E1c1): 6 requests to Anthropic (symptom names only), about $0.45 at the earlier average; 4 written, 28 set aside by
+the checks; 905 of 933 now have everyday words. The serving bundle written again (SHA-256 `dee79dd9aabc…`, passes the
+clinical-mode checks): 3 names and 4 follow-up questions changed, e.g. "Have you noticed nausea?" is now "Do you feel
+sick to your stomach?". The API restarted on it.
+
+**E2E1g4, source requirements.** Read-only: the MedlinePlus file of 2026-12-19 matches, by exact name, 11 of the 80
+conditions without a description and 268 of the 750 suggestible ones. Stopped for the owner's decisions on a further
+source and on the scope.
