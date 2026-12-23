@@ -4,6 +4,24 @@
 > its basis) or **U** (unavailable, with what would measure it). Update it at the end of every milestone. Nothing here is
 > a clinical validation.
 
+## Before and after, milestones 1 to 2 (2026-12-23)
+
+| Measurement | Before (P1 walkthrough) | After | Kind and source |
+|---|---|---|---|
+| Rules that fire with the language model unavailable | 0 of 20 | 20 of 20 (stored and everyday names) | M, `tests/api/test_urgency_without_model.py` |
+| Time to show an emergency the words alone meet | about 6 s (Claude first) | 0.5 – 1.3 s in the app; median 62 ms in-process | M, milestone 1 demonstration; `urgency_evaluation.md` |
+| Emergencies shown without any model request | 0 | 122 of 134 evaluation cases | M, `urgency_evaluation.md` |
+| Warning sign in an answer box naming no place | refused (422) | urgent message | M, E195 tests |
+| "I don’t have …" (curly apostrophe) read as a denial | no | yes | M, `tests/unit/test_word_matcher.py` |
+| "No fever but chest pain and sweating" | not screened | emergency | M, same |
+| Urgency evaluation cases as expected (approved rules) | not measured | all, apart from the mandatory crushing-chest-pain case pending the vocabulary | M, `urgency_evaluation.md` (1,060 cases) |
+| Everyday urgency expressions proposed for review | 0 | 140, all pending | M, `urgency_vocabulary.md` |
+| Outage screen truthful about what was saved | no | yes, with the safety sentence | M, E194 |
+| Exclusions enforced by the service (under 18, someone else, pregnancy) | browser only, no pregnancy | service, with emergency guidance kept | M, `tests/api/test_scope_exclusions.py` |
+| Public registration can be switched off | no | yes (`SIGN_UP_ENABLED`, `VITE_SIGN_UP`) | M, E196 tests |
+| Clinical decisions written for a clinician | none | 15, in a structured form | M, `clinical_review_package.md` |
+| Intended use, clinical responsibility, regulatory questions, data residency | drafts or none | engineering version and three documents | M, `docs/` |
+
 ## Summary
 
 | Area | State | Pilot blocker |
@@ -16,9 +34,9 @@
 | Performance | 3 – 8 s for a free-text message; concurrency unknown | Needs M6.5 |
 | Reliability | Fails fast and clearly; urgency screening works without the language model (E194) | No longer for urgency |
 | Operating cost | About $0.02 – 0.05 per consultation on a warm cache; infrastructure not priced by quote | No |
-| Privacy and security | Consent, retention, deletion with receipt; earlier conversations cannot be deleted; no threat model | Yes |
+| Privacy and security | Consent, retention, deletion with receipt; earlier conversations cannot be deleted (milestone 3); no threat model; sign-up can be switched off for the pilot | Yes |
 | Deployment | Local only; no images, monitoring or staging | Yes |
-| Clinical readiness | No doctor's review of the rules or behaviour; intended use not yet signed | Yes |
+| Clinical readiness | No doctor's review yet; 15 decisions prepared for the clinician; intended use approved for engineering; exclusions enforced | Yes (clinical review) |
 
 ## Knowledge coverage
 

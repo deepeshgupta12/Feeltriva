@@ -194,7 +194,13 @@ describe('parseConfig', () => {
       devReviewer: null,
       demoTools: true,
       identity: null,
+      signUp: true,
     });
+  });
+
+  it('turns sign-up off only for the exact string "false" (E196)', () => {
+    expect(parseConfig({ VITE_SIGN_UP: 'false' }).signUp).toBe(false);
+    expect(parseConfig({ VITE_SIGN_UP: 'no' }).signUp).toBe(true);
   });
 
   it('reads http mode, trims the base URL and only enables dev auth for the exact string "true"', () => {
@@ -207,6 +213,7 @@ describe('parseConfig', () => {
       devReviewer: null,
       demoTools: false,
       identity: null,
+      signUp: true,
     });
     expect(parseConfig({ VITE_DEV_AUTH: '1' }).devAuth).toBe(false);
     expect(parseConfig({ VITE_SERVICE_MODE: 'http', DEV: true }).demoTools).toBe(true);

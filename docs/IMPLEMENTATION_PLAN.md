@@ -386,7 +386,7 @@ release (E36); the owner intends to enable clinical mode (E37). What remains ope
 
 | ID | Sub-step | Status |
 |---|---|---|
-| M6.1 | Intended-use statement for adults in India, English; named responsible person (D-C2); regulatory position for India recorded | Draft (E193): `docs/INTENDED_USE.md` (the statement, target population, exclusions, limitations); six decisions open for the owner |
+| M6.1 | Intended-use statement for adults in India, English; named responsible person (D-C2); regulatory position for India recorded | Done for engineering (E194, E196): `docs/INTENDED_USE.md` approved by the owner as the working scope, subject to clinical and regulatory review; exclusions enforced by the service (`scope.py`: under 18, someone else, pregnancy) with the emergency guidance kept; `CLINICAL_RESPONSIBILITY.md`, `REGULATORY_ASSESSMENT_INDIA.md`, `DATA_RESIDENCY.md` prepared; the responsible clinician and the regulatory position remain the owner's |
 | M6.2 | External case set supplied by the owner, split into training and held-out parts (E35); urgency rules and labels authored by someone medically qualified (D-U1), without which every result reports urgency as not assessed | Not started |
 | M6.3 | Evaluation of the release candidate on the held-out cases shown to the owner before the go-live decision (no thresholds are enforced, E36) | Not started |
 | M6.4 | Privacy, 30-day retention and deletion including backups, provider terms, access control, restore and rollback drills | Not started |

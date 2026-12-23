@@ -1882,6 +1882,23 @@
           "clinically_relevant_context": {
             "type": "object",
             "additionalProperties": true
+          },
+          "under_18": {
+            "type": "boolean",
+            "description": "The person says they are under 18. With an age under 18 it puts the conversation out of scope (milestone 2, E196)."
+          },
+          "for_someone_else": {
+            "type": "boolean",
+            "description": "The person is answering for someone else, which puts the conversation out of scope (E196)."
+          },
+          "pregnant": {
+            "type": "string",
+            "enum": [
+              "yes",
+              "no",
+              "prefer_not_to_answer"
+            ],
+            "description": "The person's answer to whether they are or could be pregnant; \"yes\" puts the conversation out of scope pending clinical review (E196)."
           }
         },
         "required": []

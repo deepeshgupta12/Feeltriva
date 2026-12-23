@@ -22,7 +22,7 @@ _COMPARATORS = {
     "ge": lambda a, b: a >= b,
     "eq": lambda a, b: a == b,
 }
-_FIELDS = {"demographics.age_years"}
+_FIELDS = {"demographics.age_years", "demographics.under_18", "demographics.for_someone_else", "demographics.pregnant"}
 _NODE_KEYS = {
     "and": {"op", "args"},
     "or": {"op", "args"},

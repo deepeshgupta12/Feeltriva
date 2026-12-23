@@ -108,3 +108,19 @@ def test_the_password_and_the_address_are_in_no_log_line_and_no_answer(client, a
         answers = [_sign_up(client), _sign_up(client, password="short")]
     for text in (caplog.text, *(a.text for a in answers)):
         assert NEWCOMER[1] not in text and NEWCOMER[0] not in text
+
+
+def test_with_sign_up_turned_off_no_account_is_made(client, monkeypatch):
+    """Milestone 2 (E196): the pilot's accounts are by invitation only; the service refuses a sign-up itself."""
+    stand_in = WithAccounts()
+    settings = Settings(_env_file=None, app_env="test", auth_mode="mock", identity_sign_in_token="the-services-token",
+                        sign_up_enabled=False)  # fmt: skip
+    as_started = client.app.state.sign_in
+    client.app.state.sign_in = sign_in.SignInClient(settings)
+    monkeypatch.setattr(sign_in, "http_call", stand_in.caller)
+    try:
+        answer = _sign_up(client)
+        assert answer.status_code == 403 and answer.json()["code"] == "sign_up_disabled"
+        assert stand_in.made == {}
+    finally:
+        client.app.state.sign_in = as_started

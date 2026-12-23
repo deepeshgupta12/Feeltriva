@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 
 import { AUTH_REQUEST, beginSignIn, sessionStore, submitSignIn, submitSignUp, type SignInOutcome } from '@/auth/signIn';
 import { PageHeading } from '@/components/PageHeading';
+import { appConfig } from '@/config/env';
 import { Button } from '@/components/ui/Button';
 import { loadPage } from '@/lib/pageLoad';
 import { usePageMeta } from '@/state/hooks';
@@ -172,7 +173,10 @@ export function SignInPage() {
         </p>
       )}
 
-      {authRequest && problem !== 'expired' ? (
+      {authRequest && problem !== 'expired' && !appConfig.signUp ? (
+        <p className="mt-6 text-ink-secondary">Accounts are created by invitation only.</p>
+      ) : null}
+      {authRequest && problem !== 'expired' && appConfig.signUp ? (
         <p className="mt-6 text-ink-secondary">
           {creating ? 'Already have an account? ' : 'No account yet? '}
           <Button variant="ghost" size="sm" onClick={() => switchTo(!creating)}>

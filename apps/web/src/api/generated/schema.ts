@@ -256,6 +256,15 @@ export interface components {
             clinically_relevant_context?: {
                 [key: string]: unknown;
             };
+            /** @description The person says they are under 18. With an age under 18 it puts the conversation out of scope (milestone 2, E196). */
+            under_18?: boolean;
+            /** @description The person is answering for someone else, which puts the conversation out of scope (E196). */
+            for_someone_else?: boolean;
+            /**
+             * @description The person's answer to whether they are or could be pregnant; "yes" puts the conversation out of scope pending clinical review (E196).
+             * @enum {string}
+             */
+            pregnant?: "yes" | "no" | "prefer_not_to_answer";
         };
         SessionCreate: {
             consent_version: string;

@@ -91,6 +91,7 @@ class SignInClient:
         self._file = Path(settings.identity_sign_in_token_file)
         # Where a finished sign-in may send the browser: the web app's own return address, nowhere else.
         self._return = settings.identity_web_origin.rstrip("/") + "/auth/callback"
+        self._sign_up = settings.sign_up_enabled
 
     def _token(self) -> str:
         if self._given:
@@ -140,6 +141,8 @@ class SignInClient:
         """Create the person's account at the provider (E157: the address counted as confirmed, the password theirs,
         a neutral name), then sign them in as `sign_in` does. Measured on Zitadel v4.16.0: an address in use is
         answered 409, a password the policy refuses 400 with a message about the password."""
+        if not self._sign_up:  # the pilot's accounts are by invitation only (E196)
+            raise ApiError(403, "sign_up_disabled", "Accounts are created by invitation only. Ask whoever invited you.")
         account = {
             "username": email,
             "profile": {"givenName": "Feeltriva", "familyName": "user"},

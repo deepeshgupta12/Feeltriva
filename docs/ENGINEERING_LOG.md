@@ -11465,3 +11465,31 @@ escalations; the cause was the case generator, which joined two signs with a ful
 only the first; denial, uncertainty, past and third-person cases now join the signs with "and".
 
 **Tests.** `tests/unit/test_urgency_vocabulary.py` (3), `tests/unit/test_urgency_evaluation.py` (1). `ruff check .` clean; mypy no issues (140 files). SQLite suite 841 passed, 137 skipped, 5 expected failures (4 min 40 s); PostgreSQL, Cassandra and the identity provider 976 passed, 2 skipped, 5 expected failures (12 min 17 s). `detect_changes` LOW: documentation only among tracked files; the new modules and tests are new files.
+
+### Milestone 2 — intended use, exclusions, clinical responsibility, regulatory assessment, data residency (E196)
+
+**Why.** The owner's decisions of E194 and E195, milestone 2; the indexed commit before it is `e33a0ba`.
+
+**Implementation.** `services/api/feeltriva_api/scope.py` (three scope rules: under 18 by age or by the person's word,
+answering for someone else, pregnancy; `with_scope()`, `fields()`) and `texts/scope/scope-in-en-draft-1.json` (draft
+wording, pending approval, each with the emergency guidance). `ServiceCore` serves the bundle with the scope rules;
+`_facts` gives the three fields; `feeltriva_clinical.rules` allows them; `Demographics` and the contract gain
+`under_18`, `for_someone_else`, `pregnant`. Sign-up: `sign_up_enabled` (service, 403 `sign_up_disabled`) and
+`VITE_SIGN_UP` (web). Web: the start page sends the context, asks the optional pregnancy question, keeps the excluded
+explanation with the emergency guidance and offers "Describe a warning sign"; the conversation page keeps a box for
+warning signs when out of scope. The MCP tool's description names the new fields. Documents: `INTENDED_USE.md`,
+`CLINICAL_RESPONSIBILITY.md`, `REGULATORY_ASSESSMENT_INDIA.md`, `DATA_RESIDENCY.md`.
+
+**Found.** Before this milestone the exclusions existed only in the browser: an age under 18 with "Me, and I'm an
+adult" was assessed, because the serving bundle has no scope rule (only the fixture had one); pregnancy was not asked;
+and the excluded panel gave no emergency guidance.
+
+**Impact.** `_facts` HIGH (4 callers: start, messages and answers, next question, result): two fields added that only the
+scope rules read; each caller applies scope as intended. `ServiceCore` MEDIUM (6): its bundle gains three scope rules
+naming no symptom. `validate_ast` LOW, `Demographics` LOW (additions), `StartPage` and `ConversationBody` LOW, `sign_up`
+LOW.
+
+**Tests.** New `tests/api/test_scope_exclusions.py` (9: each exclusion gives the explanation and no routine assessment;
+an excluded person still gets the urgent message; only "yes" to pregnancy excludes; every explanation keeps 112 and
+14416), failing at collection before; MCP 1 (exclusion and escalation over MCP); `test_sign_up.py` 1 (sign-up off);
+web: the excluded flow and the pregnancy question in `routes.test.tsx`, the flag in `selectors.test.ts`. `ruff check .` clean; mypy no issues (141 files). Web: type check and lint clean, 254 tests passed. SQLite suite 853 passed, 137 skipped, 5 expected failures (4 min 35 s); PostgreSQL, Cassandra and the identity provider 988 passed, 2 skipped, 5 expected failures (12 min 12 s). `detect_changes` HIGH: 14 flows, through the sign-in page, `sign_up`, the start page and the conversation page (changed) and through `_record` and `_token`, which `git diff` shows unchanged (lines shifted). **Found while preparing the demonstration:** in the real question order the four "where" questions were not reached in any of three simulated conversations (each ended after two yes/no questions): a question-quality point for milestone 4.

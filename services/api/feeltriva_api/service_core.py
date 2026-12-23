@@ -42,6 +42,7 @@ from .errors import ApiError, not_found, stale_version
 from .learning import code_of, learning_key
 from .models import AuditEvent, LearningEvent
 from .ordering_model import OrderingModel
+from .scope import fields, with_scope
 from .settings import Settings
 
 log = logging.getLogger(__name__)
@@ -79,7 +80,8 @@ class ServiceCore:
         explainer: Explainer | None = None,
         ordering: OrderingModel | None = None,
     ) -> None:
-        self._db, self._settings, self._cipher, self._bundle = db, settings, cipher, bundle
+        self._db, self._settings, self._cipher = db, settings, cipher
+        self._bundle = with_scope(bundle)  # the intended use's exclusions (E196); they name no symptom
         self._store = store
         self._extractor, self._candidates, self._evidence = extractor, candidates, evidence
         self._now = clock or (lambda: datetime.now(UTC))
@@ -177,7 +179,9 @@ class ServiceCore:
             entry = context.get(question.feature_id) if question.stores == "context" else None
             if isinstance(entry, dict) and entry.get("presence") in ("present", "absent", "uncertain"):
                 presence[question.feature_id] = entry["presence"]
-        return Facts(presence, {"demographics.age_years": (demographics or {}).get("age_years")})
+        return Facts(
+            presence, {"demographics.age_years": (demographics or {}).get("age_years"), **fields(demographics or {})}
+        )
 
     def _record(self, o: StoredObservation) -> sc.ObservationRecord:
         mods = o.modifiers or {}

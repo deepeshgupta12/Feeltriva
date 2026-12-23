@@ -280,6 +280,21 @@ describe('start screen', () => {
     expect(screen.queryByRole('button', { name: 'Continue' })).not.toBeInTheDocument();
     // Reading the terms is the only request: no session was created and nothing the person entered was sent.
     expect(services.mock.requestLog.map((entry) => `${entry.method} ${entry.path}`)).toEqual(['GET /v1/consent']);
+    // Milestone 2 (E196): the emergency guidance stays, and a warning sign can still be described.
+    expect(screen.getByText(/call 112 now/)).toBeInTheDocument();
+    expect(screen.getByText(/14416/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Describe a warning sign' }));
+    expect(screen.getByRole('heading', { level: 1, name: 'Your symptoms' })).toBeInTheDocument();
+  });
+
+  it('asks about pregnancy as an optional question and never infers it (E196)', async () => {
+    const { user } = renderApp('/start');
+    await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('radio', { name: /Me, and I’m an adult/ }));
+    const question = screen.getByLabelText(/Are you pregnant, or could you be/);
+    expect(question).toHaveValue('');
+    expect(screen.getByText(/Nothing about this is assumed from your gender/)).toBeInTheDocument();
   });
 
   it('loads the example without submitting it, and keeps the text when the request fails', async () => {

@@ -107,7 +107,8 @@ def build_server(
         them: consent_version must be the version get_consent returned. training_consent is the user's separate
         choice to let the conversation be used to improve the product; leave it false unless they said so.
         saved keeps the conversation in the user's own list (list_saved_sessions); leave it false unless they
-        asked for that. Optional demographics: age_years, gender_identity, clinically_relevant_context."""
+        asked for that. Optional demographics: age_years, gender_identity, clinically_relevant_context, and the context
+        that decides the exclusions (E196): under_18, for_someone_else, pregnant ("yes", "no", "prefer_not_to_answer")."""
         body = _parse(
             sc.SessionCreate,
             {

@@ -1,0 +1,10 @@
+{
+ "status": "draft, pending the owner's approval before any publication (E196)",
+ "version": "scope-in-en-draft-1",
+ "basis": "the intended use approved for engineering on 2026-12-23 (E194); the numbers 112 and 14416 as confirmed by the owner (E78); 'call 112 now or go to the nearest hospital emergency department' as in the approved urgency rules",
+ "texts": {
+  "under_18": "Feeltriva is for adults aged 18 or over, so it can't check your symptoms. Please talk to a parent, a carer or a doctor about how you feel. If this could be an emergency, call 112 now or go to the nearest hospital emergency department. If you are having thoughts of suicide or self-harm, call Tele MANAS on 14416 (free, 24 hours a day). If you have any warning sign, such as chest pain or trouble breathing, you can describe it below and it will be checked.",
+  "someone_else": "For now, Feeltriva can only be used by adults checking their own symptoms, so it can't check someone else's. If you're worried about them, please contact a doctor. If this could be an emergency, call 112 now or go to the nearest hospital emergency department. If you are having thoughts of suicide or self-harm, call Tele MANAS on 14416 (free, 24 hours a day). If you have any warning sign, such as chest pain or trouble breathing, you can describe it below and it will be checked.",
+  "pregnancy": "Feeltriva can't check symptoms during pregnancy yet, because it hasn't been reviewed for pregnancy. Please contact your doctor, midwife or maternity service about how you feel. If this could be an emergency, call 112 now or go to the nearest hospital emergency department. If you are having thoughts of suicide or self-harm, call Tele MANAS on 14416 (free, 24 hours a day). If you have any warning sign, such as chest pain or trouble breathing, you can describe it below and it will be checked."
+ }
+}

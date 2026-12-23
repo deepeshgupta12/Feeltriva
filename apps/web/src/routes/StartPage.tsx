@@ -21,6 +21,11 @@ import { useServices } from '@/state/services';
 const STEPS = ['About this check', 'A little context', 'Your symptoms'] as const;
 const MAX_TEXT_LENGTH = 10_000;
 
+// Milestone 2 (E196): shown to people the intended use excludes; the numbers as the owner confirmed them (E78) and the
+// approved rules' own words for an emergency. Draft wording pending the owner's approval.
+const EMERGENCY_GUIDANCE =
+  'If this could be an emergency, call 112 now or go to the nearest hospital emergency department. For thoughts of suicide or self-harm, call Tele MANAS on 14416 (free, 24 hours a day).';
+
 type Subject = 'self_adult' | 'self_minor' | 'someone_else';
 type GenderChoice = '' | 'woman' | 'man' | 'non_binary' | 'self_describe' | 'prefer_not';
 
@@ -113,6 +118,8 @@ export function StartPage() {
   const [ageError, setAgeError] = useState<string | null>(null);
   const [gender, setGender] = useState<GenderChoice>('');
   const [genderDescription, setGenderDescription] = useState('');
+  // Milestone 2 (E196): pregnancy is excluded from routine assessment pending clinical review; asked, never inferred.
+  const [pregnant, setPregnant] = useState<'' | 'yes' | 'no' | 'prefer_not_to_answer'>('');
 
   // Step 3
   const [text, setText] = useState('');
@@ -159,6 +166,11 @@ export function StartPage() {
       setSubjectError(null);
     }
     if (unsupportedScope) {
+      // Excluded from routine assessment (E196): the next step lets the person describe a warning sign, which the
+      // service still screens; it gives no routine assessment.
+      if (valid) {
+        setStep(3);
+      }
       return;
     }
     if (!agePreferNot) {
@@ -189,6 +201,15 @@ export function StartPage() {
     const genderValue = gender === 'self_describe' ? genderDescription.trim() : GENDER_VALUES[gender];
     if (genderValue) {
       demographics.gender_identity = genderValue.slice(0, 100);
+    }
+    if (subject === 'self_minor') {
+      demographics.under_18 = true;
+    }
+    if (subject === 'someone_else') {
+      demographics.for_someone_else = true;
+    }
+    if (pregnant && !unsupportedScope) {
+      demographics.pregnant = pregnant;
     }
     return Object.keys(demographics).length > 0 ? demographics : undefined;
   };
@@ -433,6 +454,8 @@ export function StartPage() {
                   else, or by children and teenagers, and it won’t treat those situations as an adult self-check.
                 </p>
                 <p>If you’re concerned about someone’s health, please contact a health professional.</p>
+                <p className="font-semibold">{EMERGENCY_GUIDANCE}</p>
+                <p>You can still describe any warning sign on the next step, and it will be checked.</p>
               </StatusPanel>
             ) : (
               <>
@@ -515,6 +538,27 @@ export function StartPage() {
                     </div>
                   ) : null}
                 </div>
+                <div>
+                  <label htmlFor={`${id}-pregnant`} className="font-semibold text-ink">
+                    Are you pregnant, or could you be?{' '}
+                    <span className="font-normal text-ink-secondary">(optional)</span>
+                  </label>
+                  <p id={`${id}-pregnant-hint`} className="text-[0.9375rem] text-ink-secondary">
+                    Feeltriva can’t check symptoms during pregnancy yet. Nothing about this is assumed from your gender.
+                  </p>
+                  <select
+                    id={`${id}-pregnant`}
+                    aria-describedby={`${id}-pregnant-hint`}
+                    value={pregnant}
+                    onChange={(event) => setPregnant(event.target.value as typeof pregnant)}
+                    className="field-control mt-2"
+                  >
+                    <option value="">No answer</option>
+                    <option value="no">No</option>
+                    <option value="yes">Yes, or I could be</option>
+                    <option value="prefer_not_to_answer">Prefer not to say</option>
+                  </select>
+                </div>
               </>
             )}
 
@@ -527,9 +571,12 @@ export function StartPage() {
                 Back
               </Button>
               {unsupportedScope ? (
-                <ButtonLink to="/" variant="secondary">
-                  Return to introduction
-                </ButtonLink>
+                <>
+                  <ButtonLink to="/" variant="secondary">
+                    Return to introduction
+                  </ButtonLink>
+                  <Button type="submit">Describe a warning sign</Button>
+                </>
               ) : (
                 <Button type="submit">Continue</Button>
               )}

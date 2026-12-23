@@ -19,6 +19,10 @@ class Demographics(_Strict):
     age_years: int | None = Field(default=None, ge=0, le=130)
     gender_identity: str | None = Field(default=None, max_length=100)
     clinically_relevant_context: dict[str, Any] | None = None
+    # Milestone 2 (E196): the context that decides the intended use's exclusions, as the person gives it.
+    under_18: bool | None = None
+    for_someone_else: bool | None = None
+    pregnant: Literal["yes", "no", "prefer_not_to_answer"] | None = None
 
 
 class SessionCreate(_Strict):

@@ -40,3 +40,12 @@ def test_over_mcp_a_warning_sign_is_screened_and_a_plain_message_refused_when_th
     refused = mcp.error("submit_observations", session_id=other, observation_version=0, text="I have alpha")
     assert refused["code"] == "extraction_unavailable" and refused["retryable"]
     assert "Nothing was saved" in refused["message"]
+
+
+def test_over_mcp_an_excluded_person_is_out_of_scope_and_a_warning_sign_still_escalates(container):
+    """Milestone 2 (E196): the exclusions over MCP as over REST."""
+    mcp = Mcp(container)
+    sid = mcp.call("start_assessment", consent_version=CONSENT, demographics={"for_someone_else": True})["session_id"]
+    assert mcp.call("get_assessment_session", session_id=sid)["state"] == "out_of_scope"
+    session = mcp.call("submit_observations", session_id=sid, observation_version=0, text=MARKER)
+    assert session["state"] == "urgent_handoff"

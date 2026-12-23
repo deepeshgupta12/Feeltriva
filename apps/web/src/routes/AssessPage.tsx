@@ -269,7 +269,7 @@ function Conversation({ session, state, controller }: ConversationProps) {
           className="sticky bottom-0 z-10 border-t border-line bg-page/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6 print:hidden"
         >
           <div className="mx-auto w-full max-w-[760px]">
-            {questioningPaused ? (
+            {questioningPaused && flow !== 'out_of_scope' ? (
               <p className="py-2 text-[0.9375rem] text-ink-secondary">
                 {flow === 'closed'
                   ? 'This assessment has ended, so new messages can’t be added.'
@@ -277,8 +277,20 @@ function Conversation({ session, state, controller }: ConversationProps) {
               </p>
             ) : (
               <Composer
-                label={flow === 'intake' ? 'What have you been feeling?' : 'Add more details'}
-                placeholder={flow === 'intake' ? INTAKE_PLACEHOLDER : 'Add or correct anything in your own words.'}
+                label={
+                  flow === 'intake'
+                    ? 'What have you been feeling?'
+                    : flow === 'out_of_scope'
+                      ? 'Describe any warning sign'
+                      : 'Add more details'
+                }
+                placeholder={
+                  flow === 'intake'
+                    ? INTAKE_PLACEHOLDER
+                    : flow === 'out_of_scope'
+                      ? 'For example: chest pain, trouble breathing, fainting.'
+                      : 'Add or correct anything in your own words.'
+                }
                 value={state.draftText}
                 onChange={(value) => controller.setDraftText(value)}
                 onSend={() => void controller.sendText(state.draftText)}
@@ -462,7 +474,7 @@ function ConversationBody({
         }
       >
         {currentAssessment ? <p className="text-ink">{currentAssessment.next_action.text}</p> : <p>Loading details…</p>}
-        <p>No explanation is shown for this assessment. What you shared is still available as a summary.</p>
+        <p>No routine assessment or explanation is given. A warning sign you describe below is still checked.</p>
       </StatusPanel>
     );
   }

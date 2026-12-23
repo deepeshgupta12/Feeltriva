@@ -17,6 +17,7 @@ export const TEST_CONFIG: AppConfig = {
   devReviewer: null,
   demoTools: true,
   identity: null,
+  signUp: true,
 };
 
 /** Services backed by the in-memory mock with no simulated latency. */

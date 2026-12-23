@@ -68,6 +68,8 @@ class Settings(BaseSettings):
     # person enters there is taken to the provider as this account, and nothing of it is stored. The set-up
     # command makes the account and writes its token into the file; a token given here is used instead.
     identity_sign_in_token: str = ""
+    # Milestone 2 (E196): people may create their own account; off for the pilot (invitation-only accounts).
+    sign_up_enabled: bool = True
     identity_sign_in_token_file: str = "data/derived/identity/sign-in.pat"
     # Where conversations are kept (step C). "cassandra": the conversation keyspace of the settings below; nothing
     # of a conversation is in PostgreSQL since C9. "memory": in the process, gone when it ends; allowed in tests only.

@@ -17,6 +17,8 @@ export interface AppConfig {
    */
   devReviewer: string | null;
   demoTools: boolean;
+  /** Milestone 2 (E196): whether people may create their own account; `VITE_SIGN_UP=false` for the pilot. */
+  signUp: boolean;
   /**
    * Sign-in on a page of this app (M6.4a3): where the identity provider is and this app's client number
    * there. `null` when not set, or when the development sign-in is on: the two are never mixed.
@@ -30,6 +32,7 @@ export interface RawEnv {
   VITE_DEV_AUTH?: string;
   VITE_DEV_REVIEWER?: string;
   VITE_DEMO_TOOLS?: string;
+  VITE_SIGN_UP?: string;
   VITE_IDENTITY_URL?: string;
   VITE_IDENTITY_CLIENT_ID?: string;
   DEV?: boolean;
@@ -61,7 +64,8 @@ export function parseConfig(env: RawEnv): AppConfig {
       ? { url: identityUrl, clientId }
       : null;
 
-  return { serviceMode, apiBaseUrl, devAuth, devReviewer, demoTools, identity };
+  const signUp = env.VITE_SIGN_UP !== 'false';
+  return { serviceMode, apiBaseUrl, devAuth, devReviewer, demoTools, identity, signUp };
 }
 
 export const appConfig: AppConfig = parseConfig(import.meta.env);
