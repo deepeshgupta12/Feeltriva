@@ -20,7 +20,35 @@ def read(text: str) -> dict[str, str]:
 def test_normalising_keeps_every_position_and_makes_equivalent_characters_equal():
     text = "I don’t have “chest pain” — or\tsweating\r\n"
     out = normalise(text)
-    assert len(out) == len(text) and out == 'I don\'t have "chest pain" - or sweating  '
+    # A dash between words ends a clause (a comma); a line break stays a line break, which also ends a clause (E197).
+    assert len(out) == len(text) and out == 'I don\'t have "chest pain" , or sweating\n\n'
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        # Milestone 1A follow-up (E197), the owner's cases with the model unavailable:
+        ("I have chest  pain and sweating.", {"chest_pain": "present", "sweating": "present"}),
+        ("I have chest\r\npain and sweating.", {"chest_pain": "present", "sweating": "present"}),
+        ("I have chest pain—I'm sweating.", {"chest_pain": "present", "sweating": "present"}),
+        ("I have chest pain — I'm sweating.", {"chest_pain": "present", "sweating": "present"}),
+        (
+            "No fever\nI have chest pain and sweating.",
+            {"fever": "absent", "chest_pain": "present", "sweating": "present"},
+        ),
+        (
+            "No fever\r\nI have chest pain and sweating.",
+            {"fever": "absent", "chest_pain": "present", "sweating": "present"},
+        ),
+        # Negative controls: what is denied stays denied however it is written.
+        ("I don't have chest  pain and sweating.", {"chest_pain": "absent", "sweating": "absent"}),
+        ("I don't have chest\r\npain or sweating.", {"chest_pain": "absent", "sweating": "absent"}),
+        ("No chest pain — and no sweating.", {"chest_pain": "absent", "sweating": "absent"}),
+        ("I have a chest\n\nThe pain is in my leg", {}),  # two lines, not the phrase "chest pain"
+    ],
+)
+def test_spacing_dashes_and_line_breaks_read_as_the_person_meant(text, expected):
+    assert read(text) == expected
 
 
 @pytest.mark.parametrize(

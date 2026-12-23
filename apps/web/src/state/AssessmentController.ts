@@ -88,6 +88,10 @@ export interface AssessmentViewState {
 export const WORDS_ONLY_NOTICE =
   'What you just wrote was read by matching its words only: the language assistant was not used. Some details may be missing, so please check what you’ve shared.';
 
+// BUG-089 (E197): the service could not read an earlier message again before this reassessment.
+export const INCOMPLETE_NOTICE =
+  'We couldn’t re-check an earlier message just now, so this reassessment may be missing details. If you’re worried, don’t wait: contact a doctor, or call 112 in an emergency.';
+
 export const CONFLICT_MESSAGE = 'Your details changed. Refreshing this assessment…';
 export const OPENING_PROMPT = 'What have you been feeling?';
 
@@ -317,7 +321,6 @@ export class AssessmentController {
       this.pushEntry('user', 'text', trimmed);
       this.patch({ draftText: '', conflict: null });
       this.applySession(next);
-      if (next.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
       const needsConfirmation = currentObservations(next).some((observation) => !observation.confirmed);
       // The service's reply when it gives one (M5.8): what it understood, checked before it was sent.
       this.pushEntry(
@@ -364,7 +367,6 @@ export class AssessmentController {
       this.pushEntry('user', 'answer', label);
       this.patch({ unsentAnswer: null, question: null, conflict: null });
       this.applySession(next);
-      if (next.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
       accepted = true;
     } catch (error) {
       resync = await this.handleMutationError('answer', error);
@@ -562,6 +564,10 @@ export class AssessmentController {
   // ---------------------------------------------------------------------
 
   private applySession(session: Session): void {
+    // BUG-077 (E194), BUG-089 (E197): a change read by words only, or a reassessment that could not read an earlier
+    // message again, is said to the person. A session read back never carries `reading`.
+    if (session.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
+    else if (session.reading === 'incomplete') this.pushEntry('notice', 'reading', INCOMPLETE_NOTICE);
     const partial: Partial<AssessmentViewState> = { session };
     // A question fetched for an older version must not be answerable any more.
     if (this.state.question && this.state.question.observation_version !== session.observation_version) {

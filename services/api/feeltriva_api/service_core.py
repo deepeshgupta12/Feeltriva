@@ -266,8 +266,8 @@ class ServiceCore:
     def _learn(self, session: StoredSession, kind: str, payload: dict[str, Any]) -> None:
         """L1b (E156): copy what happened into the learning copy, for a conversation with training consent only. The
         copy names neither the person nor the conversation and stays when the conversation is deleted."""
-        if not session.training_consent:
-            return
+        if not session.training_consent or self._excluded(session):
+            return  # E197: a conversation the intended use excludes adds nothing to the learning copy
         with self._db.transaction(None) as tx:
             tx.add(
                 LearningEvent(
@@ -279,3 +279,10 @@ class ServiceCore:
                     rule_bundle_id=self._bundle.bundle_id,
                 )
             )
+
+    def _excluded(self, session: StoredSession) -> bool:
+        """Whether the intended use excludes the person, from the context they gave (E196, E197)."""
+        return (
+            screen(self._bundle, self._facts([], session.demographics, confirmed_only=False)).scope_exclusion
+            is not None
+        )

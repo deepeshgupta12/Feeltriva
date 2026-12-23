@@ -49,3 +49,32 @@ def test_over_mcp_an_excluded_person_is_out_of_scope_and_a_warning_sign_still_es
     assert mcp.call("get_assessment_session", session_id=sid)["state"] == "out_of_scope"
     session = mcp.call("submit_observations", session_id=sid, observation_version=0, text=MARKER)
     assert session["state"] == "urgent_handoff"
+
+
+def test_over_mcp_a_correction_after_a_words_only_emergency_reads_the_message_first(container, settings):
+    """BUG-089 (E197) over MCP as over REST."""
+    import json
+
+    import pytest
+    from feeltriva_clinical import ReleaseBundle
+
+    from tests.api.test_urgency_without_model import CASE_F, SERVING, LikeClaude
+
+    if not SERVING.exists():
+        pytest.skip("the serving bundle is written outside Git (data/derived)")
+    bundle = ReleaseBundle.model_validate(json.loads(SERVING.read_text(encoding="utf-8")))
+    service = AssessmentService(db=container.db, store=container.conversations, settings=settings,
+                                cipher=container.assessments._cipher, bundle=bundle, extractor=LikeClaude(),
+                                candidates=Untouchable(), evidence=Untouchable(), explainer=Untouchable(),
+                                ordering=Untouchable())  # type: ignore[arg-type]  # fmt: skip
+    mcp = Mcp(container)
+    mcp.server = build_server(dataclasses.replace(container, bundle=bundle, assessments=service),
+                              lambda: Principal(mcp.subject, frozenset(ASSESSMENT_SCOPES)))  # fmt: skip
+    sid = mcp.call("start_assessment", consent_version=CONSENT, demographics={"age_years": 60})["session_id"]
+    first = mcp.call("submit_observations", session_id=sid, observation_version=0, text=CASE_F)
+    chest = next(f.feature_id for f in bundle.features if f.preferred_name == "chest pain")
+    (row,) = [o for o in first["observations"] if o["feature_id"] == chest]
+    corrected = mcp.call("submit_observations", session_id=sid, observation_version=first["observation_version"],
+                         observations=[{"feature_id": chest, "presence": "absent", "confirmed": True,
+                                        "supersedes": row["observation_id"]}])  # fmt: skip
+    assert corrected["state"] == "urgent_handoff"

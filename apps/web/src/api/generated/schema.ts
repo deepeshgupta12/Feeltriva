@@ -301,10 +301,10 @@ export interface components {
             /** @description Given only in the answer to a message the person wrote: what the product understood, in words, for the person to check (M5.8). Absent in an urgent state. */
             reply?: string;
             /**
-             * @description Given only in the answer to a message or a free-text answer the person wrote, when it was read by matching its words to the vocabulary alone: the language model was unavailable, or not waited for because the words alone meet an emergency rule, or the answer could not be read for its question while its words were urgent. Some details may be missing (BUG-077, E194, E195).
+             * @description "incomplete" (E197): an earlier message read by words only could not be read again by the model before this change was screened, so the reassessment may be missing details. "words": given only in the answer to a message or a free-text answer the person wrote, when it was read by matching its words to the vocabulary alone: the language model was unavailable, or not waited for because the words alone meet an emergency rule, or the answer could not be read for its question while its words were urgent. Some details may be missing (BUG-077, E194, E195).
              * @enum {string}
              */
-            reading?: "words";
+            reading?: "words" | "incomplete";
         };
         Observation: {
             feature_id: string;

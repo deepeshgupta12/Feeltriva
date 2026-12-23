@@ -11505,3 +11505,37 @@ API restarted with Claude available, then unavailable (closed local port), then 
   "clarifying" with no urgent message, where with the model's reading the breathlessness rule would still fire. Planned
   fix, first in the next work: a conversation whose messages were read by words only has them read by the model, when
   it is available, before a correction is screened again (and the reviewed vocabulary closes the gap without the model).
+
+### Milestone 1C — BUG-089, formatting, excluded people's data, eligibility on retry (E197)
+
+**Why.** The owner's verification after the consolidated demonstration; the indexed commit before it is `815a99d`.
+
+**Bugs.**
+- **BUG-089** (safety, found in the demonstration, reproduced by the owner in all four "where" questions): a fast
+  words-only emergency lost what only the model would have read, and the emergency path discarded a free-text answer.
+  **Fixed:** the answer is kept as the person's message (role "answer"); a message or answer read by words only is
+  marked "unread" and read by the model before the next change is screened (`ScreeningOperations._catch_up`, in the
+  new `service_screening.py`), adding only details with no record and none the request gives; a failure is said
+  (`reading: "incomplete"`, `INCOMPLETE_NOTICE`).
+- **BUG-090** (found by the owner): with the model down, "chest  pain" (two spaces), "chest\r\npain", "chest
+  pain—I'm sweating" and "No fever" on its own line suppressed the emergency. **Fixed** in `feeltriva_llm`: any
+  spacing inside a symptom's name; dashes separate clauses; a carriage return is a line break; a line break before a
+  new sentence ends a "no". Negative controls kept denied.
+- **BUG-091** (found by the owner): excluded people produced learning records and their messages reached the
+  extractor. **Fixed:** `_learn` adds nothing for an excluded conversation; their messages are not sent to the model
+  and their text is not kept.
+- **BUG-092** (found by the owner): after a failed submission the start page reused the earlier session, made with
+  the earlier context. **Fixed:** a new session when the context differs.
+
+**Impact.** `MockExtractor` MEDIUM (as in E195); `ConversationStore` MEDIUM (11 users; `transcript` added to the
+protocol, both stores already had it); `submit_observations`, `submit_answer`, `_learn` LOW; `applySession` (web,
+private) now shows both notices; `StartPage` LOW. `service_intake.py` would have grown past the 32 KB limit of the code
+index, so the screening helpers moved to `service_screening.py` (26.7 KB and 6.9 KB).
+
+**Tests first, each failing before.** `tests/unit/test_word_matcher.py` (10 more: the owner's formatting cases and
+negative controls); `tests/api/test_urgency_without_model.py` (5 formatting cases on the real bundle; a correction after
+a words-only emergency reads the message first and once, the person's removal standing, the state urgent as with
+Claude; a failed re-reading says incomplete and the next change with the model back completes it; a free-text answer's
+words kept); `tests/api/test_scope_exclusions.py` (1: no model, no learning record, no text kept for an excluded
+person); MCP (1: BUG-089 over MCP); web: the incomplete notice, and the latest context on retry (`routes.test.tsx`).
+`ruff check .` clean; mypy no issues (142 files). Web: type check and lint clean, 256 tests passed. SQLite suite 873 passed, 137 skipped, 5 expected failures (4 min 26 s); PostgreSQL, Cassandra and the identity provider 1,007 passed, 1 failed, 2 skipped, 5 expected failures (11 min 48 s): the failure was the new excluded-person test counting the learning copy with the application's role, which may only add to it on PostgreSQL; fixed to count with the schema owner's connection, then passing on SQLite and on PostgreSQL with Cassandra (with the urgency and MCP files, 68 passed). `detect_changes` HIGH: 7 flows, through `_learn`, `applySession` and `StartPage` (changed); `start_session`, `get_next_question` and the protocol's `commit` listed although `git diff` has no hunk in them (lines shifted). **The evaluation count, corrected:** the suite of milestone 1B ran 966 cases, not the 1,060 written in the plan, this log and the report (a miscount by the assistant; the report's own table summed to 966).

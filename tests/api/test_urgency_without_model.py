@@ -11,6 +11,7 @@ approved ones, read as before."""
 from __future__ import annotations
 
 import json
+import uuid
 from typing import Any
 
 import anthropic
@@ -300,3 +301,102 @@ def test_the_crushing_chest_pain_of_the_demonstration_is_an_emergency_with_the_m
              "I'm sweating and short of breath.")  # fmt: skip
     assert caller.text(sid, 0, words).status_code == 200
     assert caller.assess(sid, 1).json()["urgency"] == "emergency"
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+@pytest.mark.parametrize(
+    ("words", "urgency"),
+    [
+        ("I have chest  pain and sweating.", "emergency"),
+        ("I have chest\r\npain and sweating.", "emergency"),
+        ("I have chest pain—I'm sweating.", "emergency"),
+        ("No fever\nI have chest pain and sweating.", "emergency"),
+        ("I don't have chest  pain and sweating.", None),  # negative control
+    ],
+)
+def test_e197_formatting_does_not_change_the_outcome_with_the_model_down(container, settings, api: Api, words, urgency):
+    caller = _caller(_served(container, settings, _serving(), Down()), api)
+    sid = caller.start({"age_years": 60}).json()["session_id"]
+    sent = caller.text(sid, 0, words)
+    if urgency is None:
+        assert sent.status_code == 503
+    else:
+        assert sent.status_code == 200 and caller.assess(sid, 1).json()["urgency"] == urgency
+
+
+# ---- BUG-089 (E197): a fast words-only emergency must not lose what the model would have read ----------------------
+class LikeClaude(MockExtractor):
+    """A stand-in that reads "short of breath" as Claude does (the vocabulary has "shortness of breath"); counts."""
+
+    version, asked = "like-claude", 0
+
+    def extract(self, message: str, vocabulary: Any) -> Any:
+        type(self).asked += 1
+        return super().extract(message.replace("short of breath", "shortness of breath"), vocabulary)
+
+
+CASE_F = "I have chest pain, I'm short of breath and I'm sweating."
+
+
+def _confirm(caller: Api, sid: str, session: dict, name: str, bundle: ReleaseBundle) -> Any:
+    """The person confirms a detail: a change that is not a removal."""
+    feature = next(f.feature_id for f in bundle.features if f.preferred_name == name)
+    (row,) = [o for o in session["observations"] if o["feature_id"] == feature]
+    return caller.observe(sid, session["observation_version"], [{"feature_id": feature, "presence": "present",
+                          "confirmed": True, "supersedes": row["observation_id"]}])  # fmt: skip
+
+
+def _remove(caller: Api, sid: str, session: dict, name: str, bundle: ReleaseBundle) -> Any:
+    feature = next(f.feature_id for f in bundle.features if f.preferred_name == name)
+    (row,) = [o for o in session["observations"] if o["feature_id"] == feature]
+    return caller.observe(sid, session["observation_version"], [{"feature_id": feature, "presence": "absent",
+                          "confirmed": True, "supersedes": row["observation_id"]}])  # fmt: skip
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+def test_a_correction_after_a_words_only_emergency_reads_the_message_first(container, settings, api: Api):
+    bundle = _serving()
+    LikeClaude.asked = 0
+    caller = _caller(_served(container, settings, bundle, LikeClaude()), api)
+    sid = caller.start({"age_years": 60}).json()["session_id"]
+    first = caller.text(sid, 0, CASE_F).json()
+    assert first["state"] == "urgent_handoff" and first["reading"] == "words" and LikeClaude.asked == 0
+    corrected = _remove(caller, sid, first, "chest pain", bundle)
+    assert corrected.status_code == 200, corrected.json()
+    body = corrected.json()
+    assert LikeClaude.asked == 1  # the unread message was read before the correction was screened
+    assert body["state"] == "urgent_handoff" and "reading" not in body  # breathlessness, as with Claude
+    chest = next(f.feature_id for f in bundle.features if f.preferred_name == "chest pain")
+    assert all(o["presence"] == "absent" for o in body["observations"] if o["feature_id"] == chest)  # the person's word
+    again = _confirm(caller, sid, body, "sweating", bundle)
+    assert again.status_code == 200 and LikeClaude.asked == 1, (
+        again.json()
+    )  # read once: a later change does not read it again
+    assert caller.get(sid).json()["state"] == "urgent_handoff"  # reopened: as stored
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+def test_when_the_message_cannot_be_read_again_the_reassessment_says_it_is_incomplete(container, settings, api: Api):
+    bundle = _serving()
+    caller = _caller(_served(container, settings, bundle, Down()), api)
+    sid = caller.start({"age_years": 60}).json()["session_id"]
+    first = caller.text(sid, 0, CASE_F).json()
+    corrected = _remove(caller, sid, first, "chest pain", bundle).json()
+    assert corrected["reading"] == "incomplete"
+    later = _caller(_served(container, settings, bundle, LikeClaude()), api)
+    retried = _confirm(later, sid, corrected, "sweating", bundle).json()  # the model back: read now
+    assert retried["state"] == "urgent_handoff" and "reading" not in retried
+
+
+def test_the_words_of_a_free_text_answer_are_kept_and_read_later(container, settings, api: Api):
+    bundle = _emergency_fixture().model_copy(update={"questions": _where_bundle().questions})
+    caller = _caller(_served(container, settings, bundle, MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, "I have alpha").json()
+    question = caller.next_question(sid, session["observation_version"]).json()
+    answer = f"left side. {MARKER}"
+    body = caller.answer(sid, session["observation_version"], question["question_id"], answer).json()
+    assert body["reading"] == "words"
+    kept = [container.assessments._cipher.decrypt(m.encrypted_content)
+            for m in container.conversations.transcript(f"dev:{api.subject}", uuid.UUID(sid)) if m.role == "answer"]  # fmt: skip
+    assert kept == [answer]  # the person's own answer, encrypted and kept as their messages are

@@ -297,6 +297,35 @@ describe('start screen', () => {
     expect(screen.getByText(/Nothing about this is assumed from your gender/)).toBeInTheDocument();
   });
 
+  it('uses the latest context after a failed submission, not the session made before it (E197)', async () => {
+    const { user, services } = renderApp('/start');
+    await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('radio', { name: /Me, and I’m an adult/ }));
+    await user.type(screen.getByLabelText('Age in years'), '40');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    const started = vi.spyOn(services.mock, 'startSession');
+    vi.spyOn(services.mock, 'submitObservations').mockRejectedValueOnce(
+      new ApiError({
+        kind: 'unavailable',
+        status: 503,
+        code: 'extraction_unavailable',
+        message: 'down',
+        retryable: true,
+      }),
+    );
+    await user.type(screen.getByLabelText('What have you been feeling?'), 'I have a cough.');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(await screen.findByText(/Nothing from it was saved/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Back' }));
+    await user.click(screen.getByRole('radio', { name: /Someone else/ }));
+    await user.click(screen.getByRole('button', { name: 'Describe a warning sign' }));
+    await user.click(screen.getByRole('button', { name: /^(Continue|Try again)$/ }));
+    await waitFor(() => expect(started).toHaveBeenCalledTimes(2));
+    expect(started.mock.calls[0]?.[0].demographics?.for_someone_else).toBeUndefined();
+    expect(started.mock.calls[1]?.[0].demographics?.for_someone_else).toBe(true);
+  });
+
   it('loads the example without submitting it, and keeps the text when the request fails', async () => {
     const { user, services } = renderApp('/start');
     await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));

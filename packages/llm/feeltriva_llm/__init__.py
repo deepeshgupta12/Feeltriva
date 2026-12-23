@@ -55,8 +55,11 @@ class Extractor(Protocol):
 # person's own text: curly and straight apostrophes and quotes, dashes, unusual spaces, tabs and line breaks.
 _SAME = str.maketrans({**dict.fromkeys("\u2019\u2018\u02bc\u2032\u00b4\u0060", "'"),
                        **dict.fromkeys("\u201c\u201d\u201e\u2033", '"'),
-                       **dict.fromkeys("\u2010\u2011\u2012\u2013\u2014\u2015\u2212", "-"),
-                       **dict.fromkeys("\u00a0\u2007\u2009\u200a\u202f\u3000\t\r\n\f\v", " ")})  # fmt: skip
+                       **dict.fromkeys("\u2010\u2011\u2212", "-"),
+                       # E197: a dash between words separates clauses as a comma does; a line break stays one.
+                       **dict.fromkeys("\u2012\u2013\u2014\u2015", ","),
+                       "\r": "\n",
+                       **dict.fromkeys("\u00a0\u2007\u2009\u200a\u202f\u3000\t\f\v", " ")})  # fmt: skip
 
 
 def normalise(text: str) -> str:
@@ -67,7 +70,9 @@ def normalise(text: str) -> str:
 # A "no" or an "I'm not sure" covers what follows it in its clause, up to a full stop, a comma or similar, or a word that
 # turns the sentence ("I have no fever but I have chest pain": the chest pain is not denied).
 _TURN = r"(?:but|however|although|though|yet|whereas|except)"
-_SCOPE = rf"(?:(?!\b{_TURN}\b)[^.;,!?])*$"
+# E197: a line break ends a clause when the next line starts a new sentence (a capital letter); a sentence wrapped onto
+# the next line ("I don't have" / "chest pain") goes on.
+_SCOPE = rf"(?:(?!\b{_TURN}\b)(?!\n\s*(?-i:[A-Z]))[^.;,!?])*$"
 _UNCERTAIN = re.compile(rf"\b(maybe|might|possibly|perhaps|not\s+sure|unsure)\b{_SCOPE}", re.I)
 _NEGATED = re.compile(rf"\b(no|not|without|never|don't\s+have|do\s+not\s+have|didn't\s+have)\b{_SCOPE}", re.I)
 
@@ -87,7 +92,8 @@ class MockExtractor:
         text = normalise(message)  # read normalised; quoted from the person's own words at the same positions
         for term in vocabulary:
             for alias in term.aliases:
-                for m in re.finditer(rf"(?<![\w-]){re.escape(normalise(alias))}(?![\w-])", text, re.I):
+                words = re.escape(normalise(alias)).replace(r"\ ", r"\s+")  # E197: any spacing between its words
+                for m in re.finditer(rf"(?<![\w-]){words}(?![\w-])", text, re.I):
                     clause = text[: m.start()]
                     if _UNCERTAIN.search(clause):
                         presence = "uncertain"

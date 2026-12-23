@@ -11,12 +11,11 @@ from feeltriva_clinical import (
     PREFER_NOT_TO_ANSWER,
     AnswerOutcome,
     AnswerValidationError,
-    Facts,
     interpret_answer,
     next_question,
     screen,
 )
-from feeltriva_llm import ExtractionError, MockExtractor, stated_absent
+from feeltriva_llm import ExtractionError, stated_absent
 from feeltriva_llm.grounding import check_reply, said_back
 
 from . import consent, place_answers
@@ -25,12 +24,13 @@ from .auth import Principal
 from .conversations import Change, Replay, StoredAnswer, StoredMessage, StoredObservation, StoredSession
 from .errors import ApiError, stale_version
 from .learning import age_range, answer_copied, checked_redaction
-from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, ServiceCore, aware
+from .service_core import ATTRIBUTES, CONTEXT, PAUSED_STATES, aware
+from .service_screening import ScreeningOperations
 
 Seal = Callable[[dict[str, Any]], Replay]
 
 
-class IntakeOperations(ServiceCore):
+class IntakeOperations(ScreeningOperations):
     def start_session(self, principal: Principal, payload: sc.SessionCreate, idempotency_key: str) -> dict[str, Any]:
         principal.require_scope("assessment:write")
         # No session without an agreement to the current terms (M3.16).
@@ -101,25 +101,35 @@ class IntakeOperations(ServiceCore):
             new_rows: list[StoredObservation] = []
             version = payload.observation_version + 1
             stamp = self._now()
-            extraction, failure = None, None
+            extraction, failure, incomplete = None, None, False
+            excluded = self._excluded(session)  # E197: never sent to the model, nothing kept but what screening needs
+            caught: list[StoredObservation] = []
             if payload.text is not None:
                 # BUG-077 (E194): the word matcher (no model, nothing sent) reads the message first. What it finds
                 # that meets an emergency rule is shown without waiting for the model; otherwise the model reads the
                 # message and may add details. A failed model is never "no symptoms": the matcher's findings are
                 # screened below, and the message is refused, with nothing saved, only when nothing urgent is found.
                 matched = self._said(payload.text)
-                if not self._emergency_in(current, matched, session.demographics):
-                    try:
-                        extraction = self._extractor.extract(payload.text, self._vocabulary)
-                    except ExtractionError as exc:
-                        failure = exc
+                if not excluded and not self._emergency_in(current, matched, session.demographics):
+                    # BUG-089 (E197): what was read by words only is read by the model first.
+                    caught, marks, failure = self._catch_up(principal, session_id, conversation, version, stamp)
+                    change.messages += marks
+                    if failure is None:
+                        try:
+                            extraction = self._extractor.extract(payload.text, self._vocabulary)
+                        except ExtractionError as exc:
+                            failure = exc
+                by_feature.update({o.feature_id: o for o in caught if o.feature_id})
                 message = StoredMessage(
                     message_id=uuid.uuid4(),
                     role="user",
                     encrypted_content=self._cipher.encrypt(payload.text),
                     created_at=stamp,
                 )
-                change.messages.append(message)
+                if not excluded:
+                    change.messages.append(message)
+                    if extraction is None:  # read by words only: the model reads it at the next change (BUG-089)
+                        change.messages.append(self._mark("unread", message.message_id, stamp))
                 # M5.4 (E149): the urgency check never rests on the model alone. An item the word matcher finds stated
                 # as present is marked so that the check counts it as present until the person confirms or corrects
                 # it, and one the model left out is added.
@@ -161,6 +171,15 @@ class IntakeOperations(ServiceCore):
                     )
             else:
                 assert payload.observations is not None
+                if not excluded:
+                    # BUG-089 (E197): before a correction is screened, what was read by words only is read by the model;
+                    # a detail the person gives here is theirs, whatever the model reads.
+                    given_now = {g.feature_id for g in payload.observations}
+                    caught, marks, unread = self._catch_up(
+                        principal, session_id, conversation, version, stamp, given_now
+                    )
+                    change.messages += marks
+                    incomplete = unread is not None
                 seen_features: set[str] = set()
                 superseding: set[uuid.UUID] = set()
                 for given in payload.observations:
@@ -214,6 +233,7 @@ class IntakeOperations(ServiceCore):
                     )
             # The rows of one request keep the order they were given in. With one time for all of them,
             # nothing would order them when the session is read (BUG-035).
+            new_rows = caught + new_rows
             for position, row in enumerate(new_rows):
                 row.created_at = stamp + timedelta(microseconds=position)
             change.observations = new_rows
@@ -234,6 +254,8 @@ class IntakeOperations(ServiceCore):
             body = self._session_out(session, current)
             if payload.text is not None and extraction is None:
                 body["reading"] = "words"  # read by the word matcher alone: the person is told (E194)
+            elif incomplete:
+                body["reading"] = "incomplete"  # an earlier message could not be read again: said, not hidden (E197)
             replied = None
             if payload.text is not None and extraction is not None and session.state != "urgent_handoff":
                 # M5.8 (E152): the model's reply when it passes the check, else a sentence made from what was found.
@@ -325,6 +347,13 @@ class IntakeOperations(ServiceCore):
             said = self._said(str(payload.answer)) if free else {}
             outcome, unread = AnswerOutcome("uncertain"), None
             read_by_words = self._emergency_in(current, said, session.demographics)
+            version, stamp = payload.observation_version + 1, self._now()
+            caught: list[StoredObservation] = []
+            marks: list[StoredMessage] = []
+            unread_error: Exception | None = None
+            if not read_by_words and not self._excluded(session):
+                caught, marks, unread_error = self._catch_up(principal, session_id, conversation, version, stamp,
+                                                             {question.feature_id})  # fmt: skip
             if not read_by_words:
                 try:
                     # "Prefer not to answer" is always an answer to a context question. It leaves the fact unknown.
@@ -341,8 +370,13 @@ class IntakeOperations(ServiceCore):
                 if unread is not None and not said:
                     raise unread
                 read_by_words = unread is not None
-            version, stamp = payload.observation_version + 1, self._now()
-            change = Change()
+            change = Change(messages=list(marks), observations=list(caught))
+            kept_as = None
+            if read_by_words and free:
+                # BUG-089 (E197): the answer was not read for its question; the person's own words are kept, as their
+                # messages are, and read by the model at the next change.
+                kept_as = StoredMessage(uuid.uuid4(), "answer", self._cipher.encrypt(str(payload.answer)), stamp)
+                change.messages += [kept_as, self._mark("unread", kept_as.message_id, stamp)]
             if not read_by_words:
                 change.answers.append(
                     StoredAnswer(
@@ -382,7 +416,8 @@ class IntakeOperations(ServiceCore):
                         rule_bundle_id=self._bundle.bundle_id,
                     )
                 )
-            change.observations += self._word_rows(said, current, version, stamp, skip=question.feature_id)
+            change.observations += self._word_rows(said, current, version, stamp, skip=question.feature_id,
+                                                   message_id=kept_as.message_id if kept_as else None)  # fmt: skip
             conversation.observations.extend(change.observations)
             current = conversation.current()
             session.observation_version = version
@@ -394,6 +429,8 @@ class IntakeOperations(ServiceCore):
             body = self._session_out(session, current)
             if read_by_words:
                 body["reading"] = "words"  # the answer was not read for its question: the person is told (E195)
+            elif unread_error is not None:
+                body["reading"] = "incomplete"  # an earlier message could not be read again (E197)
             self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
                 principal,
@@ -441,54 +478,3 @@ class IntakeOperations(ServiceCore):
                 observation_version=session.observation_version,
             )
         )
-
-    # ---- BUG-077 (E194): the word matcher's reading, screened whatever the model does ------------------------------
-    def _said(self, text: str) -> dict[str, Any]:
-        """What the word matcher (no model, nothing sent) finds stated as present in the person's words (M5.4)."""
-        return {
-            o.feature_id: o
-            for o in MockExtractor().extract(text, self._matcher_vocabulary).observations
-            if o.feature_id and o.presence == "present"
-        }
-
-    def _emergency_in(
-        self, current: list[StoredObservation], said: dict[str, Any], demographics: dict[str, Any]
-    ) -> bool:
-        """Whether the details known with what the words say meet an emergency rule, so that its message is shown
-        without waiting for the model. The rules are the approved ones; nothing else is decided here."""
-        if not said:
-            return False
-        known = self._facts(current, demographics, confirmed_only=False)
-        facts = Facts({**known.presence, **dict.fromkeys(said, "present")}, known.fields)
-        rule = screen(self._bundle, facts).escalation
-        return rule is not None and rule.action.urgency == "emergency"
-
-    def _word_rows(self, said: dict[str, Any], current: list[StoredObservation], version: int, stamp: Any,
-                   skip: str | None = None) -> list[StoredObservation]:  # fmt: skip
-        """The matcher's findings in a free-text answer as unconfirmed details, each correcting the one it repeats;
-        a detail already recorded as present, or the question's own, is left as it is."""
-        known = {o.feature_id: o for o in current if o.feature_id}
-        rows = []
-        for feature, item in said.items():
-            prior = known.get(feature)
-            if feature == skip or feature not in self._bundle.feature_ids() or (prior and prior.presence == "present"):
-                continue
-            rows.append(
-                StoredObservation(
-                    observation_id=uuid.uuid4(),
-                    feature_id=feature,
-                    raw_phrase_encrypted=self._cipher.encrypt(item.text),
-                    presence="present",
-                    confirmed=False,
-                    observation_version=version,
-                    created_at=stamp,
-                    rule_bundle_id=self._bundle.bundle_id,
-                    modifiers={
-                        "span": [item.start, item.end],
-                        "experiencer": item.experiencer,
-                        "extractor": "word-matcher",
-                    },
-                    supersedes=prior.observation_id if prior else None,
-                )
-            )
-        return rows

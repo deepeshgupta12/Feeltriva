@@ -12,7 +12,7 @@ import { CONSENT_VERSION } from '@/config/consent';
 import { SAMPLE_FEATURES, SAMPLE_INTAKE_TEXT, SAMPLE_QUESTIONS } from '@/fixtures/sampleContent';
 import type { ScenarioId } from '@/fixtures/scenarios';
 
-import { AssessmentController, CONFLICT_MESSAGE, WORDS_ONLY_NOTICE } from './AssessmentController';
+import { AssessmentController, CONFLICT_MESSAGE, INCOMPLETE_NOTICE, WORDS_ONLY_NOTICE } from './AssessmentController';
 import {
   currentObservations,
   groupObservations,
@@ -647,6 +647,19 @@ describe('a message read without the language model (BUG-077, E194)', () => {
     expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
     expect(await controller.answerQuestion('no', 'No')).toBe(true);
     expect(controller.getSnapshot().transcript.some((entry) => entry.text === WORDS_ONLY_NOTICE)).toBe(true);
+  });
+
+  it('says a reassessment is incomplete when the service could not read an earlier message again (E197)', async () => {
+    class Incomplete extends MockAssessmentService {
+      override async submitObservations(...args: Parameters<MockAssessmentService['submitObservations']>) {
+        return { ...(await super.submitObservations(...args)), reading: 'incomplete' as const };
+      }
+    }
+    const mock = new Incomplete({ latencyMs: 0, scenario: 'normal' });
+    const session = await mock.startSession({ consent_version: CONSENT_VERSION });
+    const controller = new AssessmentController(mock, session.session_id, session);
+    expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
+    expect(controller.getSnapshot().transcript.some((entry) => entry.text === INCOMPLETE_NOTICE)).toBe(true);
   });
 
   it('says nothing of the kind when the model read the message', async () => {

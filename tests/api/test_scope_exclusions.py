@@ -51,3 +51,38 @@ def test_every_explanation_keeps_the_emergency_guidance():
     assert {r.rule_id for r in SCOPE_RULES} == {"scope.under_18", "scope.someone_else", "scope.pregnancy"}
     for text in TEXTS.values():
         assert "112" in text and "14416" in text
+
+
+def test_an_excluded_persons_words_reach_no_model_and_no_learning_copy(container, settings, api: Api, owner_db):
+    """E197, the owner's finding: excluded people produced learning records and their messages reached the extractor."""
+    import dataclasses
+    import uuid
+
+    from feeltriva_api.main import create_app
+    from feeltriva_api.models import LearningEvent
+    from feeltriva_api.service import AssessmentService
+    from sqlalchemy import func, select
+    from starlette.testclient import TestClient
+
+    from tests.api.test_urgency_without_model import NotAsked
+
+    service = AssessmentService(db=container.db, store=container.conversations, settings=settings,
+                                cipher=container.assessments._cipher, bundle=container.bundle, extractor=NotAsked(),
+                                candidates=container.assessments._candidates, evidence=container.assessments._evidence,
+                                explainer=None, ordering=None)  # fmt: skip
+    caller = Api(TestClient(create_app(settings, dataclasses.replace(container, assessments=service)),
+                            raise_server_exceptions=False), subject=api.subject)  # fmt: skip
+
+    def learned() -> int:
+        with owner_db.transaction(None, role="migration") as tx:  # the application may only add to it
+            return tx.scalar(select(func.count()).select_from(LearningEvent)) or 0
+
+    before = learned()
+    sid = caller.start({"for_someone_else": True}).json()["session_id"]
+    plain = caller.text(sid, 0, "My mother has had a cough for a week.")
+    assert plain.status_code == 200 and plain.json()["state"] == "out_of_scope"  # the model was not asked
+    urgent = caller.text(sid, plain.json()["observation_version"], "I have the escalation marker")
+    assert urgent.json()["state"] == "urgent_handoff"
+    assert learned() == before
+    kept = container.conversations.transcript(f"dev:{api.subject}", uuid.UUID(sid))
+    assert [m for m in kept if m.role == "user"] == []  # their words are not kept, only what screening needs

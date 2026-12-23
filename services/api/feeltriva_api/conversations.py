@@ -222,6 +222,10 @@ class ConversationStore(Protocol):
         someone else's. The three are not told apart."""
         ...
 
+    def transcript(self, owner: str, session_id: uuid.UUID) -> list[StoredMessage]:
+        """The conversation's messages, oldest first (BUG-089, E197: a message read by words only is read again)."""
+        ...
+
     def commit(
         self, session: StoredSession, expected_version: int, change: Change, replay: Replay | None = None
     ) -> bool:

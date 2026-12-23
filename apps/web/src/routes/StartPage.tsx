@@ -129,6 +129,8 @@ export function StartPage() {
   const [submitError, setSubmitError] = useState<ApiError | null>(null);
   // A session created by an earlier attempt is reused on retry instead of creating another.
   const createdController = useRef<AssessmentController | null>(null);
+  // E197: the context a created session was made with; a retry after changing it starts a new session.
+  const createdFor = useRef<string | null>(null);
 
   const unsupportedScope = subject === 'self_minor' || subject === 'someone_else';
 
@@ -237,9 +239,10 @@ export function StartPage() {
     setSubmitError(null);
     setSubmitting(true);
     try {
-      let controller = createdController.current;
+      const demographics = buildDemographics();
+      const context = JSON.stringify(demographics ?? {});
+      let controller = createdFor.current === context ? createdController.current : null;
       if (!controller) {
-        const demographics = buildDemographics();
         const session = await assessment.startSession({
           // The version of the terms that were on screen when the box was ticked, and the separate choice.
           consent_version: currentTerms.version,
@@ -250,6 +253,7 @@ export function StartPage() {
         });
         controller = registry.create(session, { listed: historyEnabled });
         createdController.current = controller;
+        createdFor.current = context;
       }
       const accepted = await controller.sendText(trimmed);
       const state = controller.getSnapshot();
