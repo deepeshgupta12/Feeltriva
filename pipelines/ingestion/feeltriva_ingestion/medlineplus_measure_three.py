@@ -373,7 +373,7 @@ PASSAGES_READ = (
 
 def agreement(quoted: str, pages: str, label: str, citations: list[dict[str, Any]] | None) -> dict[str, bool]:
     """The reviewer's passages and pages against a reading's passages, by `PASSAGE_COLUMNS`."""
-    quotes = [f" {_words(q)} " for q in quoted.split(" || ") if _words(q)]
+    quotes = [f" {_words(q)} " for q in parts(quoted) if _words(q)]
     stated = [c for c in citations or [] if c["stance"] in STANCES]
     alone = [f" {_words(c['passage'])} " for c in stated]
     led = [f" {_words(c.get('lead', '') + ' ' + c['passage'])} " for c in stated]
@@ -382,7 +382,7 @@ def agreement(quoted: str, pages: str, label: str, citations: list[dict[str, Any
              "led": bool(quotes) and all(any(q in a for a in alone + led) for q in quotes)}  # fmt: skip
     matched = [c for c, a, x in zip(stated, alone, led, strict=True)
                if any(q in a or q in x or (a.strip() and a in q) for q in quotes)]  # fmt: skip
-    given = {u.rstrip("/.,;)").lower() for u in re.findall(r"https?://[^\s|]+", pages)}
+    given = {u.rstrip("/.,;)").lower() for p in parts(pages) for u in re.findall(r"https?://[^\s|]+", p)}
     return dict(zip(PASSAGE_COLUMNS, (one["alone"], one["led"], every["alone"], every["led"],
                                       bool(matched) and not one["led"], not matched,
                                       bool(given) and given <= {c["url"].rstrip("/").lower() for c in stated},
@@ -398,6 +398,15 @@ def reviewer_pages() -> dict[str, str]:
 
     text = frozen(LABELS, LABELS_SHA256).decode("utf-8-sig")
     return {x["Review ID"]: x["Its page"] for x in csv.DictReader(io.StringIO(text))}
+
+
+SEPARATOR = re.compile(r"\s*\|\|\s*")
+
+
+def parts(cell: str) -> list[str]:
+    """The passages, or the pages, of one cell, separated by `||` with or without spaces: the one reading of the
+    separator for the import of the reviewers' files and for every measurement (E191)."""
+    return [p.strip() for p in SEPARATOR.split(cell or "") if p.strip()]
 
 
 if __name__ == "__main__":

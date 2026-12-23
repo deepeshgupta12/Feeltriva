@@ -25,6 +25,7 @@ import csv
 import hashlib
 import io
 import json
+import random
 import re
 from collections import Counter
 from datetime import UTC, date, datetime
@@ -84,11 +85,11 @@ def addresses(cell: str) -> list[str]:
 
 def _filled(row: dict[str, str], pages: dict[str, str]) -> list[str]:
     from .medlineplus_measure import LABEL_WORDS
+    from .medlineplus_measure_three import parts
 
     label, passage, page, notes = (_cell(row[c]).strip() for c in FILLED[:4])
     out = [] if label in LABEL_WORDS else [f"the label {label!r} is not one of the six"]
-    quotes = [q for q in re.split(r"\s*\|\|\s*", passage) if q.strip()]
-    where = [w for w in re.split(r"\s*\|\|\s*", page) if w.strip()]
+    quotes, where = parts(passage), parts(page)
     if label == "No evidence found":
         if passage or page:
             out.append("No evidence found has no passage and no page (say in Notes where you looked)")
@@ -220,7 +221,8 @@ def kappa(a: list[Any], b: list[Any]) -> float | None:
 def joined(key_rows: list[dict[str, Any]], primary: dict[str, dict[str, str]]) -> list[dict[str, Any]]:
     """One row per drawn relationship: the primary label, its passages and pages, the draw, the four readings."""
     return [{"review_id": k["review_id"], "population": k["population"], "stratum": k["stratum"],
-             "probability": k["probability"], "says": primary[k["review_id"]]["The proposal reads"],
+             "probability": k["probability"], "relation": k["relation"],
+             "says": primary[k["review_id"]]["The proposal reads"],
              "label": primary[k["review_id"]]["Your label"].strip(),
              "passages": _cell(primary[k["review_id"]]["The passage your label rests on"]),
              "pages": _cell(primary[k["review_id"]]["Its page"]), **k["readings"]}
@@ -228,17 +230,22 @@ def joined(key_rows: list[dict[str, Any]], primary: dict[str, dict[str, str]]) -
 
 
 def _measures(rows: list[dict[str, Any]], weights: dict[str, float]) -> list[str]:
-    from .medlineplus_measure import TASKS, _pct, interval, scores
+    from .medlineplus_measure import TASKS, _pct, scores
 
-    lines = ["| Version | Task | Precision (said) | Recall (true) | F1 | Weighted precision (95 %) | Weighted recall "
+    lines = ["Intervals: 95 %, a stratified bootstrap of the sampled strata; a stratum reviewed in full (inclusion "
+             "probability 1) is held fixed, and a population reviewed in full is a census, with no sampling interval "
+             "(E191).", "", "| Version | Task | Precision (said) | Recall (true) | F1 | Weighted precision (95 %) | Weighted recall "
              "(95 %) | Weighted F1 (95 %) |", "|---|---|---|---|---|---|---|---|"]  # fmt: skip
+    census = all(r["probability"] == 1.0 for r in rows)
     for c in CONFIGS:
         for task in TASKS:
             s, w = scores(rows, task, c), scores(rows, task, c, weights)
             cell = {}
             for m in ("precision", "recall", "f1"):
-                ci = interval(rows, task, c, weights, m) if w[m] is not None else None
-                cell[m] = _pct(w[m]) + (f" ({_pct(ci[0])} – {_pct(ci[1])})" if ci else "")
+                ci = _interval(rows, task, c, weights, m) if w[m] is not None else None
+                cell[m] = _pct(w[m]) + (
+                    f" ({_pct(ci[0])} – {_pct(ci[1])})" if ci else " (census)" if census and w[m] is not None else ""
+                )
             lines.append(f"| {c} | {task} | {_pct(s['precision'])} ({s['said']}) | {_pct(s['recall'])} ({s['true']}) | "
                          f"{_pct(s['f1'])} | {cell['precision']} | {cell['recall']} | {cell['f1']} |")  # fmt: skip
     return lines
@@ -282,7 +289,13 @@ def _errors(rows: list[dict[str, Any]]) -> list[str]:
                 if truth != said:
                     lines.append(f"- {c}, {task}: {'FP' if said else 'FN'} {r['review_id']} {r['says']}: label "
                                  f"{r['label']}, read {r[c].replace('_', ' ')}")  # fmt: skip
-    return lines or ["- none"]
+    evidence = TASKS["evidence detection"]
+    missed = Counter((c, r["relation"]) for c in CONFIGS for r in rows
+                     if r["label"] in evidence[0] and r[c] not in evidence[1])  # fmt: skip
+    table = ["", "Missed, by proposed relation (labelled with evidence, read without; E191):", "",
+             "| Version | Proposed relation | Missed |", "|---|---|---|"]  # fmt: skip
+    table += [f"| {c} | {rel.replace('_', ' ')} | {n} |" for (c, rel), n in sorted(missed.items())] or ["| — | — | 0 |"]
+    return [*(lines or ["- none"]), *table]
 
 
 def _agreement(rows: list[dict[str, Any]], secondary: dict[str, dict[str, str]]) -> list[str]:
@@ -405,6 +418,31 @@ def measure_command(report: Path | None) -> int:
         print(f"written: {report}")
     print("nothing was sent and nothing was changed")
     return 0
+
+
+def _interval(rows: list[dict[str, Any]], task: str, config: str, weights: dict[str, float], measure: str
+              ) -> tuple[float, float] | None:  # fmt: skip
+    """E191: a 95 % interval by the stratified bootstrap of E181, the strata reviewed in full held fixed; None for a
+    census (every stratum reviewed in full) or when fewer than 90 % of the draws give a value."""
+    from .medlineplus_measure import DRAWS, SEED, scores
+
+    fixed = [r for r in rows if r["probability"] == 1.0]
+    strata: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        if r["probability"] < 1.0:
+            strata.setdefault(r["stratum"], []).append(r)
+    if not strata:
+        return None
+    rng = random.Random(SEED)
+    found = []
+    for _ in range(DRAWS):
+        value = scores(fixed + [rng.choice(g) for g in strata.values() for _ in g], task, config, weights)[measure]
+        if value is not None:
+            found.append(value)
+    if len(found) < DRAWS * 0.9:
+        return None
+    found.sort()
+    return found[int(0.025 * len(found))], found[int(0.975 * len(found)) - 1]
 
 
 if __name__ == "__main__":

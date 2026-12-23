@@ -11258,3 +11258,42 @@ only); `accepted`, `_package`, `evaluate`, `_agreement` inside the module.
 counted; counts by group and packages holding only the sheet, instructions and source, a second run refused), and in
 `tests/unit/test_medlineplus_independent.py` 2 new, failing before the change (the HPO review received and frozen apart;
 a population without rows not reported and agreement only where both labelled). `ruff check .` clean; mypy no issues (138 files). SQLite suite 791 passed, 137 skipped, 4 expected failures (4 min 28 s). PostgreSQL, Cassandra and the identity provider 926 passed, 2 skipped, 4 expected failures (11 min 9 s); full output saved. `detect_changes` MEDIUM: 2 flows, both of the evaluation's `main` through `pairs` and `mondo`, the two functions given parameters; `report`, `_cell` and `kappa` were listed although `git diff` has no hunk in them (lines shifted).
+
+### E2E1g3d2d3 — Two measurement corrections; the track parked (E191)
+
+**Why.** The owner's acceptance of E2E1g3d2d, subject to two corrections; the indexed commit before it is `9a126e1`.
+
+**Bugs.**
+- **BUG-074** (found by the owner): the quotation separator was read two ways: `_filled()` split on `||` with or
+  without spaces, `agreement()` only on ` || `, so "A.||B." was two quotations at import and one in the measurement.
+  Fixed: one `parts()` for both, and for the page cells in `agreement()`.
+- **BUG-075** (found by the owner): the independent measurement bootstrapped every stratum, including those reviewed in
+  full, so the census of 92 shared-term relationships got a sampling interval it cannot have. Fixed: `_interval()`
+  holds every stratum with inclusion probability 1 fixed and resamples only the sampled strata; a census gets no
+  interval and is marked "census". The frozen reports keep the E181 `interval()`.
+
+**Also.** The measurement now counts, per version and population, the relationships labelled with evidence and read
+without, by proposed relation ("missed relationship categories" of E191).
+
+**Tests first.** Three regression tests (one parser; no interval for a census and a fixed census stratum in a sampled
+population; missed by relation) failed on `9a126e1` (3 failed, 9 passed), then passed; two older fixtures gained the
+`relation` every key row has. A dry run on the real keys and batches with invented labels in memory: the shared-term
+population shows its values as a census with no interval, the three sampled populations keep theirs, four
+missed-by-relation tables. The rules-3.1 report re-run byte for byte (no first-review cell writes the double bar without spaces).
+
+**Impact.** `agreement` LOW (the rules-3.1 report and `evaluate`), `_filled`, `_measures`, `_errors`, `joined` LOW
+(callers inside the module).
+
+**Tests.** `ruff check .` clean; mypy no issues (138 files). SQLite suite 794 passed, 137 skipped, 4 expected failures (4 min 44 s). PostgreSQL, Cassandra and the identity provider 928 passed, 1 failed, 2 skipped, 4 expected failures (12 min 58 s): the failure is BUG-076 (below), unrelated to this change, fixed in its own commit and the test then passing on PostgreSQL and SQLite. `detect_changes` MEDIUM: 2 flows of `evaluate`, through `_measures` and `agreement`, the functions changed; `_confusion` and `_agreement` were listed although unchanged here (lines shifted).
+
+**The track parked.** From this commit the relationship-evidence track waits for the labels (E2E1g3d2 in the plan):
+nothing on it is developed until the four packages come back, are accepted and frozen, and are measured.
+
+### BUG-076 — a review test stopped finding its own rows on the shared PostgreSQL test database
+
+**Found** in the PostgreSQL run of E2E1g3d2d3: `test_follow_up_questions_and_sets_of_rules_are_listed_and_decided_like_any_other_row`
+failed (`assert [] == [...]`). **Cause:** the test adds two follow-up questions and looks for them in the first page of
+200; the shared test database keeps every earlier run's rows (251 questions, 246 of them this test's), so its own rows
+were no longer on the first page. Not a fault of the service. **Fixed:** the test reads every page (`every()`), for the
+pending and the approved lists. Impact: the test function, no callers, LOW. Verified: `tests/api/test_review_bulk.py` 6
+passed on PostgreSQL and on SQLite.

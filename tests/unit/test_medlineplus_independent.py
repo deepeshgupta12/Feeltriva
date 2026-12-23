@@ -151,7 +151,7 @@ def test_the_populations_are_measured_apart_with_passages_errors_and_agreement()
         label = "Directly supported" if (n < 10 or 12 <= n < 15) else "No evidence found"
         rid = f"V{n:03d}"
         keys.append({"review_id": rid, "population": population, "stratum": "s" if n % 2 else "t",
-                     "probability": 0.5 if n % 2 else 1.0, "readings": dict.fromkeys(CONFIGS, read)})  # fmt: skip
+                     "probability": 0.5 if n % 2 else 1.0, "relation": "subtype_of", "readings": dict.fromkeys(CONFIGS, read)})  # fmt: skip
         primary[rid] = {"The proposal reads": f"gamma{n} is a subtype of delta", "Your label": label,
                         "The passage your label rests on": "Gamma is a type of delta." if label != "No evidence found" else "",
                         "Its page": "https://example.org/delta" if label != "No evidence found" else "",
@@ -298,7 +298,7 @@ def test_e2e1g3d2d2_a_population_without_rows_is_not_reported_and_agreement_need
     keys, primary, cited = [], {}, {}
     for n, population in enumerate(["existing", "HPO shared term", "HPO shared term"]):
         rid = f"V{n}"
-        keys.append({"review_id": rid, "population": population, "stratum": "s", "probability": 1.0,
+        keys.append({"review_id": rid, "population": population, "stratum": "s", "probability": 1.0, "relation": "subtype_of",
                      "readings": dict.fromkeys(CONFIGS, "no_evidence_found")})  # fmt: skip
         primary[rid] = {"The proposal reads": "x", "Your label": "No evidence found",
                         "The passage your label rests on": "", "Its page": ""}  # fmt: skip
@@ -308,3 +308,56 @@ def test_e2e1g3d2d2_a_population_without_rows_is_not_reported_and_agreement_need
     assert [x for x in lines if x.startswith("| HPO shared term | 1 |")] and not [
         x for x in lines if x.startswith("| existing |")
     ]
+
+
+def test_e2e1g3d2d3_one_parser_reads_the_separator_for_the_import_and_the_measurement():
+    """E191, the owner's verification: the import split passages on `||` with or without spaces, the measurement only
+    on ` || `, so "A.||B." was two quotations at import and one in the measurement."""
+    from feeltriva_ingestion.medlineplus_measure_three import agreement, parts
+
+    assert parts("Gamma is a type of delta.||Omega is rare. ||  Third ") == ["Gamma is a type of delta.", "Omega is rare.",
+                                                                          "Third"]  # fmt: skip
+    cites = [{"url": "https://example.org/delta", "passage": "Gamma is a type of delta.", "stance": "supports"},
+             {"url": "https://example.org/omega", "passage": "Omega is rare.", "stance": "supports"}]  # fmt: skip
+    found = agreement("Gamma is a type of delta.||Omega is rare.", "https://example.org/delta||https://example.org/omega",
+                      "Directly supported", cites)  # fmt: skip
+    assert found["Every quotation complete, passage alone"] and found["Every page given among the version's"]
+    sheet, pages = _sheet(_blank()), pages_of(TEXT)
+    rows = _labelled()
+    rows[0].update({"The passage your label rests on": "Gamma is a type of delta.||Omega is rare.",
+                    "Its page": "https://example.org/delta||https://example.org/omega"})  # fmt: skip
+    assert check(_sheet(rows), sheet, pages)[1] == []
+
+
+def _population(probabilities: list[float]) -> list[dict]:
+    from feeltriva_ingestion.medlineplus_evaluation import CONFIGS
+
+    return [{"review_id": f"V{n}", "stratum": "all" if p == 1.0 else "drawn", "probability": p, "relation": "subtype_of",
+             "label": "Directly supported" if n % 3 else "No evidence found", "says": f"x{n}",
+             **dict.fromkeys(CONFIGS, "directly_supported")} for n, p in enumerate(probabilities)]  # fmt: skip
+
+
+def test_e2e1g3d2d3_a_population_reviewed_in_full_has_no_sampling_interval():
+    """E191, the owner's verification: the 92 shared-term relationships are a census, so a bootstrap interval is
+    inapplicable; in a sampled population the strata reviewed in full are held fixed."""
+    from feeltriva_ingestion.medlineplus_independent import _interval, _measures
+
+    census = _population([1.0] * 30)
+    lines = _measures(census, {"all": 1.0})
+    assert all("–" not in x for x in lines[2:]) and any("census" in x for x in lines)
+    assert not any("unavailable (census)" in x for x in lines)
+    assert _interval(census, "direct relationship identification", "rules-3.1", {"all": 1.0}, "precision") is None
+    mixed = _population([1.0] * 12 + [0.5] * 18)
+    found = _interval(mixed, "direct relationship identification", "rules-3.1", {"all": 1.0, "drawn": 2.0}, "precision")
+    assert found is not None and found[0] <= found[1]
+
+
+def test_e2e1g3d2d3_missed_relationships_are_counted_by_proposed_relation():
+    from feeltriva_ingestion.medlineplus_independent import _errors
+
+    rows = _population([1.0] * 3)
+    for r in rows:
+        r["rules-3.1"] = "no_evidence_found"
+    rows[2]["relation"] = "exact_synonym"
+    lines = _errors(rows)
+    assert "| rules-3.1 | subtype of | 1 |" in lines and "| rules-3.1 | exact synonym | 1 |" in lines
