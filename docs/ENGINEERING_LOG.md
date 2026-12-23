@@ -11493,3 +11493,15 @@ LOW.
 an excluded person still gets the urgent message; only "yes" to pregnancy excludes; every explanation keeps 112 and
 14416), failing at collection before; MCP 1 (exclusion and escalation over MCP); `test_sign_up.py` 1 (sign-up off);
 web: the excluded flow and the pregnancy question in `routes.test.tsx`, the flag in `selectors.test.ts`. `ruff check .` clean; mypy no issues (141 files). Web: type check and lint clean, 254 tests passed. SQLite suite 853 passed, 137 skipped, 5 expected failures (4 min 35 s); PostgreSQL, Cassandra and the identity provider 988 passed, 2 skipped, 5 expected failures (12 min 12 s). `detect_changes` HIGH: 14 flows, through the sign-in page, `sign_up`, the start page and the conversation page (changed) and through `_record` and `_token`, which `git diff` shows unchanged (lines shifted). **Found while preparing the demonstration:** in the real question order the four "where" questions were not reached in any of three simulated conversations (each ended after two yes/no questions): a question-quality point for milestone 4.
+
+### Consolidated demonstration after milestones 1A, 1B and 2
+
+`docs/review/milestone2_demonstration.md`, 11 screenshots in `docs/images/milestone2/`, recorded at `b521655` with the
+API restarted with Claude available, then unavailable (closed local port), then normally. All nine items shown.
+
+- **BUG-089** (open, safety; found in item 8): when the words alone meet an emergency rule, the model is not asked
+  (E194), so details only the model would capture are never recorded; "short of breath" was lost this way. When the
+  person then removes the sign behind the emergency, the re-screening sees too little: the conversation returned to
+  "clarifying" with no urgent message, where with the model's reading the breathlessness rule would still fire. Planned
+  fix, first in the next work: a conversation whose messages were read by words only has them read by the model, when
+  it is available, before a correction is screened again (and the reviewed vocabulary closes the gap without the model).
