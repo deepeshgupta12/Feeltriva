@@ -122,9 +122,13 @@ def test_an_explanation_led_astray_leaves_the_reviewed_text(settings, db, api: A
 
 
 def test_an_outage_saves_nothing_and_concludes_nothing(settings, db, api: Api):
+    """Without a warning sign, an outage saves nothing and concludes nothing. With one, BUG-077 (E194): the words are
+    screened without the model, and the urgent finding is stored and shown (tests/api/test_urgency_without_model.py)."""
     served = _with(settings, db, api, Obeying(fail=True))
     sid = api.start({"age_years": 30}).json()["session_id"]
-    r = served.text(sid, 0, "I have an escalation marker.")
+    r = served.text(sid, 0, "I have alpha.")
     assert (r.status_code, r.json()["code"]) == (503, "extraction_unavailable")
     session = api.get(sid).json()
     assert (session["observation_version"], session["observations"]) == (0, [])
+    urgent = served.text(sid, 0, "I have an escalation marker.")
+    assert (urgent.status_code, urgent.json()["state"], urgent.json()["reading"]) == (200, "urgent_handoff", "words")

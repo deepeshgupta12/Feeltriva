@@ -11363,3 +11363,45 @@ sick to your stomach?". The API restarted on it.
 **E2E1g4, source requirements.** Read-only: the MedlinePlus file of 2026-12-19 matches, by exact name, 11 of the 80
 conditions without a description and 268 of the 750 suggestible ones. Stopped for the owner's decisions on a further
 source and on the scope.
+
+### Milestone 1 — BUG-077: urgency screening independent of the language model (E194)
+
+**Why.** The owner's decisions of 2026-12-23 (E194), milestone 1, with P3 prepared in parallel; the indexed commit
+before it is `2939fdc`. The owner reproduced BUG-077 for all 20 rules and found the outage screen's claim (BUG-085).
+
+**Bugs.**
+- **BUG-077** (critical, found in the walkthrough, reproduced by the owner): `submit_observations` asked the model
+  first and turned any `ExtractionError` into a 503 before the word matcher, which needs no model, had read the
+  message, so warning signs written during an outage got no urgent message. A free-text answer whose place could not be
+  read was refused the same way, and its words were never screened. **Fixed** in `service_intake.py`: `_said()` (the
+  matcher's findings) runs first; `_emergency_in()` screens the known details with those findings and, when an
+  emergency rule fires, the model is not asked; otherwise the model reads the message and on any failure the matcher's
+  findings are screened: an urgent final state is stored and returned with `reading: "words"`, anything else is refused
+  with 503 and nothing saved, as before. `submit_answer` screens the words of a free-text answer (`_word_rows()`) and
+  keeps an urgent finding when the place cannot be read. The learning copy keeps no text without the model's redaction.
+- **BUG-085** (found by the owner): the outage screen said "Your details are saved" while the service said nothing was
+  saved. **Fixed** in `errorCopy.ts`: the wording follows the service's error code (nothing saved for an unread
+  message or answer; details saved for a result that could not be made; no claim otherwise), and every outage shows the
+  terms' approved sentence "If you think you may be seriously ill or in danger, do not wait for this check: contact a
+  doctor or your local emergency service now." The result page's outage panel shows it too.
+- Record faults (found by the owner): P1's status had been written onto the priority table's P1 row (my status
+  update matched the first row starting `| P1 |`); restored. The readiness dashboard now says the 167 not suggestible
+  (87 and 80) are outside the 750, and that the classifier can reorder 23 of 750 (3.07 %).
+
+**Also.** The contract (`packages/contracts/openapi.json`) gains `reading` on the session (an addition); the web types
+regenerated (`pnpm gen:api`); the controller adds the notice `WORDS_ONLY_NOTICE` when a message was read by words
+only. P3: `docs/review/clinical_review_package.md`.
+
+**Impact.** `submit_observations`, `submit_answer` LOW in the graph (one REST caller each); the MCP tools call the same
+methods (read in `services/mcp/feeltriva_mcp/server.py`) and pass `ApiError` through, so they were tested apart.
+`errorCopy` CRITICAL (9 direct callers, every page that shows an error: StartPage, AssessPage, ResultsPage, SummaryPage,
+HistoryPage, SessionGate, ContextPanel; none in the review workspace): its interface is unchanged and only a 503's words
+change; the web suite covers them. The impact analysis of `errorCopy` was run after the edit instead of before it, a
+breach of the process noted here. `sendText` HIGH (AssessPage, StartPage, the demo flows): one notice added when the
+service says `reading: "words"`, which the demo's mock never says.
+
+**Tests first.** `tests/api/test_urgency_without_model.py` (18): written before the change, 14 failed on `2939fdc`, the
+4 that passed being behaviour already right (no warning sign, an empty reading, the classifier failing). After the
+change all pass, including every rule of the real serving bundle with the model down, by stored name and by everyday
+words. `tests/mcp/test_mcp_urgency_without_model.py` (1). Web: `errorCopy.test.ts` (3 new, failing before) and
+`assessmentFlows.test.ts` (2 new). `ruff check .` clean; mypy no issues (138 files). Web: type check and lint clean, 251 tests passed. SQLite suite 812 passed, 1 failed, 137 skipped, 4 expected failures; PostgreSQL, Cassandra and the identity provider 947 passed, 1 failed, 2 skipped, 4 expected failures (11 min 49 s). The one failure in both was `tests/api/test_adversarial.py::test_an_outage_saves_nothing_and_concludes_nothing`, which asserted the old behaviour this fix removes (an escalation marker written during an outage refused with nothing saved); changed to the behaviour E194 requires (a message without a warning sign still refused with nothing saved; one with a warning sign stored and urgent) and passing on SQLite and on PostgreSQL with Cassandra, with the two new files (29 passed). `detect_changes` LOW, no flow affected; `OPENING_PROMPT`, `DETAIL_MUTATIONS` and `MAX_CONSECUTIVE_QUESTION_CONFLICTS` listed although unchanged (lines shifted by the new notice). **Found while preparing the demonstration:** the word matcher alone reads "I have chest pain, I'm short of breath and I'm sweating" as chest pain and sweating (the heart-attack emergency), but "a heavy, crushing pain in the middle of my chest … short of breath" only as sweating: the vocabulary has "shortness of breath" and no form of a crushing chest pain. With the model down such wording is refused with the safety sentence, not screened. Reviewed everyday wordings for the rules' signs are the remedy (P2, a clinical-content decision), not a guess in code.

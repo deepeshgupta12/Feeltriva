@@ -1,0 +1,42 @@
+"""BUG-077 (E194): over MCP as over REST, a warning sign is screened when the language model fails, and a message
+without one is refused with the same code and words. Nothing is sent anywhere."""
+
+from __future__ import annotations
+
+import dataclasses
+
+from feeltriva_api.auth import ASSESSMENT_SCOPES, Principal
+from feeltriva_api.service import AssessmentService
+from feeltriva_clinical import load_fixture_bundle
+from feeltriva_mcp.server import build_server
+
+from tests.api.test_urgency_stands_alone import Untouchable
+from tests.api.test_urgency_without_model import MARKER, Down
+from tests.conftest import CONSENT
+from tests.mcp.test_mcp_parity import Mcp
+
+
+def _mcp_with_model_down(container, settings) -> Mcp:
+    bundle = load_fixture_bundle()
+    service = AssessmentService(
+        db=container.db, store=container.conversations, settings=settings, cipher=container.assessments._cipher,
+        bundle=bundle, extractor=Down(), candidates=Untouchable(), evidence=Untouchable(), explainer=Untouchable(),
+        ordering=Untouchable(),  # type: ignore[arg-type]
+    )  # fmt: skip
+    mcp = Mcp(container)
+    served = dataclasses.replace(container, bundle=bundle, assessments=service)
+    mcp.server = build_server(served, lambda: Principal(mcp.subject, frozenset(ASSESSMENT_SCOPES)))
+    return mcp
+
+
+def test_over_mcp_a_warning_sign_is_screened_and_a_plain_message_refused_when_the_model_is_down(container, settings):
+    mcp = _mcp_with_model_down(container, settings)
+    sid = mcp.call("start_assessment", consent_version=CONSENT)["session_id"]
+    session = mcp.call("submit_observations", session_id=sid, observation_version=0, text=MARKER)
+    assert (session["state"], session["observation_version"], session["reading"]) == ("urgent_handoff", 1, "words")
+    result = mcp.call("assess_session", session_id=sid, observation_version=1)
+    assert (result["status"], result["urgency"], result["candidates"]) == ("urgent_handoff", "urgent", [])
+    other = mcp.call("start_assessment", consent_version=CONSENT)["session_id"]
+    refused = mcp.error("submit_observations", session_id=other, observation_version=0, text="I have alpha")
+    assert refused["code"] == "extraction_unavailable" and refused["retryable"]
+    assert "Nothing was saved" in refused["message"]

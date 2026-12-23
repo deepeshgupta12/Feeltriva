@@ -12,7 +12,7 @@ import { CONSENT_VERSION } from '@/config/consent';
 import { SAMPLE_FEATURES, SAMPLE_INTAKE_TEXT, SAMPLE_QUESTIONS } from '@/fixtures/sampleContent';
 import type { ScenarioId } from '@/fixtures/scenarios';
 
-import { AssessmentController, CONFLICT_MESSAGE } from './AssessmentController';
+import { AssessmentController, CONFLICT_MESSAGE, WORDS_ONLY_NOTICE } from './AssessmentController';
 import {
   currentObservations,
   groupObservations,
@@ -617,5 +617,26 @@ describe('the reply to a message (M5.8)', () => {
     expect(acknowledgements(controller)).toEqual([
       'Thanks. Please check what I understood under “What you’ve shared” and correct anything that isn’t right.',
     ]);
+  });
+});
+
+describe('a message read without the language model (BUG-077, E194)', () => {
+  it('tells the person that their words were matched only and details may be missing', async () => {
+    class ReadByWords extends MockAssessmentService {
+      override async submitObservations(...args: Parameters<MockAssessmentService['submitObservations']>) {
+        return { ...(await super.submitObservations(...args)), reading: 'words' as const };
+      }
+    }
+    const mock = new ReadByWords({ latencyMs: 0, scenario: 'urgent' });
+    const session = await mock.startSession({ consent_version: CONSENT_VERSION });
+    const controller = new AssessmentController(mock, session.session_id, session);
+    expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
+    const notices = controller.getSnapshot().transcript.filter((entry) => entry.role === 'notice');
+    expect(notices.map((entry) => entry.text)).toContain(WORDS_ONLY_NOTICE);
+  });
+
+  it('says nothing of the kind when the model read the message', async () => {
+    const { controller } = await startWithIntake('normal');
+    expect(controller.getSnapshot().transcript.some((entry) => entry.text === WORDS_ONLY_NOTICE)).toBe(false);
   });
 });

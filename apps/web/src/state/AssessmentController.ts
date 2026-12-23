@@ -31,7 +31,7 @@ export type LoadStatus = 'idle' | 'loading' | 'ready' | 'not_found' | 'expired' 
 export interface TranscriptEntry {
   id: string;
   role: 'assistant' | 'user' | 'notice';
-  kind: 'prompt' | 'acknowledgement' | 'question' | 'text' | 'answer' | 'revision' | 'conflict';
+  kind: 'prompt' | 'acknowledgement' | 'question' | 'text' | 'answer' | 'revision' | 'conflict' | 'reading';
   text: string;
 }
 
@@ -82,6 +82,11 @@ export interface AssessmentViewState {
   failure: OperationFailure | null;
   deletion: DeletionReceipt | null;
 }
+
+// BUG-077 (E194): said when the service read a message by matching its words alone (the language model was
+// unavailable, or not waited for because the words met an emergency rule).
+export const WORDS_ONLY_NOTICE =
+  'The language assistant was not used for this message, so it was read by matching its words only. Some details may be missing: please check what you’ve shared.';
 
 export const CONFLICT_MESSAGE = 'Your details changed. Refreshing this assessment…';
 export const OPENING_PROMPT = 'What have you been feeling?';
@@ -312,6 +317,7 @@ export class AssessmentController {
       this.pushEntry('user', 'text', trimmed);
       this.patch({ draftText: '', conflict: null });
       this.applySession(next);
+      if (next.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
       const needsConfirmation = currentObservations(next).some((observation) => !observation.confirmed);
       // The service's reply when it gives one (M5.8): what it understood, checked before it was sent.
       this.pushEntry(

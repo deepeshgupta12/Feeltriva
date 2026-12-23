@@ -14,7 +14,7 @@ import { StatusPanel } from '@/components/StatusPanel';
 import { Button, ButtonLink } from '@/components/ui/Button';
 import { Sheet } from '@/components/ui/Sheet';
 import { SampleTag, StatusBadge } from '@/components/ui/StatusBadge';
-import { errorCopy, errorReference } from '@/lib/errorCopy';
+import { errorCopy, errorReference, SAFETY } from '@/lib/errorCopy';
 import { useBottomBarClearance } from '@/lib/useBottomBarClearance';
 import type { AssessmentController, AssessmentViewState } from '@/state/AssessmentController';
 import { useAssessment, useOnlineStatus, usePageMeta } from '@/state/hooks';
@@ -513,6 +513,7 @@ function ConversationBody({
       >
         <p>The assessment service is unavailable right now. No result has been produced and none is being guessed.</p>
         <p>Your details are saved. You can try again, or use the summary of what you shared.</p>
+        <p>{SAFETY}</p>
       </StatusPanel>
     );
   }

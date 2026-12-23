@@ -11,6 +11,7 @@ from feeltriva_clinical import (
     PREFER_NOT_TO_ANSWER,
     AnswerOutcome,
     AnswerValidationError,
+    Facts,
     interpret_answer,
     next_question,
     screen,
@@ -100,18 +101,18 @@ class IntakeOperations(ServiceCore):
             new_rows: list[StoredObservation] = []
             version = payload.observation_version + 1
             stamp = self._now()
+            extraction, failure = None, None
             if payload.text is not None:
-                try:
-                    extraction = self._extractor.extract(payload.text, self._vocabulary)
-                except ExtractionError as exc:
-                    # Nothing is stored; the client keeps the text and may retry. A failed
-                    # extraction is never treated as "no symptoms".
-                    raise ApiError(
-                        503,
-                        "extraction_unavailable",
-                        "We couldn't process your message. Nothing was saved; please try again.",
-                        retryable=True,
-                    ) from exc
+                # BUG-077 (E194): the word matcher (no model, nothing sent) reads the message first. What it finds
+                # that meets an emergency rule is shown without waiting for the model; otherwise the model reads the
+                # message and may add details. A failed model is never "no symptoms": the matcher's findings are
+                # screened below, and the message is refused, with nothing saved, only when nothing urgent is found.
+                matched = self._said(payload.text)
+                if not self._emergency_in(current, matched, session.demographics):
+                    try:
+                        extraction = self._extractor.extract(payload.text, self._vocabulary)
+                    except ExtractionError as exc:
+                        failure = exc
                 message = StoredMessage(
                     message_id=uuid.uuid4(),
                     role="user",
@@ -119,15 +120,10 @@ class IntakeOperations(ServiceCore):
                     created_at=stamp,
                 )
                 change.messages.append(message)
-                # M5.4 (E149): the urgency check never rests on the model alone. The word matcher (no model, nothing
-                # sent) reads the message too; an item it finds stated as present is marked so that the check counts
-                # it as present until the person confirms or corrects it, and one the model left out is added.
-                matched = {
-                    o.feature_id: o
-                    for o in MockExtractor().extract(payload.text, self._matcher_vocabulary).observations
-                    if o.feature_id and o.presence == "present"
-                }
-                items = list(extraction.observations)
+                # M5.4 (E149): the urgency check never rests on the model alone. An item the word matcher finds stated
+                # as present is marked so that the check counts it as present until the person confirms or corrects
+                # it, and one the model left out is added.
+                items = list(extraction.observations) if extraction else []
                 from_model = {item.feature_id for item in items}
                 items += [o for feature, o in matched.items() if feature not in from_model]
                 for item in items:
@@ -152,7 +148,7 @@ class IntakeOperations(ServiceCore):
                                 "span": [item.start, item.end],
                                 "experiencer": item.experiencer,
                                 "extractor": extraction.extractor_version
-                                if item.feature_id in from_model
+                                if extraction and item.feature_id in from_model
                                 else "word-matcher",
                                 **(
                                     {"matcher": "present"}
@@ -227,9 +223,19 @@ class IntakeOperations(ServiceCore):
             session.state = self._state_after_change(
                 session.state, self._facts(current, session.demographics, confirmed_only=False)
             )
+            if failure is not None and session.state != "urgent_handoff":
+                # Nothing is stored; the client keeps the text and may retry.
+                raise ApiError(
+                    503,
+                    "extraction_unavailable",
+                    "We couldn't process your message. Nothing was saved; please try again.",
+                    retryable=True,
+                ) from failure
             body = self._session_out(session, current)
+            if payload.text is not None and extraction is None:
+                body["reading"] = "words"  # read by the word matcher alone: the person is told (E194)
             replied = None
-            if payload.text is not None and session.state != "urgent_handoff":
+            if payload.text is not None and extraction is not None and session.state != "urgent_handoff":
                 # M5.8 (E152): the model's reply when it passes the check, else a sentence made from what was found.
                 # None in an urgent state: the reviewed urgent message stands alone. The reply is not stored apart
                 # from the encrypted answer kept for a retry.
@@ -275,7 +281,7 @@ class IntakeOperations(ServiceCore):
                 if row.feature_id
             ]
             if payload.text is not None:
-                text = checked_redaction(payload.text, extraction.redacted)
+                text = checked_redaction(payload.text, extraction.redacted if extraction else None)
                 self._learn(session, "message", {"text": text, "details": details})
             else:
                 self._learn(session, "details", {"details": details})
@@ -321,13 +327,22 @@ class IntakeOperations(ServiceCore):
                 )
             except AnswerValidationError as exc:
                 raise ApiError(422, "invalid_answer", f"The answer is not valid for this question: {exc}.") from exc
+            # BUG-077 (E194): words written in a free-text answer are screened as a message is, whatever reads them.
+            said = self._said(outcome.raw_phrase) if outcome.raw_phrase else {}
+            unread: ApiError | None = None
             if outcome.raw_phrase and place_answers.asks_where(question.answer_schema):  # E2E1f3b: where, in words
-                outcome = place_answers.read(
-                    self._extractor, question.answer_schema, question.option_presence, outcome.raw_phrase
-                )
+                try:
+                    outcome = place_answers.read(
+                        self._extractor, question.answer_schema, question.option_presence, outcome.raw_phrase
+                    )
+                except ApiError as exc:
+                    if exc.status != 503 or not said:
+                        raise
+                    unread = exc  # the place could not be read; an urgent sign in the words still counts
             version, stamp = payload.observation_version + 1, self._now()
-            change = Change(
-                answers=[
+            change = Change()
+            if unread is None:
+                change.answers.append(
                     StoredAnswer(
                         answer_id=uuid.uuid4(),
                         question_id=question.question_id,
@@ -336,9 +351,8 @@ class IntakeOperations(ServiceCore):
                         created_at=stamp,
                         rule_bundle_id=self._bundle.bundle_id,
                     )
-                ]
-            )
-            if question.stores == "context":
+                )
+            if unread is None and question.stores == "context":
                 # Kept with the session's context, apart from the observations and from the self-described gender.
                 kept = dict((session.demographics or {}).get(CONTEXT) or {})
                 kept[question.feature_id] = {
@@ -349,7 +363,7 @@ class IntakeOperations(ServiceCore):
                     "observation_version": version,
                 }
                 session.demographics = {**(session.demographics or {}), CONTEXT: kept}
-            else:
+            elif unread is None:
                 prior = next((o for o in current if o.feature_id == question.feature_id), None)
                 change.observations.append(
                     StoredObservation(
@@ -366,12 +380,15 @@ class IntakeOperations(ServiceCore):
                         rule_bundle_id=self._bundle.bundle_id,
                     )
                 )
+            change.observations += self._word_rows(said, current, version, stamp, skip=question.feature_id)
             conversation.observations.extend(change.observations)
             current = conversation.current()
             session.observation_version = version
             session.state = self._state_after_change(
                 session.state, self._facts(current, session.demographics, confirmed_only=False)
             )
+            if unread is not None and session.state != "urgent_handoff":
+                raise unread  # nothing urgent in the words: nothing is stored, as before
             body = self._session_out(session, current)
             self._commit(session, payload.observation_version, change, seal(body))
             self._audit(
@@ -420,3 +437,54 @@ class IntakeOperations(ServiceCore):
                 observation_version=session.observation_version,
             )
         )
+
+    # ---- BUG-077 (E194): the word matcher's reading, screened whatever the model does ------------------------------
+    def _said(self, text: str) -> dict[str, Any]:
+        """What the word matcher (no model, nothing sent) finds stated as present in the person's words (M5.4)."""
+        return {
+            o.feature_id: o
+            for o in MockExtractor().extract(text, self._matcher_vocabulary).observations
+            if o.feature_id and o.presence == "present"
+        }
+
+    def _emergency_in(
+        self, current: list[StoredObservation], said: dict[str, Any], demographics: dict[str, Any]
+    ) -> bool:
+        """Whether the details known with what the words say meet an emergency rule, so that its message is shown
+        without waiting for the model. The rules are the approved ones; nothing else is decided here."""
+        if not said:
+            return False
+        known = self._facts(current, demographics, confirmed_only=False)
+        facts = Facts({**known.presence, **dict.fromkeys(said, "present")}, known.fields)
+        rule = screen(self._bundle, facts).escalation
+        return rule is not None and rule.action.urgency == "emergency"
+
+    def _word_rows(self, said: dict[str, Any], current: list[StoredObservation], version: int, stamp: Any,
+                   skip: str | None = None) -> list[StoredObservation]:  # fmt: skip
+        """The matcher's findings in a free-text answer as unconfirmed details, each correcting the one it repeats;
+        a detail already recorded as present, or the question's own, is left as it is."""
+        known = {o.feature_id: o for o in current if o.feature_id}
+        rows = []
+        for feature, item in said.items():
+            prior = known.get(feature)
+            if feature == skip or feature not in self._bundle.feature_ids() or (prior and prior.presence == "present"):
+                continue
+            rows.append(
+                StoredObservation(
+                    observation_id=uuid.uuid4(),
+                    feature_id=feature,
+                    raw_phrase_encrypted=self._cipher.encrypt(item.text),
+                    presence="present",
+                    confirmed=False,
+                    observation_version=version,
+                    created_at=stamp,
+                    rule_bundle_id=self._bundle.bundle_id,
+                    modifiers={
+                        "span": [item.start, item.end],
+                        "experiencer": item.experiencer,
+                        "extractor": "word-matcher",
+                    },
+                    supersedes=prior.observation_id if prior else None,
+                )
+            )
+        return rows

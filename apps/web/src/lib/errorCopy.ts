@@ -12,6 +12,10 @@ export interface ErrorCopy {
  * person can do; it never substitutes a medical guess for the missing result. The
  * service's own `message` is shown only for validation errors, where it explains what to fix.
  */
+// The approved terms' own sentence (consent-in-en-2.json), shown with every outage: no new clinical wording.
+export const SAFETY =
+  'If you think you may be seriously ill or in danger, do not wait for this check: contact a doctor or your local emergency service now.';
+
 export function errorCopy(error: ApiError): ErrorCopy {
   switch (error.kind) {
     case 'network':
@@ -36,13 +40,24 @@ export function errorCopy(error: ApiError): ErrorCopy {
             : 'Please wait a moment, then try again.',
         canRetry: true,
       };
-    case 'unavailable':
+    case 'unavailable': {
+      // BUG-077 (E194): say what was saved only as the service reports it, and always how to get help at once.
+      if (error.code === 'extraction_unavailable' || error.code === 'place_reading_unavailable') {
+        return {
+          title: 'We couldn’t read that just now',
+          message: `Part of the service is unavailable right now. Nothing from it was saved; your words are still here, and you can try again. ${SAFETY}`,
+          canRetry: true,
+        };
+      }
       return {
         title: 'We couldn’t complete this assessment',
         message:
-          'The assessment service is unavailable right now. No result has been produced. Your details are saved and you can try again.',
+          error.code === 'assessment_unavailable'
+            ? `The assessment service is unavailable right now. No result has been produced. Your details are saved and you can try again. ${SAFETY}`
+            : `The service is unavailable right now. No result has been produced. Please try again. ${SAFETY}`,
         canRetry: true,
       };
+    }
     case 'validation':
       return {
         title: 'That couldn’t be accepted',

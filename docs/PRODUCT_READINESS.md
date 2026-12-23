@@ -8,13 +8,13 @@
 
 | Area | State | Pilot blocker |
 |---|---|---|
-| Knowledge coverage | 750 conditions can be suggested; 80 have no reviewed description; descriptions not plain language and not from readable sources | Yes (sources) |
-| Classifier | Orders 23 of the 750; strong on its own synthetic data, weak with few details; no external test | Needs M6.2, M6.3 |
+| Knowledge coverage | 750 of 917 conditions can be suggested; 167 cannot (87 too few linked symptoms, 80 no reviewed description, both groups outside the 750); descriptions not plain language and not from readable sources | Yes (sources) |
+| Classifier | Can change the order of 23 of the 750 (3.07 %); the other 727 are ordered by the deterministic ranking alone; strong on its own synthetic data, weak with few details; no external test | Needs M6.2, M6.3, E2E1g5 |
 | Conversation | Works end to end; questions repeat and stop early; no severity or change asked | Yes (question quality) |
-| Urgency | 20 rules fire correctly in the cases tried; **nothing when the language model fails**; not reviewed by a doctor | **Yes (safety)** |
+| Urgency | 20 rules fire with the language model available and unavailable (BUG-077 fixed, E194); not reviewed by a doctor | Yes (clinical review) |
 | Explanations | Present for each possibility; sources are internal file names | Yes |
 | Performance | 3 – 8 s for a free-text message; concurrency unknown | Needs M6.5 |
-| Reliability | Fails fast and clearly; no fallback for safety | Yes (see urgency) |
+| Reliability | Fails fast and clearly; urgency screening works without the language model (E194) | No longer for urgency |
 | Operating cost | About $0.02 – 0.05 per consultation on a warm cache; infrastructure not priced by quote | No |
 | Privacy and security | Consent, retention, deletion with receipt; earlier conversations cannot be deleted; no threat model | Yes |
 | Deployment | Local only; no images, monitoring or staging | Yes |
@@ -26,7 +26,7 @@
 |---|---|---|---|
 | Conditions in the mapping release | 917 | M | `docs/review/condition_coverage.md` (E173) |
 | Conditions that can be suggested | 750 | M | same |
-| Not suggestible: no reviewed description / fewer than 3 linked symptoms | 80 / 87 | M | same |
+| Conditions that cannot be suggested, outside the 750 | 167 = 87 (fewer than 3 linked symptoms) + 80 (no reviewed description) | M | same |
 | Condition–symptom links of suggestible conditions | 10,804 (each condition at least 3) | M | same |
 | Data sources, and their approval | 14, all approved by the owner (rights decided by the owner, no licence verified by the assistant) | M | README, M2 row |
 | Review status (condition names / symptom names / texts approved) | 3,117 / 1,962 / 6,477 approved; 121 vocabulary matches and 387 name pairs waiting | M | review workspace overview, 2026-12-23 ([screenshot](images/walkthrough/23-review-overview.png)) |
@@ -42,7 +42,8 @@
 | First choice right with 3 / 5 / 10 details known | 39.8 % / 55.5 % / 79.9 % | M | E171 |
 | Top-3, top-5 | — | U | not measured for the served run; would need a run of `feeltriva_training.evaluate`-style measurement on few details |
 | Performance on real patients or an external case set | — | U | M6.2, M6.3 |
-| Conditions ordered without it | 727 of 750 | M | E173 |
+| Conditions ordered without it (deterministic ranking only) | 727 of 750 (the classifier can reorder 23, 3.07 %) | M | E173 |
+| How often the classifier changes the order shown | — | U | E2E1g5 assessment (milestone 6) |
 
 ## Conversation
 
@@ -61,7 +62,7 @@
 |---|---|---|---|
 | Rules | 20 (12 emergency, 8 urgent), approved by the owner; not reviewed by a doctor | M | `docs/review/urgency_rules_final.md`, E78 |
 | Fires on every served rule's own terms, whatever else fails (model finding nothing) | yes, all 20 | M | `tests/api/test_urgency_stands_alone.py` (E2E1g1) |
-| Fires when the language model is unavailable | **no** | M | walkthrough case F |
+| Fires when the language model is unavailable | yes, all 20 (stored names and everyday words); before E194: no (walkthrough case F) | M | `tests/api/test_urgency_without_model.py` |
 | Fires on signs added in a later message / after a correction | yes / re-screened | M | walkthrough cases D, B |
 | Missed warning signs, false escalations on a case set | — | U | needs a clinician-labelled case set (P3, M6.2) |
 
@@ -89,7 +90,7 @@
 | Measurement | Value | Kind | Source |
 |---|---|---|---|
 | Anthropic requests that failed | 0 of 10 | M | walkthrough, API log |
-| Behaviour with the language model unreachable | 503 after 2 retries in about 1.5 s; text kept; "Try again" | M | walkthrough case F |
+| Behaviour with the language model unreachable | urgent signs screened and shown; otherwise 503 with "nothing was saved" and the safety sentence | M | E194 tests |
 | Conversation store restore | drill passes | M | `infra/cassandra/restore-drill.sh` |
 | Availability of dependencies over time | — | U | M0.9 monitoring |
 

@@ -1,0 +1,223 @@
+"""BUG-077 (E194): urgency screening does not depend on the language model.
+
+The word matcher (no model, nothing sent) reads every message and every free-text answer before the model does. A sign
+it finds that meets an emergency rule is shown at once, without asking the model; otherwise the model reads the message
+and may add details that escalate further. When the model fails (a timeout, a refused connection, a rate limit, a
+refusal, a malformed answer), the matcher's findings are screened all the same: an urgent finding is stored and shown,
+an urgent conversation stays urgent, and only a message in which nothing urgent is found is refused with "nothing was
+saved". Nothing is sent anywhere: the models here are stand-ins. No clinical threshold is added; the rules are the
+approved ones, read as before."""
+
+from __future__ import annotations
+
+import json
+from typing import Any
+
+import anthropic
+import httpx
+import pytest
+from feeltriva_clinical import ReleaseBundle, load_fixture_bundle
+from feeltriva_llm import ExtractionError, MockExtractor
+from feeltriva_llm import anthropic_provider as ap
+
+from tests.api.test_urgency_stands_alone import SERVING, _served, words_that_fire
+from tests.conftest import DEFAULT_ANSWERS, Api
+from tests.unit.test_llm_anthropic import ALLOWED, REQUEST, Client, answer
+
+MARKER = "I have the escalation marker"
+
+
+class NotAsked(MockExtractor):
+    """A model that must not be asked to read a message: the emergency is shown without it."""
+
+    def extract(self, message: str, vocabulary: Any) -> Any:
+        raise AssertionError("the model was asked to read the message before the emergency was shown")
+
+
+class Down:
+    """A model that fails to answer: what the provider raises for a timeout, a refusal or a malformed answer."""
+
+    version = "down"
+
+    def __init__(self, reason: str = "the provider did not answer in time") -> None:
+        self.reason, self.asked = reason, 0
+
+    def extract(self, message: str, vocabulary: Any) -> Any:
+        self.asked += 1
+        raise ExtractionError(self.reason)
+
+    def match_places(self, lines: Any, places: Any) -> Any:
+        self.asked += 1
+        raise ExtractionError(self.reason)
+
+
+def _caller(client, api: Api) -> Api:
+    return Api(client, subject=api.subject)
+
+
+def _emergency_fixture() -> ReleaseBundle:
+    bundle = load_fixture_bundle()
+    rules = [r.model_copy(update={"action": r.action.model_copy(update={"urgency": "emergency"})})
+             if r.action.type == "escalate" else r for r in bundle.rules]  # fmt: skip
+    return bundle.model_copy(update={"rules": rules})
+
+
+def test_an_emergency_the_words_name_is_shown_without_asking_the_model(container, settings, api: Api):
+    caller = _caller(_served(container, settings, _emergency_fixture(), NotAsked()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, MARKER)
+    assert session.status_code == 200, session.json()
+    body = session.json()
+    assert body["state"] == "urgent_handoff" and body["observation_version"] == 1 and body["reading"] == "words"
+    result = caller.assess(sid, 1).json()
+    assert (result["status"], result["urgency"], result["candidates"]) == ("urgent_handoff", "emergency", [])
+
+
+def _provider(outcome: Any) -> Any:
+    return ap.AnthropicProvider(ALLOWED, client=Client(outcome))
+
+
+RATE_LIMITED = anthropic.RateLimitError("busy", response=httpx.Response(429, request=REQUEST), body=None)
+
+
+@pytest.mark.parametrize(
+    "model",
+    [
+        pytest.param(lambda: Down(), id="extraction-error"),
+        pytest.param(lambda: _provider(anthropic.APITimeoutError(request=REQUEST)), id="timeout"),
+        pytest.param(lambda: _provider(anthropic.APIConnectionError(request=REQUEST)), id="unreachable"),
+        pytest.param(lambda: _provider(RATE_LIMITED), id="rate-limited"),
+        pytest.param(lambda: _provider(answer({"observations": []}, stop="refusal")), id="refusal"),
+        pytest.param(lambda: _provider(answer("{not json")), id="malformed"),
+    ],
+)
+def test_a_warning_sign_is_screened_and_stored_whatever_way_the_model_fails(container, settings, api: Api, model):
+    caller = _caller(_served(container, settings, load_fixture_bundle(), model()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, MARKER)
+    assert session.status_code == 200, session.json()
+    body = session.json()
+    assert (body["state"], body["observation_version"], body["reading"]) == ("urgent_handoff", 1, "words")
+    assert "reply" not in body  # the reviewed urgent message stands alone
+    assert caller.get(sid).json()["state"] == "urgent_handoff"  # stored, not only answered
+    result = caller.assess(sid, 1).json()
+    assert (result["status"], result["urgency"]) == ("urgent_handoff", "urgent")
+
+
+@pytest.mark.parametrize("words", ["I have alpha", "I don't have the escalation marker",
+                                   "I'm not sure if I have the escalation marker"])  # fmt: skip
+def test_without_a_warning_sign_stated_an_outage_saves_nothing_and_says_so(container, settings, api: Api, words):
+    """A denied or uncertain sign is not counted as present (whether it should escalate is listed for clinical
+    review); the refusal says truthfully that nothing was saved."""
+    caller = _caller(_served(container, settings, load_fixture_bundle(), Down()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    refused = caller.text(sid, 0, words)
+    assert refused.status_code == 503 and refused.json()["code"] == "extraction_unavailable"
+    assert "Nothing was saved" in refused.json()["message"] and refused.json()["retryable"]
+    session = caller.get(sid).json()
+    assert (session["observation_version"], session["observations"], session["state"]) == (0, [], "intake")
+
+
+def test_a_model_that_finds_nothing_still_lets_the_words_count(container, settings, api: Api):
+    """An empty reading is not a failure: the matcher's findings are kept and the conversation goes on."""
+    from tests.api.test_urgency_stands_alone import Blind
+
+    caller = _caller(_served(container, settings, load_fixture_bundle(), Blind()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    body = caller.text(sid, 0, MARKER).json()
+    assert body["state"] == "urgent_handoff" and "reading" not in body
+
+
+def test_an_urgent_conversation_stays_urgent_when_a_later_message_cannot_be_read(container, settings, api: Api):
+    first = _caller(_served(container, settings, load_fixture_bundle(), MockExtractor()), api)
+    sid = first.start({"age_years": 30}).json()["session_id"]
+    assert first.text(sid, 0, MARKER).json()["state"] == "urgent_handoff"
+    later = _caller(_served(container, settings, load_fixture_bundle(), Down()), api)
+    body = later.text(sid, 1, "I also have alpha").json()
+    assert (body["state"], body["observation_version"], body["reading"]) == ("urgent_handoff", 2, "words")
+    assert later.assess(sid, 2).json()["urgency"] == "urgent"
+
+
+def test_a_correction_is_screened_again_without_the_model(container, settings, api: Api):
+    caller = _caller(_served(container, settings, load_fixture_bundle(), Down()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    body = caller.text(sid, 0, MARKER).json()
+    (marker,) = [o for o in body["observations"] if o["feature_id"] == "fx.escalation_marker"]
+    corrected = caller.observe(sid, 1, [{"feature_id": "fx.escalation_marker", "presence": "absent", "confirmed": True,
+                                         "supersedes": marker["observation_id"]}])  # fmt: skip
+    assert corrected.status_code == 200, corrected.json()
+    assert corrected.json()["state"] != "urgent_handoff"
+
+
+def _where_bundle() -> ReleaseBundle:
+    """The fixture with every question about a detail asked as "where", in words (E2E1f3b)."""
+    bundle = load_fixture_bundle()
+    where = {"type": "free_text", "options": [{"value": "p.left", "label": "left side"},
+                                              {"value": "p.right", "label": "right side"}]}  # fmt: skip
+    questions = [q.model_copy(update={"answer_schema": where, "option_presence": {}}) if q.stores != "context" else q
+                 for q in bundle.questions]  # fmt: skip
+    return bundle.model_copy(update={"questions": questions})
+
+
+@pytest.mark.parametrize("model", [MockExtractor, Down], ids=["model-up", "model-down"])
+def test_a_warning_sign_written_in_a_free_text_answer_is_screened(container, settings, api: Api, model):
+    caller = _caller(_served(container, settings, _where_bundle(), MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.text(sid, 0, "I have alpha").json()
+    question = caller.next_question(sid, session["observation_version"]).json()
+    assert question["answer_schema"]["type"] == "free_text"
+    answering = _caller(_served(container, settings, _where_bundle(), model()), api)
+    answered = answering.answer(sid, session["observation_version"], question["question_id"],
+                                "on the left side, and now I have the escalation marker")  # fmt: skip
+    assert answered.status_code == 200, answered.json()
+    assert answered.json()["state"] == "urgent_handoff"
+    assert caller.get(sid).json()["state"] == "urgent_handoff"
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+def test_every_rule_of_the_serving_bundle_fires_from_a_persons_words_with_the_model_down(container, settings, api):
+    bundle = ReleaseBundle.model_validate(json.loads(SERVING.read_text(encoding="utf-8")))
+    first = sorted(bundle.rules, key=lambda r: r.priority)
+    model = Down()
+    caller = _caller(_served(container, settings, bundle, model), api)
+    for name in (lambda f: f.aliases[0], lambda f: f.preferred_name):  # a stored name, and the everyday words
+        for rule in [r for r in first if r.action.type == "escalate"]:
+            details = words_that_fire(rule.condition_ast)
+            assert details is not None, rule.rule_id
+            words = ". ".join(name(bundle.feature(f)) for f in details)
+            sid = caller.start({"age_years": 30}).json()["session_id"]
+            session = caller.text(sid, 0, f"I have this. {words}.")
+            assert session.status_code == 200, (rule.rule_id, words, session.json())
+            result = caller.assess(sid, 1).json()
+            shown = next(r for r in first if r.action.text == result["next_action"]["text"])
+            assert result["status"] == "urgent_handoff" and shown.priority <= rule.priority, (rule.rule_id, words)
+            assert result["urgency"] == shown.action.urgency, rule.rule_id
+    emergencies = sum(1 for r in first if r.action.type == "escalate" and r.action.urgency == "emergency")
+    assert emergencies == 12 and model.asked > 0  # the model is still asked when the words alone are not an emergency
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+def test_several_warning_signs_at_once_show_the_rule_checked_first(container, settings, api):
+    bundle = ReleaseBundle.model_validate(json.loads(SERVING.read_text(encoding="utf-8")))
+    first = [r for r in sorted(bundle.rules, key=lambda r: r.priority) if r.action.type == "escalate"]
+    emergency, urgent = first[0], first[-1]
+    words = ". ".join(
+        bundle.feature(f).aliases[0] for r in (urgent, emergency) for f in words_that_fire(r.condition_ast) or []
+    )
+    caller = _caller(_served(container, settings, bundle, Down()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    assert caller.text(sid, 0, f"I have this. {words}.").status_code == 200
+    result = caller.assess(sid, 1).json()
+    assert result["next_action"]["text"] == emergency.action.text and result["urgency"] == "emergency"
+
+
+def test_a_failing_classifier_or_evidence_gives_no_result_rather_than_a_reassuring_one(container, settings, api: Api):
+    """Without a warning sign, the parts after the check (here all failing if called) give "no assessment could be
+    made", never a result that looks reassuring; with one, they are never asked (test_urgency_stands_alone.py)."""
+    caller = _caller(_served(container, settings, load_fixture_bundle(), MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    given = caller.observe(sid, 0, [{"feature_id": "fx.signal_alpha", "presence": "present", "confirmed": True}]).json()
+    session = caller.answer_all(given, DEFAULT_ANSWERS)
+    result = caller.assess(sid, session["observation_version"])
+    assert result.status_code == 503 and result.json()["code"] == "assessment_unavailable", result.json()
+    assert caller.get(sid).json()["state"] == "system_unavailable"
