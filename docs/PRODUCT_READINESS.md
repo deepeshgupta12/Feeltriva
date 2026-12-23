@@ -9,14 +9,16 @@
 | Measurement | Before (P1 walkthrough) | After | Kind and source |
 |---|---|---|---|
 | Rules that fire with the language model unavailable | 0 of 20 | 20 of 20 (stored and everyday names) | M, `tests/api/test_urgency_without_model.py` |
-| Time to show an emergency the words alone meet | about 6 s (Claude first) | 0.5 – 1.3 s in the app; median 62 ms in-process | M, milestone 1 demonstration; `urgency_evaluation.md` |
-| Emergencies shown without any model request | 0 | 122 of 134 evaluation cases | M, `urgency_evaluation.md` |
+| Time to show an emergency the words alone meet | about 6 s (Claude first) | 0.5 – 1.3 s in the app; median 154 ms in-process | M, demonstrations; `urgency_evaluation.md` |
+| Detected emergencies shown without any model request | 0 | 296 of the 344 detected (engineering cases; the 4 missed and the 240 cases awaiting a clinician are not in the denominator) | M, `urgency_evaluation.md` (E197) |
 | Warning sign in an answer box naming no place | refused (422) | urgent message | M, E195 tests |
 | "I don’t have …" (curly apostrophe) read as a denial | no | yes | M, `tests/unit/test_word_matcher.py` |
 | "No fever but chest pain and sweating" | not screened | emergency | M, same |
-| Urgency evaluation cases as expected (approved rules) | not measured | all, apart from the mandatory crushing-chest-pain case pending the vocabulary | M, `urgency_evaluation.md` (1,060 cases) |
+| Urgency evaluation, engineering cases | not measured | 816 executions: expected emergencies 348, detected 344 (missed: the crushing-chest-pain case in 4 model modes), incorrect escalations 0, wrong levels 0 | M, `urgency_evaluation.md` (1,616 executions in all; the earlier 1,060 was a miscount of 966) |
 | Everyday urgency expressions proposed for review | 0 | 140, all pending | M, `urgency_vocabulary.md` |
 | Outage screen truthful about what was saved | no | yes, with the safety sentence | M, E194 |
+| A correction after a words-only emergency | lost details (BUG-089) | the message read by the model first; said as incomplete when it cannot be | M, E197 tests and evaluation |
+| Excluded people's words sent to a model or kept for learning | yes | no | M, E197 tests |
 | Exclusions enforced by the service (under 18, someone else, pregnancy) | browser only, no pregnancy | service, with emergency guidance kept | M, `tests/api/test_scope_exclusions.py` |
 | Public registration can be switched off | no | yes (`SIGN_UP_ENABLED`, `VITE_SIGN_UP`) | M, E196 tests |
 | Clinical decisions written for a clinician | none | 15, in a structured form | M, `clinical_review_package.md` |
@@ -29,7 +31,7 @@
 | Knowledge coverage | 750 of 917 conditions can be suggested; 167 cannot (87 too few linked symptoms, 80 no reviewed description, both groups outside the 750); descriptions not plain language and not from readable sources | Yes (sources) |
 | Classifier | Can change the order of 23 of the 750 (3.07 %); the other 727 are ordered by the deterministic ranking alone; strong on its own synthetic data, weak with few details; no external test | Needs M6.2, M6.3, E2E1g5 |
 | Conversation | Works end to end; questions repeat and stop early; no severity or change asked | Yes (question quality) |
-| Urgency | 20 rules fire with the language model available and unavailable (BUG-077 fixed, E194); not reviewed by a doctor | Yes (clinical review) |
+| Urgency | 20 rules fire with the language model available and unavailable; corrections, formatting and excluded people handled (E194 – E197); everyday wording outside the vocabulary still missed without the model; not reviewed by a doctor | **Yes** (safety until the vocabulary and the clinical review are done) |
 | Explanations | Present for each possibility; sources are internal file names | Yes |
 | Performance | 3 – 8 s for a free-text message; concurrency unknown | Needs M6.5 |
 | Reliability | Fails fast and clearly; urgency screening works without the language model (E194) | No longer for urgency |

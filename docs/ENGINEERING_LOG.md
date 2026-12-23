@@ -11539,3 +11539,29 @@ Claude; a failed re-reading says incomplete and the next change with the model b
 words kept); `tests/api/test_scope_exclusions.py` (1: no model, no learning record, no text kept for an excluded
 person); MCP (1: BUG-089 over MCP); web: the incomplete notice, and the latest context on retry (`routes.test.tsx`).
 `ruff check .` clean; mypy no issues (142 files). Web: type check and lint clean, 256 tests passed. SQLite suite 873 passed, 137 skipped, 5 expected failures (4 min 26 s); PostgreSQL, Cassandra and the identity provider 1,007 passed, 1 failed, 2 skipped, 5 expected failures (11 min 48 s): the failure was the new excluded-person test counting the learning copy with the application's role, which may only add to it on PostgreSQL; fixed to count with the schema owner's connection, then passing on SQLite and on PostgreSQL with Cassandra (with the urgency and MCP files, 68 passed). `detect_changes` HIGH: 7 flows, through `_learn`, `applySession` and `StartPage` (changed); `start_session`, `get_next_question` and the protocol's `commit` listed although `git diff` has no hunk in them (lines shifted). **The evaluation count, corrected:** the suite of milestone 1B ran 966 cases, not the 1,060 written in the plan, this log and the report (a miscount by the assistant; the report's own table summed to 966).
+
+### Milestone 1D — the urgency evaluation reconciled and extended (E197)
+
+**Why.** The owner's correction: the suite ran 966 executions, not 1,060, and its summary mixed categories. The indexed
+commit before it is `124a015`. Only `evaluations/urgency.py` and its test changed.
+
+**Done.** Every case carries a category (engineering, awaiting a clinical decision, pending vocabulary); every dimension
+runs in all four model modes; new scenarios: formatting (double spaces, dashes, a line break after a "no"), corrections
+(every detail removed after a words-only emergency), exclusion (a warning sign and a plain message for someone else) and
+continuity; the report gives the executions and distinct sequences by category, expected and detected emergencies,
+missed emergencies, emergencies shown only at the urgent level, incorrect escalations, wrong levels, refusals,
+incomplete reassessments, detected emergencies without a model request (with its denominator stated), and recognition
+of the pending vocabulary by warning sign.
+
+**Run** (6 min 4 s, nothing sent): 1,616 executions (816 engineering, 240 awaiting a clinical decision, 560 pending
+vocabulary) from 343 distinct sequences; expected emergencies 348, detected 344, missed 4 (the mandatory crushing-chest-pain
+case, one per mode), at the urgent level only 0; incorrect escalations 0; wrong levels 0; refusals 654 (denials and plain
+messages with the model down, as designed); corrections with the model down said incomplete in all 60; 296 of the 344
+detected emergencies shown without a model request; median 154 ms, at most 1,781 ms to the urgent message in-process.
+The free-text "where" answers are not exercised: the real question order does not reach them (milestone 4).
+
+**The earlier figures, corrected.** E195's run: 966 executions (20 + 80 + 20 + 2 + 160 + 20 + 564 + 80 + 20); "1,060"
+was a miscount in the plan, this log and the report. Its "122 of 134" counted detected emergencies including cases
+awaiting a clinician, with the missed ones left out of the denominator; the new report states its denominator.
+
+**Tests.** `tests/unit/test_urgency_evaluation.py` (1, rewritten for the new summary). `ruff check .` clean; mypy no issues (142 files); SQLite suite 873 passed, 137 skipped, 5 expected failures (run beside the 6-minute evaluation, hence 11 min 23 s). The PostgreSQL suite was not run again: no product, database or conversation-store code changed since its run for `124a015` (1,007 passed and the one fixed test passing).
