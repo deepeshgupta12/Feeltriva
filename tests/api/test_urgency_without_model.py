@@ -526,3 +526,30 @@ def test_a_yes_to_the_same_question_asked_of_a_twin_is_screened_as_the_rules_sig
         sid2 = caller.start({"age_years": 60}).json()["session_id"]
         alone = caller.observe(sid2, 0, [{"feature_id": sign, "presence": "present", "confirmed": True}]).json()
         assert (body["state"], screened["urgency"]) == (alone["state"], caller.assess(sid2, alone["observation_version"]).json()["urgency"]), twin
+
+
+def test_a_question_asked_in_the_same_words_of_two_concepts_is_asked_once(container, settings, api: Api):
+    """Milestone 4B (E201, the owner's breathlessness journey: "Are you short of breath?" twice in a row): the answer is
+    recorded for every concept asked in exactly those words that has no record yet, as the answer to its own question;
+    nothing is merged, and the second question is not asked."""
+    bundle = load_fixture_bundle()
+    beta = next(q for q in bundle.questions if q.question_id == "fx.q.beta")
+    twin = beta.model_copy(update={"question_id": "fx.q.epsilon", "feature_id": "fx.signal_epsilon"})
+    bundle = bundle.model_copy(update={"questions": [*bundle.questions, twin]})
+    caller = _caller(_served(container, settings, bundle, MockExtractor()), api)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    session = caller.confirm_all(caller.text(sid, 0, "I have alpha").json())
+    asked = []
+    while True:
+        q = caller.next_question(sid, session["observation_version"])
+        if q.status_code == 204:
+            break
+        question = q.json()
+        asked.append(question["question_id"])
+        answer = "yes" if question["question_id"] in ("fx.q.beta", "fx.q.epsilon") else DEFAULT_ANSWERS.get(
+            question["question_id"], "no")
+        session = caller.answer(sid, session["observation_version"], question["question_id"], answer).json()
+    assert asked.count("fx.q.beta") + asked.count("fx.q.epsilon") == 1, asked
+    both = {o["feature_id"]: o for o in session["observations"] if o["feature_id"] in ("fx.signal_beta", "fx.signal_epsilon")}
+    assert {f: (o["presence"], o["confirmed"]) for f, o in both.items()} == {
+        "fx.signal_beta": ("present", True), "fx.signal_epsilon": ("present", True)}

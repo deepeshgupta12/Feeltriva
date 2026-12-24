@@ -10,7 +10,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Protocol
 
-from feeltriva_clinical.bundle import ReleaseBundle
+from feeltriva_clinical.bundle import CandidateDef, ReleaseBundle
 from feeltriva_clinical.rules import Facts, evaluate, referenced_features
 
 
@@ -29,8 +29,10 @@ class CandidateProvider(Protocol):
 
 
 class BundleCandidateProvider:
-    def __init__(self, bundle: ReleaseBundle, *, clinical_mode: bool) -> None:
+    def __init__(self, bundle: ReleaseBundle, *, clinical_mode: bool, alike: dict[str, str] | None = None) -> None:
         self._defs = [c for c in bundle.candidates if not clinical_mode or c.status == "approved"]
+        # Milestone 4B: concepts shown in the same words, counted once (`feeltriva_clinical.engine.standing_groups`).
+        self._alike = alike or {}
 
     def candidates(self, confirmed: Facts) -> list[CandidateMatch]:
         """The possible explanations the confirmed details satisfy, in the order of E153 and E162: more of the person's
@@ -39,7 +41,7 @@ class BundleCandidateProvider:
         out = []
         sources, reliable = {}, {}
         for c in self._defs:
-            if evaluate(c.condition_ast, confirmed) is not True:
+            if not self._satisfied(c, confirmed):
                 continue
             refs = list(dict.fromkeys(referenced_features(c.condition_ast)))
             out.append(
@@ -59,16 +61,27 @@ class BundleCandidateProvider:
             )
             sources[c.disease_id] = len({s for f in out[-1].supporting_features for s in c.link_sources.get(f, [])})
             # E162: of the details that fit, those a source other than archives 11 and 14 links (as for a "no", E160)
-            reliable[c.disease_id] = sum(
-                c.counts_against is None or f in c.counts_against for f in out[-1].supporting_features
+            reliable[c.disease_id] = len(
+                {self._key(f) for f in out[-1].supporting_features if c.counts_against is None or f in c.counts_against}
             )
         return sorted(
             out,
             key=lambda m: (
-                -len(m.supporting_features),
+                -len({self._key(f) for f in m.supporting_features}),
                 -reliable[m.disease_id],
                 len(m.conflicting_features),
                 -sources[m.disease_id],
                 m.name,
             ),
         )
+
+    def _key(self, feature: str) -> str:
+        return self._alike.get(feature, feature)
+
+    def _satisfied(self, candidate: CandidateDef, confirmed: Facts) -> bool:
+        """Whether the confirmed details meet the condition; for a count of details, concepts shown alike count once."""
+        ast = candidate.condition_ast
+        if ast.get("op") == "at_least" and self._alike:
+            present = {self._key(f) for f in ast["features"] if confirmed.presence.get(f) == "present"}
+            return len(present) >= ast["n"]
+        return evaluate(ast, confirmed) is True

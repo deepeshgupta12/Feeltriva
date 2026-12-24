@@ -438,6 +438,10 @@ export interface components {
             readonly display_name?: string;
             /** @description The stored answer in words: the chosen option's own words, a number with its unit, a date written out. `value` is as stored. */
             readonly value_label?: string;
+            /** @description When, in the person's own words (milestone 4C). */
+            said_when?: string;
+            /** @description How, in the person's own words (milestone 4C). */
+            said_how?: string[];
         };
         Evidence: {
             evidence_id: string;

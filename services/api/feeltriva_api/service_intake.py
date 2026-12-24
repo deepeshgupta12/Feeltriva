@@ -168,6 +168,9 @@ class IntakeOperations(ScreeningOperations):
                                     if item.feature_id in matched and presence != "present"
                                     else {}
                                 ),
+                                # Milestone 4C: when and how, in the person's words, as the model gives them (M5.1).
+                                **({"said_when": item.time} if item.time else {}),
+                                **({"said_how": list(item.qualifiers)} if item.qualifiers else {}),
                             },
                             supersedes=prior.observation_id if prior else None,
                         )
@@ -419,6 +422,20 @@ class IntakeOperations(ScreeningOperations):
                         rule_bundle_id=self._bundle.bundle_id,
                     )
                 )
+            if not read_by_words and question.stores != "context":
+                # Milestone 4B (E201): a question asked in exactly the same words of other concepts is not asked again;
+                # the person's answer is recorded for each that has no record yet, as the answer to its own question.
+                recorded = {o.feature_id for o in current} | {o.feature_id for o in change.observations}
+                words = " ".join(question.wording.lower().split())
+                for same in self._bundle.questions:
+                    if (same.feature_id not in recorded and same.stores != "context"
+                            and " ".join(same.wording.lower().split()) == words
+                            and same.answer_schema.get("type") == question.answer_schema.get("type")):  # fmt: skip
+                        recorded.add(same.feature_id)
+                        change.observations.append(StoredObservation(
+                            observation_id=uuid.uuid4(), feature_id=same.feature_id, presence=outcome.presence,
+                            value=outcome.value, modifiers={"answered_with": question.question_id}, confirmed=True,
+                            observation_version=version, created_at=stamp, rule_bundle_id=self._bundle.bundle_id))  # fmt: skip
             change.observations += self._word_rows(said, current, version, stamp, skip=question.feature_id,
                                                    message_id=kept_as.message_id if kept_as else None)  # fmt: skip
             conversation.observations.extend(change.observations)

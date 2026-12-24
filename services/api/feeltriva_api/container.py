@@ -6,6 +6,7 @@ from typing import cast
 from weakref import WeakKeyDictionary
 
 from feeltriva_clinical import ReleaseBundle, load_bundle, load_fixture_bundle
+from feeltriva_clinical.engine import standing_groups
 from feeltriva_inference import BundleCandidateProvider
 from feeltriva_llm import Explainer, Extractor, MockExtractor
 from feeltriva_retrieval import BundleEvidenceProvider
@@ -70,7 +71,8 @@ def build_container(settings: Settings, db: Database | None = None) -> Container
         cipher=cipher,
         bundle=bundle,
         extractor=extractor,
-        candidates=BundleCandidateProvider(bundle, clinical_mode=clinical),
+        # Milestone 4B: concepts shown in the same words count once towards a condition.
+        candidates=BundleCandidateProvider(bundle, clinical_mode=clinical, alike=standing_groups(bundle)),
         evidence=BundleEvidenceProvider(bundle, clinical_mode=clinical),
         # The Anthropic provider also writes explanations (M5.3); the mock writes none.
         explainer=cast(Explainer, extractor) if settings.llm_provider == "anthropic" else None,

@@ -6,7 +6,7 @@
 - Expected emergencies (engineering): 364; detected as emergencies 360; missed 4; shown only at the urgent level 0.
 - Incorrect escalations: 0; wrong levels: 0; refused requests (503, nothing saved): 654.
 - Detected emergencies shown without any model request: 312 of the 360 detected (the denominator excludes the missed ones and every case awaiting a clinical decision).
-- Time to the urgent message (in-process): median 77.5 ms, at most 514.2 ms.
+- Time to the urgent message (in-process): median 77.5 ms, at most 981.1 ms.
 
 | Dimension / model | Cases | As expected | Missed escalation | Incorrect escalation | Wrong level | For the clinician | Refused | Incomplete | Recognised (pending vocabulary) | Not recognised yet |
 |---|---|---|---|---|---|---|---|---|---|---|

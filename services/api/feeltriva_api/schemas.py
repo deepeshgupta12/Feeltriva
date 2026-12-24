@@ -90,6 +90,9 @@ class ObservationRecord(_Strict):
     # `feature_id` and `value` stay what they are, internal values.
     display_name: str | None = None
     value_label: str | None = None
+    # Milestone 4C: when and how the person said it, in their own words (never an internal value).
+    said_when: str | None = None
+    said_how: list[str] | None = None
     confirmed: bool
     supersedes: uuid.UUID | None = None
     observation_id: uuid.UUID

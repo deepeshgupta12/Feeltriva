@@ -1,0 +1,89 @@
+"""Milestone 4B (the owner's audit of 2026-12-24): when the follow-up questions end. Four decisions apart, each a reason to
+ask: a safety question the person's details have opened, a question its source asks after a detail that is there, enough
+details to rank the conditions at all, and an answer that could still change which conditions are shown. No compulsory
+number of questions; the limit on the person's burden is kept. Concepts shown in the same words are counted once.
+Invented details and conditions only."""
+
+from __future__ import annotations
+
+from feeltriva_clinical.bundle import CandidateDef, Feature, Question, Rule, RuleAction
+from feeltriva_clinical.engine import MAX_FOLLOW_UPS, next_question, standing_groups
+from feeltriva_clinical.rules import Facts
+from feeltriva_inference import BundleCandidateProvider
+
+
+def _condition(disease_id, *features, n=2):
+    return CandidateDef(disease_id=disease_id, name=disease_id, explanation="Invented.",
+                        condition_ast={"op": "at_least", "n": n, "features": sorted(features)},
+                        evidence_ids=[f"{disease_id}.text"], status="approved")  # fmt: skip
+
+
+def _ask(feature, wording=None):
+    return Question(question_id=f"follow-up.{feature}", feature_id=feature, wording=wording or f"Have you {feature}?",
+                    answer_schema={"type": "yes_no_unsure"}, narrows=True, status="approved")  # fmt: skip
+
+
+def _feature(feature, name=None):
+    return Feature(
+        feature_id=feature, preferred_name=name or feature, aliases=[feature], kind="symptom", status="approved"
+    )
+
+
+class Bundle:
+    def __init__(self, candidates, questions, rules=(), features=()):
+        self.candidates, self.questions, self.rules, self.features = candidates, questions, list(rules), list(features)
+
+
+def test_a_question_that_could_still_change_what_is_shown_is_asked_before_stopping():
+    """E154 stopped once the leaders had their minimum (P and Q here). R is one detail short of being shown: a yes to z
+    would show it. That answer could change the result, so it is asked."""
+    bundle = Bundle([_condition("P", "a", "b", "x"), _condition("Q", "a", "b", "y"), _condition("R", "a", "z", "w")],
+                    [_ask(f) for f in "abxyzw"])  # fmt: skip
+    asked = next_question(bundle, Facts({"a": "present", "b": "present"}))  # type: ignore[arg-type]
+    assert asked is not None and asked.feature_id in {"z", "w", "x", "y"}
+
+
+def test_nothing_is_asked_when_no_answer_could_change_what_is_shown():
+    bundle = Bundle([_condition("P", "a", "b"), _condition("Q", "a", "c")], [_ask(f) for f in "abc"])
+    assert next_question(bundle, Facts({"a": "present", "b": "present", "c": "present"})) is None  # type: ignore[arg-type]
+
+
+def test_a_safety_question_the_persons_details_opened_comes_first():
+    """An urgency rule needs chest pain and sweating: chest pain is said, so sweating is asked before anything else."""
+    rule = Rule(rule_id="r.invented", rule_type="urgency", priority=10, condition_ast={"op": "and", "args": [
+        {"op": "present", "feature": "chest"}, {"op": "present", "feature": "sweat"}]},
+        action=RuleAction(type="escalate", urgency="emergency", text="Invented."), status="approved")  # fmt: skip
+    bundle = Bundle([_condition("P", "chest", "a"), _condition("Q", "chest", "b")],
+                    [_ask(f) for f in ("a", "b", "sweat")], rules=[rule])  # fmt: skip
+    assert next_question(bundle, Facts({"chest": "present"})).feature_id == "sweat"  # type: ignore[arg-type,union-attr]
+    # A rule nothing said has opened asks nothing.
+    other = next_question(bundle, Facts({"a": "present"}))  # type: ignore[arg-type]
+    assert other is None or other.feature_id != "sweat"
+
+
+def test_two_concepts_shown_in_the_same_words_are_counted_once():
+    """The owner's bloating case: two concepts said at once must not meet a condition's minimum by themselves."""
+    features = [_feature("burning"), _feature("bloat1", "bloating"), _feature("bloat2", "bloating"), _feature("c")]
+    bundle = Bundle([_condition("P", "burning", "bloat1", "bloat2", "c", n=3)],
+                    [_ask("burning"), _ask("bloat1", "Bloated?"), _ask("bloat2", "Bloated?"), _ask("c")],
+                    features=features)  # fmt: skip
+    facts = Facts({"burning": "present", "bloat1": "present", "bloat2": "present"})
+    assert standing_groups(bundle)["bloat1"] == standing_groups(bundle)["bloat2"]  # type: ignore[arg-type]
+    assert BundleCandidateProvider(bundle, clinical_mode=True, alike=standing_groups(bundle)).candidates(facts) == []  # type: ignore[arg-type]
+    assert next_question(bundle, facts).feature_id == "c"  # type: ignore[arg-type,union-attr]
+
+
+def test_the_limit_on_the_persons_burden_is_kept():
+    bundle = Bundle([_condition("P", "a", "b", "x"), _condition("Q", "a", "b", "y"), _condition("R", "a", "z", "w")],
+                    [_ask(f) for f in "abxyzw"])  # fmt: skip
+    assert next_question(bundle, Facts({"a": "present", "b": "present"}), asked=MAX_FOLLOW_UPS) is None  # type: ignore[arg-type]
+
+
+def test_a_concept_shown_like_one_already_recorded_is_not_asked_about():
+    """The person said "bloating" (one concept); another concept shown with the same name, asked in other words, would be
+    asked next. It is not: that would ask again what they said. It stays unknown; nothing is inferred for it."""
+    features = [_feature("burning"), _feature("bloat1", "bloating"), _feature("bloat2", "bloating"), _feature("x")]
+    bundle = Bundle([_condition("P", "burning", "bloat2", "x", n=2)],
+                    [_ask("bloat2", "Is your belly bloated?"), _ask("x")], features=features)  # fmt: skip
+    asked = next_question(bundle, Facts({"burning": "present", "bloat1": "present"}))  # type: ignore[arg-type]
+    assert asked is not None and asked.feature_id == "x"

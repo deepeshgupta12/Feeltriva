@@ -74,7 +74,10 @@
 | Questions repeating what was said | 2 of 2 first questions in A and H | M | walkthrough |
 | Severity, duration or progression asked | 0 of 4 ordinary cases | M | walkthrough |
 | Phrases not captured from the first message | 1 in B, 1 in H | M | walkthrough |
-| Completion rate, question count and repeats over many consultations | — | U | needs the case set (M6.2) and the learning store's counts |
+| Over 177 synthetic consultations, before → after milestone 4 (stand-in models) | repeated question 2 → 0 consultations; premature stops 28.5 % → 20.4 %; details of the truth captured 300 → 340 of 544; conditions meeting their minimum only by a detail counted twice 13 → 0; follow-up questions median 3 → 10 (the existing limit); two wordings, same outcome 28 → 26 of 30; emergencies 16 of 16 both | M (synthetic) | `docs/review/consultation_evaluation.md` |
+| Severity, duration or progression asked | questions exist for 3 details only (pain, skin, swelling), and those details are never asked (4C) | M | `concept_consistency.md` |
+| When and how the person said it kept | yes since 4C ("for three days", "worse after eating"), in the session and both summaries | M | tests |
+| Completion rate and question count with real people | — | U | needs the case set (M6.2) and real use |
 
 ## Urgency
 

@@ -11670,3 +11670,60 @@ single test with the same settings took 15 s, its setting-up 8 s, so the earlier
 **`detect_changes`.** MEDIUM: `ServiceCore.__init__`, the evaluation's `cases`, the evaluation report; as intended.
 
 **Commit.** The fix and the audit are one commit: the audit lists the twins the fix uses and its tests cover both.
+
+### Milestones 4B – 4D: the stopping rule, what the complaint said, and the consultation measured (E201)
+
+**Why.** The owner's audit of 2026-12-24: E154 ended the questions as soon as at most three conditions led with their minimum
+(the stomach-pain case: one question); the same question was asked twice ("Are you short of breath?"); two bloating concepts met
+a condition's minimum between them; "for three days" and "worse after eating" were lost. The indexed commit before it is
+`dbbed72`.
+
+**Impact before editing.** `follow_up` and `next_question` LOW in the graph (the service calls them across packages: read and
+tested); `BundleCandidateProvider` MEDIUM (14; a new optional argument, every caller unchanged unless it passes it; the container
+passes it); `submit_answer` LOW; `_record` HIGH (9, every session output on REST and MCP; two optional fields added, omitted when
+empty); `observationDetails` LOW.
+
+**Done.** Engine (`follow_up`): a safety question first (the first unknown detail of an urgency rule a given detail has opened
+and that is not decided), then the questions that follow a detail (E169), then while the leaders lack their minimum the detail
+most of them share, then only a detail whose answer would lift a condition near the top strictly above one shown or drop a shown
+one strictly below one not shown; `standing_groups`: concepts shown in the same words count once, in the questions and in the
+ranking, and one shown like a recorded one is not asked about. Service: an identical question answered once records the answer
+for each concept asked in those words (`answered_with`); the model's `time` and `qualifiers` kept as `said_when` and `said_how`,
+given back and put in both summaries; the contract gains the two fields (E110). `concept_audit` gains the follow-up coverage
+(onset and duration 3 questions, severity 1, progression 2, frequency 1, aggravating and relieving 3, location 13, yes-or-no 644)
+and the three gate details never asked. `evaluations.consultation`: 177 synthetic consultations, nothing sent. The clinical
+review package gains U16 – U19.
+
+**Measured** (`docs/review/consultation_evaluation.md`; the same harness on the product at `dbbed72` with the seven product
+files set aside by `git stash` for the run, then restored): repeated question 2 → 0 consultations; questions for what was
+already said 0 → 0 (one appeared during the work and was fixed: a concept shown like a recorded one, asked in other words);
+details of the truth captured 300 → 340 of 544; premature stops 39 → 28 (28.5 % → 20.4 %); conditions meeting their minimum only
+by a detail counted twice 13 → 0; questions mean 4.37 → 7.12, median 3 → 10 (the existing limit, often reached); two wordings of
+one complaint with the same outcome 28 → 26 of 30 (more questions, different paths; three of four differ only in the order of
+the same or overlapping conditions); emergencies 16 of 16 both; 0.26 → 0.35 s per consultation in process; model requests 1.03
+both (estimated USD 0.0196 per consultation, warm cache). Not measured: the real model's reading, words outside the vocabulary,
+explanations.
+
+**Tests, each failing before its change.** `tests/unit/test_stopping_rule.py` (6: a question that could change what is shown,
+none when nothing could, the safety question first, two concepts counted once, the limit kept, a concept shown like a recorded
+one not asked; the last checked against the engine of `dbbed72`, which asks it); two E154 tests updated where the third shown
+condition is still open (the reason written in each); `test_a_question_asked_in_the_same_words_of_two_concepts_is_asked_once`;
+`tests/api/test_complaint_words.py`; a web selector test; `tests/unit/test_consultation_evaluation.py` (2). `ruff check .`
+clean; mypy no issues (145 files); web type check and lint clean, 270 tests passed. SQLite suite 916 passed, 137 skipped, 5
+expected failures; PostgreSQL, Cassandra and the identity provider 1,051 passed, 2 skipped, 5 expected failures (12 min 15 s);
+urgency evaluation unchanged (364 expected, 360 detected, the 4 crushing-chest-pain cases missed).
+
+**Bugs found and resolved on the way.** `standing_groups` left the root of each group out (KeyError in a test). The first idea
+of "would change what is shown" counted trades of place on the name alone: most consultations went to the limit; changed to a
+strict move on the details, near the top only. A free place among the three shown was not counted as a change (a test failed).
+A test of the not-asked-again rule passed before the change: rewritten so that it fails on the old engine. The harness's
+stand-in read aliases only, which no real reader does: it reads names too, labelled. The harness's count of a detail counted
+twice was redefined as "meets its minimum only by it". A zsh word-splitting slip in a `git stash` command stashed nothing (no
+harm; repeated with the paths written out).
+
+**Found, not changed (for review).** One phrase can give two concepts when one's words lie inside the other's ("burning abdominal
+pain" gives "burning pain in the belly" and "belly pain"); the urgency rules rely on such contained phrases ("chest pain" inside
+"burning chest pain"), so the matching is left as it is. The classifier groups its ties by the raw number of details.
+
+**`detect_changes`.** CRITICAL by count (64 symbols, 25 flows) in the 21 intended files; two neighbouring tests listed by line
+shift.

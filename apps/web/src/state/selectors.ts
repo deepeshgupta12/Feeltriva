@@ -123,6 +123,9 @@ export function observationDetails(
   if (observation.pattern) details.push(observation.pattern);
   if (observation.triggers) details.push(`Triggers: ${observation.triggers}`);
   if (observation.relieving_factors) details.push(`Eased by: ${observation.relieving_factors}`);
+  // Milestone 4C: when and how the person said it, in their own words.
+  if (observation.said_when) details.push(observation.said_when);
+  for (const how of observation.said_how ?? []) details.push(how);
   // The service's own words for the stored answer come first; without them, the words kept in this visit.
   const value = observation.value_label?.trim() || formatObservationValue(observation.value, optionLabels);
   // A duration answer comes back both as the duration and as the value it was given in: said once (BUG-008).

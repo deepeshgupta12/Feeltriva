@@ -311,6 +311,10 @@ class ResultOperations(ScreeningOperations):
             mods = o.modifiers or {}
             parts += [f"{k}: {mods[k]}" for k in ("onset", "duration", "severity") if mods.get(k)]
             parts += [f"{k.replace('_', ' ')}: {mods[k]}" for k in ATTRIBUTES if mods.get(k)]
+            if mods.get("said_when"):  # milestone 4C: in the person's own words
+                parts.append(f'when: "{mods["said_when"]}"')
+            if mods.get("said_how"):
+                parts.append("how: " + ", ".join(f'"{how}"' for how in mods["said_how"]))
             # What was answered, in the words of the question it was answered to: never a stored internal value,
             # and not a second time what the duration above already says (M3.14a).
             words = self._in_words(o)

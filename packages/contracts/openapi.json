@@ -2707,6 +2707,17 @@
             "type": "string",
             "readOnly": true,
             "description": "The stored answer in words: the chosen option's own words, a number with its unit, a date written out. `value` is as stored."
+          },
+          "said_when": {
+            "type": "string",
+            "description": "When, in the person's own words (milestone 4C)."
+          },
+          "said_how": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "How, in the person's own words (milestone 4C)."
           }
         },
         "required": [

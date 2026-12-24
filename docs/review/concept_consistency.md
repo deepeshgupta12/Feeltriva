@@ -38,7 +38,7 @@ Burning belly pain with each bloating concept, through the question engine as it
 | belly feeling bloated or swollen from inside | 1 | Do you have sharp pain in your belly? |
 | bloating | 1 | Do you have pain in your upper belly? |
 | a bloated belly | 31 | Do you have sharp pain in your belly? |
-| bloating + a bloated belly | 32 | none: the questioning stops |
+| bloating + a bloated belly | 32 | Do you feel sick to your stomach? |
 
 With two bloating concepts the leading conditions count three matching details and the questioning stops at once:
 a double count, until a reviewer decides whether the concepts are one (they are in the review list below).
@@ -568,8 +568,39 @@ Those that differ in urgency coverage first, then those sharing linked condition
 | `feat_3630688f5fa379f7` | yellowing of the skin or eyes | `feat_b012467338011a5f` | yellow skin | no | 0 |
 | `feat_3630688f5fa379f7` | yellowing of the skin or eyes | `feat_bf1841402844545e` | yellow eyes | no | 0 |
 
+## Contextual follow-ups: coverage (milestone 4C)
+
+Counted from the wording of the 658 questions (an aid to see coverage; nothing is labelled clinically):
+
+| What the question asks about | Questions | Of them asked after a detail |
+|---|---|---|
+| onset and duration | 3 | 0 |
+| severity | 1 | 1 |
+| progression | 2 | 0 |
+| location and radiation | 13 | 10 |
+| frequency and recurrence | 1 | 0 |
+| aggravating and relieving factors | 3 | 0 |
+| history and context | 2 | 0 |
+| associated symptoms (yes or no) | 644 | 0 |
+
+The detailed questions are opened by these details, none of which any question asks; the reader produces them only
+if a person says the source's whole sentence. So the questions they open are never reached:
+
+| Detail that opens them | In the source's words | Asked by a question | Opens |
+|---|---|---|---|
+| skin sores, redness or problems linked to this | Do you have any lesions, redness or problems on your skin that you believe are related to the condition you are consulting for? | no | What colour are the affected areas of skin?; Is the affected skin peeling, with bits of skin coming off?; How raised above the surrounding skin are the affected areas, answering with a number from 0 to 10 where a higher number means more raised?; Can you tell me in your own words where each affected area of skin is?; How painful are the affected areas of skin, answering with a number from 0 to 10 where a higher number means more pain?; Is the affected area of skin, or any of the areas, larger than 1 cm?; How itchy is it, answering with a number from 0 to 10 where a higher number means more itching? |
+| pain linked to the problem you're asking about | Do you have pain somewhere, related to your reason for consulting? | no | How would you describe your pain?; Do you have pain anywhere, and if so, can you tell me in your own words where it is?; How strong is the pain, answering with a number from 0 to 10 where a higher number means stronger pain?; Does the pain spread to another part of your body, and if so, can you tell me in your own words where it goes?; How precisely can you pinpoint where the pain is, answering with a number from 0 to 10 where a higher number means you can pinpoint it more exactly?; How quickly did the pain come on, answering with a number from 0 to 10 where a higher number means it came on faster? |
+| swelling in one or more body areas | Do you have swelling in one or more areas of your body? | no | Can you tell me in your own words where the swelling is? |
+
+**Proposed for review, not activated:** (a) ask each of these details with a yes-or-no question in the source's own
+words (the sentence above), or (b) a reviewed mapping by which a pain, skin or swelling detail the person reports
+opens the questions that follow it. Either adds to what the person is asked, so a reviewer decides. Missing
+dimensions (onset, severity, progression and frequency for most symptoms) need new questions from an authoritative
+source; none is added without the owner's approval of the source and a clinician's review of the questions.
+
 ## What the reviewer decides
 
 For each group: whether its concepts are one (merged through the reviewed merge of items, the identifiers and history
 kept), related but different (kept apart), or different. Until then the product screens the twins of urgency signs
-alike (E200) and counts nothing as one that is only possibly alike.
+alike (E200), asks a question worded exactly alike once and counts concepts shown alike once (E201); it counts
+nothing as one that is only possibly alike.

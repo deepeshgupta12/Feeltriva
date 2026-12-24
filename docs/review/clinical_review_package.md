@@ -127,6 +127,10 @@ approved by the engineering team or by the owner on the clinician's behalf.
 | U13 | Is the wording right for India; should 108 appear? | NHS-based wording; 112 and 14416 | | | |
 | U14 | Should a sign described as past ("I had … but not now") escalate? | Yes, read as present | | | |
 | U15 | The 140 proposed everyday expressions (`urgency_vocabulary.md`): approve, amend or reject each | All pending, none active | | | |
+| U16 | The four concepts shown in the same words as a sign (trouble speaking; trouble swallowing; sensitivity to light): are they the sign? (`concept_consistency.md`) | Screened as the sign since E200 (shown alike to the person); stored rules unchanged | | | |
+| U17 | The 58 pairs that may mean the same and differ in urgency coverage (for example "a cough" and "coughing up blood"): which, if any, should a rule also name? | Listed only; none screened alike | | | |
+| U18 | Safety questions first (E201): when a detail of an urgency rule is said, the rule's other unknown details are asked before anything else. Is that the right order, and should any rule not prompt questions? | Asked first, within the limit of ten questions | | | |
+| U19 | The details that open the detailed questions (pain, skin, swelling) are never asked: ask them in the source's words, or open the questions from the pain, skin or swelling the person reports? | Neither; proposed only | | | |
 
 ## Representative test cases
 

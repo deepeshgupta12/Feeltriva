@@ -199,6 +199,8 @@ class ServiceCore:
             **{name: mods.get(name) for name in ATTRIBUTES},
             display_name=item.preferred_name if item else None,
             value_label=self._in_words(o),
+            said_when=mods.get("said_when"),
+            said_how=mods.get("said_how"),
             confirmed=o.confirmed,
             supersedes=o.supersedes,
             observation_id=o.observation_id,

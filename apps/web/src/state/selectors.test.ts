@@ -108,6 +108,11 @@ describe('the words the service gives (M3.12)', () => {
     expect(observationLabel(observation({}))).toBe('Signal alpha');
   });
 
+  it('shows when and how the person said it, in their own words (milestone 4C)', () => {
+    const told = observation({ said_when: 'for three days', said_how: ['burning', 'worse after eating'] });
+    expect(observationDetails(told)).toEqual(['for three days', 'burning', 'worse after eating']);
+  });
+
   it('shows the stored answer in the service’s words, and what else is known about the symptom', () => {
     const answered = observation({ presence: 'absent', value: 'none', value_label: 'None of these' });
     // The service's words are used as they are, without the words kept in this visit.

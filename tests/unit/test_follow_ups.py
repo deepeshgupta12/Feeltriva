@@ -56,9 +56,11 @@ def test_a_no_pushes_down_the_conditions_linked_to_it_and_then_the_questions_sto
     assert next_question(bundle, Facts({**THREE, "d": "absent"})) is None  # type: ignore[arg-type]
 
 
-def test_a_yes_narrows_too():
+def test_a_yes_narrows_too_and_what_decides_the_third_shown_is_then_asked():
+    """Milestone 4B (the owner's audit of 2026-12-24): d is there, A and D lead with four details; E154 stopped here. The
+    third condition shown is still open between B and C, and a yes or no to e or f decides it: that is asked."""
     bundle = Bundle(FOUR, ASKABLE)
-    assert next_question(bundle, Facts({**THREE, "d": "present"})) is None  # type: ignore[arg-type]
+    assert next_question(bundle, Facts({**THREE, "d": "present"})).feature_id in {"e", "f"}  # type: ignore[arg-type,union-attr]
 
 
 def test_while_the_leaders_have_too_few_details_a_detail_they_share_is_asked():
@@ -93,8 +95,9 @@ def test_a_no_to_a_detail_only_archives_11_and_14_link_does_not_push_a_condition
     # Every one counted alike, the four would still lead and d, e, f or g would be asked to tell them apart.
     alike = Bundle([common.model_copy(update={"counts_against": None}), *others], ASKABLE)
     assert next_question(alike, facts) is not None  # type: ignore[arg-type]
-    # x is linked to 'common' only by archive 11 or 14: the "no" does not push it down; it leads alone, nothing more is asked.
-    assert next_question(Bundle([common, *others], ASKABLE), facts) is None  # type: ignore[arg-type]
+    # x is linked to 'common' only by archive 11 or 14: the "no" does not push it down; it leads alone. Milestone 4B: which
+    # two of the others are shown beside it is still open, and e, f or g decides it, so one is asked (E154 stopped here).
+    assert next_question(Bundle([common, *others], ASKABLE), facts).feature_id in {"e", "f", "g"}  # type: ignore[arg-type,union-attr]
 
 
 def test_only_a_detail_whose_no_also_counts_is_asked():

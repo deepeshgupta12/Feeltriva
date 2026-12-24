@@ -168,6 +168,42 @@ def possibly_alike(bundle: ReleaseBundle, grouped: set[str], rules: dict[str, se
     return out
 
 
+# Milestone 4C: what a question asks about, read from its wording (an aid to count coverage, never a clinical label).
+DIMENSIONS = {
+    "onset and duration": r"how long|since when|when did|start|began|begin|how many (days|weeks|hours)",
+    "severity": r"how (strong|bad|severe|intense)|scale of|severity|intensity",
+    "progression": r"getting (worse|better)|worse over|changed|progress|increas|decreas",
+    "location and radiation": r"\bwhere\b|spread|radiat|which part",
+    "frequency and recurrence": r"how often|come and go|recur|episodes|frequen|several times|again",
+    "aggravating and relieving factors": r"worse when|makes it worse|better when|reliev|eases|triggered|after (eating|exercise)",
+    "history and context": r"have you ever|in the past|history|diagnosed|been treated|family member|recently",
+}
+
+
+def follow_up_coverage(bundle: ReleaseBundle) -> dict[str, Any]:
+    """How many questions ask about each dimension of a complaint, how many of them follow a detail (and which), and the
+    details that open the detailed questions without ever being asked or read."""
+    out: dict[str, Any] = {}
+    for dimension, pattern in DIMENSIONS.items():
+        matching = [q for q in bundle.questions if re.search(pattern, q.wording, re.I)]
+        out[dimension] = {"questions": len(matching),
+                          "after a detail": sum(1 for q in matching if q.applicability is not None)}  # fmt: skip
+    yes_no = [q for q in bundle.questions if q.answer_schema.get("type") == "yes_no_unsure"]
+    out["associated symptoms (yes or no)"] = {"questions": len(yes_no), "after a detail": 0}
+    asked = {q.feature_id for q in bundle.questions}
+    gates = sorted({f for q in bundle.questions if q.applicability for f in referenced_features(q.applicability)})
+    gate_rows = []
+    for gate in gates:
+        item = bundle.feature(gate)
+        opened = [
+            q.wording for q in bundle.questions if q.applicability and gate in referenced_features(q.applicability)
+        ]
+        gate_rows.append({"feature_id": gate, "name": item.preferred_name if item else gate,
+                          "source_words": list(item.aliases)[:1] if item else [], "asked_by_a_question": gate in asked,
+                          "opens": opened})  # fmt: skip
+    return {"dimensions": out, "gates": gate_rows}
+
+
 BLOATING = ["feat_0badc2a131b279a2", "feat_561de3c6e9df45ef", "feat_8600ff50d9ff7af0", "feat_eaba6d9eacc773a6"]
 BURNING = "feat_1184dd7c10c2f75a"  # burning pain in the belly
 
@@ -268,11 +304,40 @@ def report(bundle: ReleaseBundle) -> str:
                      f"{'yes' if p['differ_in_urgency'] else 'no'} | {p['conditions_linked_to_both']} |")  # fmt: skip
     lines.append("")
     lines += [
+        "## Contextual follow-ups: coverage (milestone 4C)",
+        "",
+        "Counted from the wording of the 658 questions (an aid to see coverage; nothing is labelled clinically):",
+        "",
+        "| What the question asks about | Questions | Of them asked after a detail |",
+        "|---|---|---|",
+        *(
+            f"| {k} | {v['questions']} | {v['after a detail']} |"
+            for k, v in follow_up_coverage(bundle)["dimensions"].items()
+        ),
+        "",
+        "The detailed questions are opened by these details, none of which any question asks; the reader produces them only",
+        "if a person says the source's whole sentence. So the questions they open are never reached:",
+        "",
+        "| Detail that opens them | In the source's words | Asked by a question | Opens |",
+        "|---|---|---|---|",
+        *(
+            f"| {g['name']} | {'; '.join(g['source_words'])} | {'yes' if g['asked_by_a_question'] else 'no'} | "
+            f"{'; '.join(g['opens'])} |"
+            for g in follow_up_coverage(bundle)["gates"]
+        ),
+        "",
+        "**Proposed for review, not activated:** (a) ask each of these details with a yes-or-no question in the source's own",
+        "words (the sentence above), or (b) a reviewed mapping by which a pain, skin or swelling detail the person reports",
+        "opens the questions that follow it. Either adds to what the person is asked, so a reviewer decides. Missing",
+        "dimensions (onset, severity, progression and frequency for most symptoms) need new questions from an authoritative",
+        "source; none is added without the owner's approval of the source and a clinician's review of the questions.",
+        "",
         "## What the reviewer decides",
         "",
         "For each group: whether its concepts are one (merged through the reviewed merge of items, the identifiers and history",
         "kept), related but different (kept apart), or different. Until then the product screens the twins of urgency signs",
-        "alike (E200) and counts nothing as one that is only possibly alike.",
+        "alike (E200), asks a question worded exactly alike once and counts concepts shown alike once (E201); it counts",
+        "nothing as one that is only possibly alike.",
         "",
     ]
     return "\n".join(lines)
