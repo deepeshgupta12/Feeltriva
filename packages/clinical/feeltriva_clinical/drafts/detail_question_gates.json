@@ -1,0 +1,1285 @@
+{
+  "version": "detail-gates-draft-1",
+  "status": "pending review (U19)",
+  "decision": "E203",
+  "gates": [
+    {
+      "gate": "feat_1d99742c1fc17ab4",
+      "gate_name": "pain linked to the problem you're asking about",
+      "opens": [
+        "How would you describe your pain?",
+        "Do you have pain anywhere, and if so, can you tell me in your own words where it is?",
+        "How strong is the pain, answering with a number from 0 to 10 where a higher number means stronger pain?",
+        "Does the pain spread to another part of your body, and if so, can you tell me in your own words where it goes?",
+        "How precisely can you pinpoint where the pain is, answering with a number from 0 to 10 where a higher number means you can pinpoint it more exactly?",
+        "How quickly did the pain come on, answering with a number from 0 to 10 where a higher number means it came on faster?"
+      ],
+      "proposed_triggers": [
+        {
+          "feature_id": "feat_01cb6f6ed4073705",
+          "name": "chest pain that worsens when breathing in",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_046f25c21161632b",
+          "name": "arm cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_114960b4700d3922",
+          "name": "pain in the foot or toes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1184dd7c10c2f75a",
+          "name": "burning pain in the belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_151c648e249cd972",
+          "name": "pain in the upper belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_177a0cbebb65f11a",
+          "name": "pain in the side",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_18bd94be679aa75f",
+          "name": "arm pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1bce3b700f26488e",
+          "name": "chest pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1d4ad4a7d4ea004b",
+          "name": "pain that gets worse when moving",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1ec68bc91e0a3924",
+          "name": "muscle pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_26b76804d74a6d49",
+          "name": "cramps or spasms in the back",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_287cfd2e943eed33",
+          "name": "headache in the forehead",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2e288881eec2e806",
+          "name": "new tiredness, aches, or feeling generally unwell",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_308337fe7c328766",
+          "name": "leg pain when walking that eases with rest",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_312146f0f9483510",
+          "name": "muscle pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_318f622ebdd168a1",
+          "name": "pain when having a poo",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_32e9cba00735f6d2",
+          "name": "pain or weakness in the jaw",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_367032e3b388fd44",
+          "name": "pain in the lower body",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_395e34c1ec226830",
+          "name": "chest pain during physical effort",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3daf4e4bbc26735c",
+          "name": "painful bones",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_413eb93881743488",
+          "name": "pain when peeing",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4473821f8f031f86",
+          "name": "pain in the anus",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4540433f3283010c",
+          "name": "cramps and spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_46c59dd945af11a1",
+          "name": "pain or soreness in the breast",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_47807d504787dc25",
+          "name": "pain in an exact spot you can point to",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_47df24df96cfdb19",
+          "name": "belly pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4a7d88944e8a5d60",
+          "name": "pain in the penis",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4b781e06461a25e6",
+          "name": "pain in the lower belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4ce5e55d554a612c",
+          "name": "pain when having a bowel movement",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4deb5e4901555ec2",
+          "name": "sharp chest pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4efc08c64cf20ab5",
+          "name": "stomach pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4f131e19bcbacb66",
+          "name": "low back pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4fb20aa78d4d945b",
+          "name": "pain that eases when leaning forward",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_501fbdd4440f46cf",
+          "name": "pain in the ribs",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_50a2bef28f2daf1e",
+          "name": "joint pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_599f824a2775a10f",
+          "name": "pain around the anus",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5d6261cb0f86901d",
+          "name": "joint pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_600337ab8cb49599",
+          "name": "pain in the anus",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_60c5e6d58f51780a",
+          "name": "knee pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_62cd249c339cd1f5",
+          "name": "muscle cramps, tightening or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_636ef060515bce0a",
+          "name": "pain in the hip joint",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_64e70621ba0752ea",
+          "name": "feeling pain somewhere",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6628df3c3893a532",
+          "name": "pain in the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_68ec44d528457e1c",
+          "name": "low back cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6ba7b1cb55462a28",
+          "name": "painful periods",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6c8bccdf4fe10c84",
+          "name": "belly pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6e134261ff731768",
+          "name": "pain low in the belly above the pubic bone",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7153a86186dd04c0",
+          "name": "toothache",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7443216b6ded6b04",
+          "name": "pain during sex",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_75c9b174c1b0c513",
+          "name": "pain in the face",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7781c17bc6a0a217",
+          "name": "pain in the hand or fingers",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7871ebd9f94e3967",
+          "name": "sudden trouble opening mouth or jaw pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_78964701eff70a51",
+          "name": "ankle pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_78ccf4d93a6afbd2",
+          "name": "chest pain with a feeling of pressure",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7c37c3dc58517742",
+          "name": "vaginal pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7ed836f9e62e26de",
+          "name": "pain when walking",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_831f75f1bc33f14f",
+          "name": "strong pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_83b2d5f764b9ce97",
+          "name": "pain in the groin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8cee75cc85f96fbf",
+          "name": "pain in the lower belly between the hips",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8e05c05545bb2540",
+          "name": "chest pain even when resting",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_905c81f77f55a645",
+          "name": "muscle cramps",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_90f1d2eed781142a",
+          "name": "how strong the pain from the rash is",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_913bd193848b5a46",
+          "name": "cramps",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9383148c5588ba29",
+          "name": "sharp pain in the belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_93c8f6b8ff138ee8",
+          "name": "shoulder pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9478c3dd05a5cfe3",
+          "name": "hand or finger cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_98b24e08525b47d3",
+          "name": "eye pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9a685a82fd7f77b7",
+          "name": "leg pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9e3b5c92b94f2970",
+          "name": "neck pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9e93ca65b5385703",
+          "name": "bone pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_a1944a992a6a7a4c",
+          "name": "pain during pregnancy",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_a9a96677f2d9763a",
+          "name": "hip pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_abdfc27379e61da6",
+          "name": "shoulder cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_afdc5845fd39f86f",
+          "name": "pain that gets worse with deep breaths",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b0ecf9abeba57d11",
+          "name": "painful sores in the mouth",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b393ed3e98337af0",
+          "name": "pain behind the eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b7bd216f5fd425c1",
+          "name": "pain in hands and feet",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b8da6b9cc18eda60",
+          "name": "burning pain in the chest",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b9de36c7b4b063e5",
+          "name": "cramps or spasms in the knee",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ba9314356c8b9b24",
+          "name": "nerve pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bc8420f8df1386a5",
+          "name": "neck cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bcc8828459f344ea",
+          "name": "muscle pain spread across the body",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bd7fc87d9133d8f5",
+          "name": "pain in the testicles",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c06525521d7fadb8",
+          "name": "what your pain feels like",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c327aafe3e6f15fe",
+          "name": "body pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c526e576c52bfbe3",
+          "name": "leg cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c55c4f9bfdb85384",
+          "name": "wrist pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c7390895ba0f0f76",
+          "name": "swollen or painful glands",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c8d19d17af22d111",
+          "name": "jaw pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_cbe2c95d5c157100",
+          "name": "how quickly the pain came on",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_cfa9ac1e084975b5",
+          "name": "headache",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d2d502ef5831a811",
+          "name": "ear pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d3994d63e1ff97f1",
+          "name": "pain when breathing",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d741a108a44216c2",
+          "name": "back pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d82823ed464510fe",
+          "name": "elbow cramps or spasms",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d9fccd82fbbf13d8",
+          "name": "pain spreading to another place",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_db45072ec395d318",
+          "name": "mouth pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_df64b1a24c13647d",
+          "name": "elbow pain",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e1efc61d66d3db1b",
+          "name": "aching all over",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e3e4809102d1a956",
+          "name": "painful sinuses",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e6f6b7c8466c05e0",
+          "name": "pain in the gums",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_edddbed949555f64",
+          "name": "cramps or spasms in the foot or toes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ee4279c31268ab24",
+          "name": "pain in the sinuses",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_efc888d2b85a2b0d",
+          "name": "pain in the tongue",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "gate": "feat_1bcfa783297685f4",
+      "gate_name": "skin sores, redness or problems linked to this",
+      "opens": [
+        "What colour are the affected areas of skin?",
+        "Is the affected skin peeling, with bits of skin coming off?",
+        "How raised above the surrounding skin are the affected areas, answering with a number from 0 to 10 where a higher number means more raised?",
+        "Can you tell me in your own words where each affected area of skin is?",
+        "How painful are the affected areas of skin, answering with a number from 0 to 10 where a higher number means more pain?",
+        "Is the affected area of skin, or any of the areas, larger than 1 cm?",
+        "How itchy is it, answering with a number from 0 to 10 where a higher number means more itching?"
+      ],
+      "proposed_triggers": [
+        {
+          "feature_id": "feat_03b0ea1955ff8170",
+          "name": "sores on the tongue",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_05b28e1ccac5daa4",
+          "name": "sore throat",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_06176107dee2a7f1",
+          "name": "widespread redness in one or both eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_06d14d8f63e6bfbd",
+          "name": "patches of discolored skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_0c1cec2d527b926a",
+          "name": "skin rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_0c8c1d73d1ff5248",
+          "name": "eye redness",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_0e18c1fd8d72c372",
+          "name": "skin getting thicker",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1510f92ec658ed32",
+          "name": "skin on arm or hand looks infected",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_18c8c9885a8f83a9",
+          "name": "tight or sore neck stopping head turning",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_18fc06c619ad2b7e",
+          "name": "patches of lighter skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1be3b8d4493d8955",
+          "name": "itching in the vagina",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_24c5afab5b27788b",
+          "name": "sore tongue",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2c1e7cf88ddcb8e4",
+          "name": "net-like purplish pattern on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2c68047e73744e00",
+          "name": "sores in the mouth",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2ddadeeae8c34036",
+          "name": "skin that looks unusual",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2eab005be0d086bc",
+          "name": "a sore",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_30adffc65f09f9f7",
+          "name": "itchy ear or ears",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3630688f5fa379f7",
+          "name": "yellowing of the skin or eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_39623e54d8041d71",
+          "name": "moles on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3f2ba6c5e7f25f8f",
+          "name": "cold, damp skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3f493be6ff6a6adc",
+          "name": "irritated skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_41f6da8e1e157d2a",
+          "name": "peeling skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_434899245ff1f166",
+          "name": "calcium deposits in the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4387d795a88275e6",
+          "name": "itchy scrotum",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_43f88565e1da5154",
+          "name": "redness of the penis",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_44058802466339a2",
+          "name": "itching",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_47807d504787dc25",
+          "name": "pain in an exact spot you can point to",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4e0e4efaea616e17",
+          "name": "a sore in the nose",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4f33c9001bf5046e",
+          "name": "diaper rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_4f6f064362e732b6",
+          "name": "a rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5156b42c0ae17be6",
+          "name": "itchy nose or back of throat",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_530907f862260281",
+          "name": "bumpy lumps breaking out on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5cdbe6feaaabaf86",
+          "name": "tiny red or purple dots on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6035d278aab61595",
+          "name": "sore throat",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_65caaf5e8f13521b",
+          "name": "skin on head or neck looks infected",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6628df3c3893a532",
+          "name": "pain in the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6d3d778b05f4f1f9",
+          "name": "skin that stretches much more than usual",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6d94a8f1e81480c8",
+          "name": "a sore or unusual patch on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6eba6cadbc852044",
+          "name": "skin on leg or foot looks infected",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_71c1baff8d2fb3b4",
+          "name": "sores or patches on the tongue",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7220d27810ba0319",
+          "name": "pale spots on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_75edca5e4cc0c813",
+          "name": "patches of skin darker than usual",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_76ea80adb310c9ad",
+          "name": "sore, spot or rash on the eyelid",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7a5b7dc665b8fe61",
+          "name": "tender red lumps under the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7ace29cd074b018b",
+          "name": "sores in the mouth",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7bae53ef19a537bc",
+          "name": "skin swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_83ce2a0179ed24ab",
+          "name": "skin suddenly turning red and warm",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8590d1b39a109526",
+          "name": "yellowish skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_868701782c471350",
+          "name": "the color of the rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8d4037ccb7a6d1cd",
+          "name": "severe itching in one or both eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8d9c5261ce37644b",
+          "name": "redness of the vagina",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_90f1d2eed781142a",
+          "name": "how strong the pain from the rash is",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_94bca1558d468fc2",
+          "name": "prickly heat rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_965f5aed2fc0873a",
+          "name": "a rash with thick, scaly patches",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_973dec04923aed47",
+          "name": "a skin rash triggered by sunlight",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_987570644c683a65",
+          "name": "a sore on the lip",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_9ec57aff72e3d05a",
+          "name": "bluish color of the skin or lips",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_a7839cf58832919b",
+          "name": "small boils on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ab9bd48fdf5ce8e0",
+          "name": "itching on the inside",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_abef57e8df0a20ff",
+          "name": "blisters",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ad1bea29b47d0266",
+          "name": "sore, swollen spots where tendons meet bone",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_adc3285bac9cc59c",
+          "name": "itching of the anus",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b012467338011a5f",
+          "name": "yellow skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b03599d95089b819",
+          "name": "a butterfly-shaped rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b0ecf9abeba57d11",
+          "name": "painful sores in the mouth",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b1511bcdaa7a911e",
+          "name": "itchy skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b2b2a8fc299fbbd1",
+          "name": "spots or sores that peel off",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bb56f4da7abf1bf1",
+          "name": "skin much paler than usual",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bc8b3b529f608701",
+          "name": "itchy scalp",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c0d1dc0cd3e51ef4",
+          "name": "small widened blood vessels visible on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c0fbe3392334e3fa",
+          "name": "rash across the cheeks",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c4b281a315191251",
+          "name": "dry skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c52ce4edfdc28c95",
+          "name": "red sore around the nose",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_dbe5cfb48f62b26a",
+          "name": "hives",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_df41f7618a8b8bde",
+          "name": "swollen rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e0c1457e86ae9b87",
+          "name": "white spots in the mouth",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e1df6ae545df8fcb",
+          "name": "redness in the ear",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e280fb5e06925b7e",
+          "name": "dry, peeling, scaly or rough skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e2c9e92690096c56",
+          "name": "itchy eyelid",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e6479b7c160f77d5",
+          "name": "redness in or around the nose",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ea35726a98471c93",
+          "name": "rash with flat spots and small bumps",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_eaafb599cdac4280",
+          "name": "the spot or spots larger than 1 cm",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ee3b5e394ae1714c",
+          "name": "a growth on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_eec946ff97920592",
+          "name": "a sore on the vulva",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_f1415dd3644cd0d6",
+          "name": "red spots over the body",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_f1eca81e036b9344",
+          "name": "oily skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_f51b35a67b36dc7c",
+          "name": "wrinkles on the skin",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_f755115923dd058b",
+          "name": "itchy eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_fa27bb916bde14ad",
+          "name": "how bad the itching is",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_faed2b6f0cda38b9",
+          "name": "open sores on fingers or toes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_fc4c95f3285ec787",
+          "name": "seeing spots or clouds",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ff1996004fcb6e3c",
+          "name": "tendons sore to the touch",
+          "status": "pending"
+        }
+      ]
+    },
+    {
+      "gate": "feat_25ce4696ce9e0533",
+      "gate_name": "swelling in one or more body areas",
+      "opens": [
+        "Can you tell me in your own words where the swelling is?"
+      ],
+      "proposed_triggers": [
+        {
+          "feature_id": "feat_04955733f63edf53",
+          "name": "wrist swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_0d0e12139a1bd6b9",
+          "name": "swelling of the foot or toes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_14643bf324f20512",
+          "name": "swollen blood vessels",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_181404f20b2b1b33",
+          "name": "a swollen, stretched belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_1d808956f86a00f4",
+          "name": "puffy face and eyes",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_21fc23c9587aefd2",
+          "name": "swelling in a muscle",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2343323b2980a253",
+          "name": "swollen tongue",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2458ad51381f8708",
+          "name": "where the swelling is",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_26330b77f95a8efb",
+          "name": "swollen, irritated inside of the nose",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2a0269de4b113ad9",
+          "name": "swollen eyelids",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_2b3ec10f6a2dab30",
+          "name": "swollen belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_336cff5cede56f6c",
+          "name": "swollen or red tonsils",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_36bf1f327d49e1f2",
+          "name": "leg swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3904696f864ad7cb",
+          "name": "a swollen shoulder",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3c388fd6a93375c6",
+          "name": "swollen legs",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_3e6e594f5c31482e",
+          "name": "swelling of the arm",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_43b1891a1fb54791",
+          "name": "a swollen eye",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_46c52e97a180cd60",
+          "name": "swollen arms or legs",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_539f559ebf87102b",
+          "name": "a swollen belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_561de3c6e9df45ef",
+          "name": "belly feeling bloated or swollen from inside",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5c148d6b31877cc4",
+          "name": "swollen hip",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5c92d701a060da75",
+          "name": "swollen hand or fingers",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_5caec7dd792f859d",
+          "name": "swollen, stretched-out belly",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_65519f34f779460b",
+          "name": "swollen glands (lymph nodes)",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6cb68e1b0aca19c9",
+          "name": "swelling in the arms or legs",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6d63be22baef956d",
+          "name": "swollen elbow",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6fddd4571fe3dd41",
+          "name": "lump or swelling around the anus",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_6fe968b7dae2ae8e",
+          "name": "a pus-filled swelling on the gum",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_776ca07cbcfabc51",
+          "name": "swelling in the throat",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_7bae53ef19a537bc",
+          "name": "skin swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_84ed4008e1e14b70",
+          "name": "swelling on the back",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8bb6c4ff862c1c0c",
+          "name": "swollen ankles",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_8ec3edb5026d6d1a",
+          "name": "swelling of the scrotum",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_90b51ca9644b6125",
+          "name": "swollen glands (lymph nodes)",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_91c4b8f97e687e99",
+          "name": "swollen joints",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_a2850cbe2a29dc08",
+          "name": "knee swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_a40c2e8d54e6e056",
+          "name": "swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ad1bea29b47d0266",
+          "name": "sore, swollen spots where tendons meet bone",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_af2a52ebd5d4597c",
+          "name": "ankle swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b021d39b8552539a",
+          "name": "swelling in the neck",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b35f4fa5b6c70379",
+          "name": "swelling from lymph fluid building up",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b573e71243d3a11b",
+          "name": "swollen gums",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b5cf6f174cacfdab",
+          "name": "swollen glands (lymph nodes)",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_b93bff6efb772f1e",
+          "name": "swelling",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_bc3bdde05d094430",
+          "name": "swollen lips",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_c7390895ba0f0f76",
+          "name": "swollen or painful glands",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d0c0c911ddbef410",
+          "name": "swelling of the jaw",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_d257e16e6b419567",
+          "name": "swelling in the lower back",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_ddeb14af8952eb65",
+          "name": "puffy face",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_df41f7618a8b8bde",
+          "name": "swollen rash",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_e201ea17a533d7a9",
+          "name": "swollen eyelids",
+          "status": "pending"
+        },
+        {
+          "feature_id": "feat_eee7221be949b84a",
+          "name": "optic neuritis (swelling of the eye's nerve)",
+          "status": "pending"
+        }
+      ]
+    }
+  ]
+}

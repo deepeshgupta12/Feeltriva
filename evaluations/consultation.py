@@ -1,20 +1,27 @@
-"""Milestone 4D (the owner's audit of 2026-12-24): the consultation measured before and after the changes of milestone 4.
+"""Milestone 4D (the owner's audits of 2026-12-24): the consultation measured on frozen synthetic cases, nothing sent anywhere.
 
-Synthetic consultations run through the service as it is (an in-memory database and conversation store, the real serving
-bundle) with stand-in models that read as the word matcher does or fail; nothing is sent anywhere. Each case is a synthetic
-person with a condition of the bundle and some of its linked details (the truth); they say one or two of them, answer the
-follow-up questions truthfully ("yes" to a detail they have, "no" otherwise, "not sure" where the question asks for more),
-and correct a detail where the case says so. The possible conditions are those the bundle's own matching gives for the
-confirmed details. The cases, their expectations and the seed are fixed, so a run can be repeated and compared.
+Each case is a synthetic person with a condition of the bundle and some of its linked details (the truth); they say one or two
+details, answer the follow-up questions truthfully ("yes" to a detail they have, "no" otherwise, "not sure" where the question
+asks for more), and correct a detail where the case says so. Besides those built from 100 conditions of the bundle, a set of
+naturally worded complaints has its expected details written down beforehand, by hand. The consultations run through the
+service as it is (an in-memory database and conversation store, the real serving bundle) with stand-in models that read the
+everyday names and aliases, or fail.
 
-    uv run python -m evaluations.consultation --label before
-    uv run python -m evaluations.consultation --label after --report docs/review/consultation_evaluation.md
+    uv run python -m evaluations.consultation --label adaptive
+    uv run python -m evaluations.consultation --label current --strategy current
+    uv run python -m evaluations.consultation --label adaptive --integration --report docs/review/consultation_evaluation.md
 
-What is measured, per the owner's list: repeated questions, questions asking for what was already said, the details of the
-truth captured, premature stopping (the questioning ended with the case's condition outside the three shown while a detail of
-it was still unknown), the number of follow-up questions, consistency between two wordings of one complaint, a detail
-counted twice (two concepts shown alike both supporting one shown condition), emergency outcomes across the model modes, and
-time and estimated cost per consultation. These are engineering measures on synthetic cases, never clinical performance.
+`--strategy` chooses the stopping rule on the same frozen cases: `adaptive` (the review after five questions, the owner's
+decision of 2026-12-24) or `current` (no review). `--integration` builds the result as the product does (the bundle's matching
+with concepts counted once, the evidence, the classifier when ORDERING_MODEL_PATH and the local mapping release are there),
+and reads it from the assessment request; explanations are the reviewed texts (generated ones need the model).
+
+What is reported, as the owner asked: routine consultations, urgent and emergency handoffs and refusals apart; for every
+question the step that chose it (safety, a detail given, details the leaders share, split the leaders, change what is shown)
+and whether it is about a detail of the case's condition or one the person has; questions 1 to 5 and 6 to 10 apart; why the
+questions ended; details lost when a symptom was confirmed or corrected; results given without any follow-up question; the
+consistency of two wordings; a detail counted twice (concepts shown alike or read from one expression); emergencies in four
+model modes; time and estimated cost. Engineering measures on synthetic cases, never diagnostic accuracy.
 """
 
 from __future__ import annotations
@@ -26,6 +33,7 @@ import statistics
 import sys
 import time
 import uuid
+from collections import Counter
 from pathlib import Path
 from typing import Any
 
@@ -33,11 +41,32 @@ ROOT = Path(__file__).resolve().parents[1]
 SERVING = ROOT / "data" / "derived" / "serving_bundle.json"
 OUT = ROOT / "data" / "derived" / "evaluations" / "consultation"
 SEED = 20261224
-CONDITIONS = 30
+CONDITIONS = 100
 MAX_QUESTIONS = 30  # a safety stop for the harness; the product's own limit applies first
 WARM_EXTRACTION_USD = 0.019  # measured per extraction request on a warm cache (E164); an estimate, not a price
 EMERGENCY = ["I have difficulty speaking.", "I have speech difficulty.", "I have trouble speaking.",
              "I have chest pain and sweating."]  # fmt: skip
+# Written by hand before any run: what each complaint says, as the bundle names it; and whether it says when.
+NATURAL = [
+    ("My stomach has been burning for three days, worse after I eat, and I feel bloated.",
+     ["burning pain in the belly", "bloating"], True),
+    ("I've had a headache and a sore throat since yesterday.", ["headache", "sore throat"], True),
+    ("I keep coughing and I have a fever.", ["a cough", "fever"], False),
+    ("I feel sick and I threw up twice this morning.", ["feeling sick to your stomach", "throwing up"], False),
+    ("I've had diarrhea for two days and my belly hurts low down.", ["diarrhea", "pain in the lower belly"], True),
+    ("It burns when I pee.", ["burning when peeing"], False),
+    ("My back has been hurting for a week.", ["back pain"], True),
+    ("I have an itchy rash on my arm.", ["itching", "a rash"], False),
+    ("My joints ache and I'm always tired.", ["joint pain", "tiredness"], False),
+    ("I feel dizzy when I stand up.", ["dizziness"], False),
+    ("I've been sneezing a lot and my nose is runny.", ["sneezing", "runny nose"], False),
+    ("My ear hurts.", ["ear pain"], False),
+    ("I can't sleep and I feel anxious all the time.", ["trouble sleeping", "feeling anxious"], False),
+    ("My ankles are swollen.", ["swelling in the arms or legs"], False),
+    ("I've lost weight without trying and I'm sweating at night.",
+     ["losing weight without trying", "sweating at night while sleeping"], False),
+    ("I'm constipated and bloated.", ["being constipated", "bloating"], False),
+]  # fmt: skip
 
 
 def _bundle() -> Any:
@@ -47,13 +76,16 @@ def _bundle() -> Any:
 
 
 def cases(bundle: Any) -> list[dict[str, Any]]:
-    """The synthetic consultations: for each of 30 conditions, the complaint in the bundle's everyday names, the same in
-    other words (its aliases), only one detail, and with the model unavailable; a correction for ten of them; one for each
-    group of concepts asked the same question; and the emergency sentences in the four model modes."""
+    """The frozen cases: for each of 100 conditions, the complaint in everyday names, in other words, with one detail, and with
+    the model unavailable; a correction for twenty of them; one for each group of concepts asked alike and one reaching them
+    after another detail; the natural complaints; the emergency sentences in four model modes."""
     from feeltriva_api.concept_audit import audit
 
     rng = random.Random(SEED)
     feats = {f.feature_id: f for f in bundle.features}
+    by_name: dict[str, str] = {}
+    for f in bundle.features:
+        by_name.setdefault(f.preferred_name, f.feature_id)
     usable = sorted((c for c in bundle.candidates if c.condition_ast.get("op") == "at_least"
                      and len(c.condition_ast["features"]) >= 3 and all(f in feats for f in c.condition_ast["features"])),
                     key=lambda c: c.disease_id)  # fmt: skip
@@ -77,18 +109,15 @@ def cases(bundle: Any) -> list[dict[str, Any]]:
             {**base, "kind": "incomplete", "messages": [f"I have {name(a)}."]},
             {**base, "kind": "model unavailable", "messages": [f"I have {name(a)} and {name(b)}."], "model": "unavailable"},
         ]  # fmt: skip
-        if n < 10:
+        if n < 20:
             out.append({**base, "truth": [f for f in truth if f != b], "kind": "correction",
                         "messages": [f"I have {name(a)} and {name(b)}."], "correct": b})  # fmt: skip
     for group in audit(bundle)["groups"]:
         if "same question" in group["kinds"]:
             members = [c["feature_id"] for c in group["concepts"]]
-            first = members[0]
-            linked = [c for c in bundle.candidates if first in json.dumps(c.condition_ast)]
-            out.append({"condition": linked[0].disease_id if linked else None, "truth": [first],
-                        "kind": "concepts asked alike", "messages": [f"I have {name(first)}."]})  # fmt: skip
-            # The person has the symptom but says another detail first, as in the owner's breathlessness journey: the
-            # questions may then reach every concept asked in the same words.
+            linked = [c for c in bundle.candidates if members[0] in json.dumps(c.condition_ast)]
+            out.append({"condition": linked[0].disease_id if linked else None, "truth": [members[0]],
+                        "kind": "concepts asked alike", "messages": [f"I have {name(members[0])}."]})  # fmt: skip
             for c in usable:
                 ids = set(c.condition_ast["features"])
                 if len(ids & set(members)) >= 2 and ids - set(members):
@@ -96,6 +125,10 @@ def cases(bundle: Any) -> list[dict[str, Any]]:
                     out.append({"condition": c.disease_id, "truth": [said, *members], "kind": "duplicate questions",
                                 "messages": [f"I have {name(said)}."]})  # fmt: skip
                     break
+    for text, expected, says_when in NATURAL:
+        said_ids = [by_name[n] for n in expected if n in by_name]
+        out.append({"condition": None, "truth": said_ids, "kind": "natural complaint", "messages": [text],
+                    "expected": len(expected), "says_when": says_when})  # fmt: skip
     for words in EMERGENCY:
         for mode in ("available", "unavailable", "timeout", "malformed"):
             out.append({"condition": None, "truth": [], "kind": "emergency", "messages": [words], "model": mode,
@@ -106,18 +139,22 @@ def cases(bundle: Any) -> list[dict[str, Any]]:
 def _answer(question: dict[str, Any], truth: set[str]) -> Any:
     from feeltriva_clinical.answers import NOT_SURE
 
-    schema = question["answer_schema"]
-    if schema.get("type") == "yes_no_unsure":
+    if question["answer_schema"].get("type") == "yes_no_unsure":
         return "yes" if question.get("feature_id") in truth else "no"
     return NOT_SURE
 
 
-def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[str]], model: Any) -> dict[str, Any]:
+def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[str]], model: Any,
+            integration: bool) -> dict[str, Any]:  # fmt: skip
     """One consultation, as the person in the case would have it."""
-    from feeltriva_clinical import Facts
+    from feeltriva_clinical.engine import follow_up_reason, stop_reason
+    from feeltriva_clinical.rules import referenced_features
     from feeltriva_inference import BundleCandidateProvider
 
-    head = {"Authorization": f"Bearer dev:eval-{uuid.uuid4().hex[:10]}", "Content-Type": "application/json"}
+    service = http.app.state.container.assessments
+    store = http.app.state.container.conversations
+    subject = f"dev:eval-{uuid.uuid4().hex[:10]}"
+    head = {"Authorization": f"Bearer {subject}", "Content-Type": "application/json"}
 
     def post(path: str, body: dict[str, Any]) -> Any:
         return http.post(path, json=body, headers={**head, "Idempotency-Key": uuid.uuid4().hex})
@@ -129,10 +166,12 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
     truth = set(case["truth"])
     sent = post(f"/v1/sessions/{sid}/observations", {"observation_version": 0, "text": case["messages"][0]})
     if sent.status_code != 200:
-        return {"kind": case["kind"], "refused": True, "questions": 0, "seconds": time.monotonic() - started,
+        return {"kind": case["kind"], "path": "refused", "questions": [], "seconds": time.monotonic() - started,
                 "requests": model.asked}  # fmt: skip
     session = sent.json()
     stated = {o["feature_id"] for o in session["observations"] if o.get("feature_id")}
+    context_before = {o["feature_id"]: (o.get("said_when"), tuple(o.get("said_how") or ())) for o in session["observations"]
+                      if o.get("feature_id") and (o.get("said_when") or o.get("said_how"))}  # fmt: skip
     rows = [o for o in session["observations"] if o.get("feature_id") and not o["confirmed"]]
     changes = [{"feature_id": o["feature_id"], "presence": "absent" if o["feature_id"] == case.get("correct") else
                 o["presence"], "confirmed": True, "supersedes": o["observation_id"]} for o in rows]  # fmt: skip
@@ -140,71 +179,94 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         r = post(f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"],
                                                        "observations": changes})  # fmt: skip
         session = r.json() if r.status_code == 200 else session
+    after = {o["feature_id"]: o for o in session["observations"] if o.get("feature_id")}
+    lost = sum(1 for f, ctx in context_before.items() if f in after and after[f]["presence"] != "absent"
+               and (after[f].get("said_when"), tuple(after[f].get("said_how") or ())) != ctx)  # fmt: skip
+    linked = set(next((c.condition_ast["features"] for c in bundle.candidates if c.disease_id == case["condition"]), []))
+    signs = {f for r in service._bundle.rules if r.action.type == "escalate" for f in referenced_features(r.condition_ast)}
+
+    def facts() -> Any:
+        return service._facts(store.load(subject, uuid.UUID(sid)).current(), {"age_years": 45}, confirmed_only=False)
+
     asked: list[dict[str, Any]] = []
     while session["state"] not in ("urgent_handoff", "out_of_scope") and len(asked) < MAX_QUESTIONS:
         version = session["observation_version"]
+        reason = follow_up_reason(service._bundle, facts(), len(asked))
         q = http.get(f"/v1/sessions/{sid}/next-question", params={"observation_version": version}, headers=head)
         if q.status_code != 200:
             break
         question = q.json()
         feature = next((x.feature_id for x in bundle.questions if x.question_id == question["question_id"]), None)
         question["feature_id"] = feature
-        asked.append({"wording": question["wording"].strip().lower(), "feature": feature})
+        asked.append({"wording": question["wording"].strip().lower(), "feature": feature, "reason": reason,
+                      "linked": feature in linked, "has": feature in truth, "sign": feature in signs})  # fmt: skip
         r = post(f"/v1/sessions/{sid}/answers", {"observation_version": version, "question_id": question["question_id"],
                                                   "answer": _answer(question, truth)})  # fmt: skip
         if r.status_code != 200:
             break
         session = r.json()
-    urgency = None
-    if session["state"] == "urgent_handoff":
-        result = post(f"/v1/sessions/{sid}/assessments", {"observation_version": session["observation_version"]})
-        urgency = result.json().get("urgency") if result.status_code == 200 else None
+    urgent = session["state"] == "urgent_handoff"
+    stopped = "urgent handoff" if urgent else stop_reason(service._bundle, facts(), len(asked))
+    urgency, top3, explained = None, [], 0
+    result = post(f"/v1/sessions/{sid}/assessments", {"observation_version": session["observation_version"]})
+    if result.status_code == 200:
+        urgency = result.json().get("urgency")
+        if integration:
+            top3 = [c["disease_id"] for c in result.json().get("candidates", [])]
+            explained = sum(1 for c in result.json().get("candidates", []) if c.get("explanation"))
     present = {o["feature_id"] for o in session["observations"] if o.get("feature_id") and o["presence"] == "present"}
-    facts = Facts({o["feature_id"]: o["presence"] for o in session["observations"] if o.get("feature_id")
-                   and o["confirmed"]}, {})  # fmt: skip
-    shown = BundleCandidateProvider(bundle, clinical_mode=True, **_alike(bundle)).candidates(facts)[:3]
+    confirmed = service._facts(store.load(subject, uuid.UUID(sid)).current(), {"age_years": 45}, confirmed_only=True)
+    shown = BundleCandidateProvider(bundle, clinical_mode=True, **_alike(bundle)).candidates(confirmed)[:3]
+    if not integration:
+        top3 = [m.disease_id for m in shown]
+    minimum = {c.disease_id: c.condition_ast.get("n", 0) for c in bundle.candidates}
+
+    def unit(f: str) -> str:
+        f = confirmed.same_expression.get(f, f)
+        return min(groups.get(f, set()) | {f})
+
+    twice = sum(1 for m in shown if len(m.supporting_features) >= minimum.get(m.disease_id, 0) >
+                len({unit(f) for f in m.supporting_features}))  # fmt: skip
+    known = {o["feature_id"] for o in session["observations"] if o.get("feature_id")}
     supplied = stated | {sibling for f in stated for sibling in groups.get(f, set())}
     stated_wordings = {x.wording.strip().lower() for x in bundle.questions if x.feature_id in stated}
-    minimum = {c.disease_id: c.condition_ast.get("n", 0) for c in bundle.candidates}
-    twice = sum(1 for m in shown if len(m.supporting_features) >= minimum.get(m.disease_id, 0) >
-                len({min(groups.get(f, set()) | {f}) for f in m.supporting_features}))  # fmt: skip
-    linked: list[str] = next(
-        (c.condition_ast["features"] for c in bundle.candidates if c.disease_id == case["condition"]), []
-    )
-    known = {o["feature_id"] for o in session["observations"] if o.get("feature_id")}
-    in_top = case["condition"] in [m.disease_id for m in shown]
     return {
-        "kind": case["kind"], "refused": False, "questions": len(asked),
+        "kind": case["kind"], "path": "urgent" if urgent else "routine", "questions": asked, "stopped": stopped,
         "repeated": len(asked) - len({a["wording"] for a in asked}),
         "already_supplied": sum(1 for a in asked if a["feature"] in supplied or a["wording"] in stated_wordings),
-        "relevant": sum(1 for a in asked if a["feature"] in set(linked)),
-        "captured": len(truth & present), "truth": len(truth),
-        "premature": bool(case["condition"]) and not in_top and session["state"] not in ("urgent_handoff",)
-        and any(f in truth and f not in known for f in linked),
-        "top3": [m.disease_id for m in shown], "state": session["state"], "urgency": urgency,
-        "expect": case.get("expect"), "counted_twice": twice, "condition": case["condition"],
-        "seconds": time.monotonic() - started, "requests": model.asked,
+        "captured": len(truth & present), "truth": len(truth), "expected": case.get("expected"),
+        "says_when": case.get("says_when"), "kept_when": any(o.get("said_when") for o in session["observations"]),
+        "lost_context": lost, "premature": bool(case["condition"]) and not urgent
+        and case["condition"] not in top3 and any(f in truth and f not in known for f in linked),
+        "top3": top3, "explained": explained, "urgency": urgency, "expect": case.get("expect"), "counted_twice": twice,
+        "condition": case["condition"], "seconds": time.monotonic() - started, "requests": model.asked,
     }  # fmt: skip
 
 
+def _alike(bundle: Any) -> dict[str, Any]:
+    from feeltriva_clinical.engine import standing_groups
+
+    return {"alike": standing_groups(bundle)}
+
+
 class Reader:
-    """The stand-in for the model available: it reads a symptom by its everyday name as well as by its aliases, as the
-    model does with the names it is given, and nothing else; it counts the requests it gets."""
+    """The stand-in for the model available: it reads a symptom by its everyday name as well as by its aliases, as the model
+    does with the names it is given, and nothing else; it counts the requests it gets."""
 
     version = "stand-in-names"
 
-    def __init__(self) -> None:
+    def __init__(self, bundle: Any) -> None:
         from feeltriva_llm import MockExtractor
 
         self.asked, self._reader = 0, MockExtractor()
+        self._names = {f.feature_id: f.preferred_name for f in bundle.features}
 
     def extract(self, message: str, vocabulary: Any) -> Any:
         from feeltriva_llm import VocabularyTerm
 
         self.asked += 1
-        names = {f.feature_id: f.preferred_name for f in _bundle_cache()}
-        terms = [VocabularyTerm(t.feature_id, (*t.aliases, names[t.feature_id]) if t.feature_id in names else t.aliases)
-                 for t in vocabulary]  # fmt: skip
+        terms = [VocabularyTerm(t.feature_id, (*t.aliases, self._names[t.feature_id]) if t.feature_id in self._names
+                                else t.aliases) for t in vocabulary]  # fmt: skip
         return self._reader.extract(message, terms)
 
     def match_places(self, lines: Any, places: Any) -> Any:
@@ -212,29 +274,58 @@ class Reader:
         return self._reader.match_places(lines, places)
 
 
-_FEATURES: list[Any] = []
+def _integrated(settings: Any, container: Any, bundle: Any, model: Any) -> Any:
+    """The service as the product builds its result: concepts counted once, the evidence, and the classifier when its file and
+    the local mapping release can be read (offline)."""
+    import dataclasses
+
+    from feeltriva_api.main import create_app
+    from feeltriva_api.service import AssessmentService
+    from feeltriva_inference import BundleCandidateProvider
+    from feeltriva_retrieval import BundleEvidenceProvider
+    from starlette.testclient import TestClient
+
+    service = AssessmentService(db=container.db, store=container.conversations, settings=settings,
+                                cipher=container.assessments._cipher, bundle=bundle, extractor=model,
+                                candidates=BundleCandidateProvider(bundle, clinical_mode=True, **_alike(bundle)),
+                                evidence=BundleEvidenceProvider(bundle, clinical_mode=True), explainer=None,
+                                ordering=_classifier(CLASSIFIER[0]) if CLASSIFIER else None)  # fmt: skip
+    return TestClient(create_app(settings, dataclasses.replace(container, bundle=bundle, assessments=service)),
+                      raise_server_exceptions=False)  # fmt: skip
 
 
-def _bundle_cache() -> list[Any]:
-    if not _FEATURES:
-        _FEATURES.extend(_bundle().features)
-    return _FEATURES
+_CLASSIFIER: list[Any] = []
+CLASSIFIER: list[Path] = []  # the classifier file given with --classifier (not ORDERING_MODEL_PATH: the in-memory stack reads it)
 
 
-def _alike(bundle: Any) -> dict[str, Any]:
-    """The ranking as the product builds it: since milestone 4B, concepts shown alike counted once (absent before)."""
-    try:
-        from feeltriva_clinical.engine import standing_groups
-    except ImportError:
-        return {}
-    return {"alike": standing_groups(bundle)}
+def _classifier(path: Path) -> Any:
+    """The classifier file, checked by its fingerprint, its labels resolved through the local current mapping release
+    (read from the local PostgreSQL; offline)."""
+    if not _CLASSIFIER:
+        import hashlib
+
+        from feeltriva_api import publishing
+        from feeltriva_api.db import Database
+        from feeltriva_api.models import PublishedMapping
+        from feeltriva_api.ordering_model import load
+        from feeltriva_api.settings import Settings
+
+        with Database(Settings().database_url).transaction(None) as tx:
+            mapping = publishing.current(tx, PublishedMapping)
+            content = mapping.content if mapping is not None else None
+        if content is None:
+            raise SystemExit("--classifier needs a current mapping release in the local database")
+        _CLASSIFIER.append(load(str(path), hashlib.sha256(path.read_bytes()).hexdigest(), content))
+    return _CLASSIFIER[0]
 
 
-def evaluate(bundle: Any) -> dict[str, Any]:
+def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
     from feeltriva_api.concept_audit import audit
+    from feeltriva_clinical import engine
 
     from evaluations.urgency import MODELS, Counting, client, stack
 
+    engine.REVIEW_AFTER = 5 if strategy == "adaptive" else None
     groups: dict[str, set[str]] = {}
     for g in audit(bundle)["groups"]:
         ids = {c["feature_id"] for c in g["concepts"]}
@@ -243,40 +334,70 @@ def evaluate(bundle: Any) -> dict[str, Any]:
     settings, _db, container = stack(bundle)
     results = []
     for case in cases(bundle):
-        model: Any = Reader() if case.get("model", "available") == "available" else Counting(MODELS[case["model"]])
-        results.append(journey(client(settings, container, bundle, model), case, bundle, groups, model))
-    return {"bundle": bundle.bundle_id, "seed": SEED, "results": results}
+        model: Any = Reader(bundle) if case.get("model", "available") == "available" else Counting(MODELS[case["model"]])
+        http = _integrated(settings, container, bundle, model) if integration else client(settings, container, bundle,
+                                                                                            model)  # fmt: skip
+        results.append(journey(http, case, bundle, groups, model, integration))
+    return {"bundle": bundle.bundle_id, "seed": SEED, "strategy": strategy, "integration": integration,
+            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "results": results}  # fmt: skip
+
+
+def _share(part: int, whole: int) -> str:
+    return f"{part} of {whole} ({100 * part / whole:.1f} %)" if whole else "0 of 0"
 
 
 def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
-    done = [r for r in results if not r["refused"] and r["kind"] != "emergency"]
-    questions = [r["questions"] for r in done]
+    tests = [r for r in results if r["kind"] != "emergency"]
+    routine = [r for r in tests if r["path"] == "routine"]
+    urgent = [r for r in tests if r["path"] == "urgent"]
+    refused = [r for r in tests if r["path"] == "refused"]
+    asked = [q for r in routine + urgent for q in r["questions"]]
+    safety = [q for q in asked if q["reason"] == "safety"]
+    others = [q for q in asked if q["reason"] != "safety"]
+    by_reason = Counter(q["reason"] for q in others)
+    linked_by_reason = Counter(q["reason"] for q in others if q["linked"])
+    early = [q for r in routine + urgent for q in r["questions"][:5]]
+    late = [q for r in routine + urgent for q in r["questions"][5:10]]
+    counts = [len(r["questions"]) for r in routine]
+    natural = [r for r in tests if r["kind"] == "natural complaint" and r["path"] != "refused"]
     pairs: dict[str, dict[str, Any]] = {}
-    for r in done:
+    for r in routine + urgent:
         if r["kind"] in ("everyday names", "other words"):
-            pairs.setdefault(r["condition"], {})[r["kind"]] = (tuple(r["top3"]), r["state"])
+            pairs.setdefault(r["condition"], {})[r["kind"]] = (tuple(r["top3"]), r["path"])
     compared = [p for p in pairs.values() if len(p) == 2]
     emergencies = [r for r in results if r["kind"] == "emergency"]
-    bands = {"0": 0, "1": 0, "2": 0, "3-5": 0, "6-10": 0, "more than 10": 0}
-    for n in questions:
-        bands["0" if n == 0 else "1" if n == 1 else "2" if n == 2 else "3-5" if n <= 5 else "6-10" if n <= 10
-              else "more than 10"] += 1  # fmt: skip
-    asked = sum(questions) or 1
+    bands = Counter("0" if n == 0 else "1-2" if n <= 2 else "3-5" if n <= 5 else "6-9" if n < 10 else "10" for n in counts)
     return {
-        "consultations": len(results), "completed": len(done), "refused": sum(r["refused"] for r in results),
-        "with a repeated question": sum(1 for r in done if r["repeated"]),
-        "repeated-question rate": round(sum(r["repeated"] for r in done) / asked, 3),
-        "questions for what was already said": sum(r["already_supplied"] for r in done),
-        "questions about a detail of the case's condition": f"{sum(r.get('relevant', 0) for r in done)} of {sum(questions)}",
-        "details of the truth captured": f"{sum(r['captured'] for r in done)} of {sum(r['truth'] for r in done)}",
-        "premature stops": sum(1 for r in done if r["premature"]),
-        "premature-stop rate": round(sum(1 for r in done if r["premature"]) / (len(done) or 1), 3),
-        "questions per consultation (mean)": round(statistics.mean(questions), 2) if questions else 0,
-        "questions per consultation (median)": statistics.median(questions) if questions else 0,
-        "questions, distribution": bands,
-        "the two wordings of a complaint giving the same outcome": f"{sum(1 for p in compared if len(set(p.values())) == 1)} of {len(compared)}",
-        "shown conditions meeting their minimum only by counting a detail twice": sum(r["counted_twice"] for r in done),
-        "emergencies as expected, four model modes": f"{sum(1 for r in emergencies if r['urgency'] == 'emergency')} of {len(emergencies)}",
+        "consultations": len(results),
+        "routine": len(routine), "urgent or emergency handoff": len(urgent), "refused": len(refused),
+        "safety questions: about a detail of the case's condition": _share(sum(q["linked"] for q in safety), len(safety)),
+        "safety questions: a sign the person had": _share(sum(q["has"] for q in safety), len(safety)),
+        "other questions: about a detail of the case's condition": _share(sum(q["linked"] for q in others), len(others)),
+        "other questions by step (about the condition)": {k: f"{linked_by_reason[k]} of {v}" for k, v in by_reason.items()},
+        "questions 1-5: about the condition / a detail the person had": f"{_share(sum(q['linked'] for q in early), len(early))}"
+        f" / {sum(q['has'] for q in early)}",
+        "questions 6-10: about the condition / a detail the person had": f"{_share(sum(q['linked'] for q in late), len(late))}"
+        f" / {sum(q['has'] for q in late)}",
+        "urgent handoffs reached after question 5": sum(1 for r in urgent if len(r["questions"]) > 5),
+        "routine: questions (mean, median)": f"{statistics.mean(counts):.2f}, {statistics.median(counts)}" if counts else "—",
+        "routine: questions, distribution": dict(sorted(bands.items())),
+        "routine: why the questions ended": dict(Counter(r["stopped"] for r in routine).most_common()),
+        "routine: premature stops (condition not shown, a detail of it unknown)": _share(
+            sum(r["premature"] for r in routine), len(routine)),
+        "routine: results with no follow-up question": sum(1 for r in routine if not r["questions"] and r["top3"]),
+        "repeated questions": sum(r["repeated"] for r in routine + urgent),
+        "questions for what was already said": sum(r["already_supplied"] for r in routine + urgent),
+        "details of the truth captured": f"{sum(r['captured'] for r in routine + urgent)} of "
+        f"{sum(r['truth'] for r in routine + urgent)}",
+        "details lost when confirmed or corrected": sum(r["lost_context"] for r in routine + urgent),
+        "natural complaints: expected details read": f"{sum(r['captured'] for r in natural)} of "
+        f"{sum(r['expected'] or 0 for r in natural)}",
+        "natural complaints that say when: kept": f"{sum(1 for r in natural if r['says_when'] and r['kept_when'])} of "
+        f"{sum(1 for r in natural if r['says_when'])}",
+        "two wordings of a complaint, same result": f"{sum(1 for p in compared if len(set(p.values())) == 1)} of {len(compared)}",
+        "shown conditions meeting their minimum only by a detail counted twice": sum(r["counted_twice"] for r in routine),
+        "emergencies as expected, four model modes": f"{sum(r['urgency'] == 'emergency' for r in emergencies)} of "
+        f"{len(emergencies)}",
         "seconds per consultation (median, in process)": round(statistics.median([r["seconds"] for r in results]), 3),
         "model requests per consultation (mean)": round(statistics.mean([r["requests"] for r in results]), 2),
         "estimated model cost per consultation (USD, warm cache)": round(
@@ -284,16 +405,18 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
     }  # fmt: skip
 
 
-def markdown(summaries: dict[str, dict[str, Any]]) -> str:
+def markdown(summaries: dict[str, dict[str, Any]], notes: dict[str, str]) -> str:
     labels = list(summaries)
-    keys = list(next(iter(summaries.values())))
+    keys = list(dict.fromkeys(k for s in summaries.values() for k in s))
     lines = [
-        "# The consultation, measured before and after milestone 4 (4D)",
+        "# The consultation on frozen synthetic cases: stopping strategies compared (milestone 4D)",
         "",
-        "> Written by `uv run python -m evaluations.consultation` (the owner's audit of 2026-12-24). Synthetic consultations",
-        "> through the service with the real serving bundle and stand-in models (they read as the word matcher does, or",
+        "> Written by `uv run python -m evaluations.consultation` (the owner's audits of 2026-12-24). Synthetic consultations",
+        "> through the service with the real serving bundle and stand-in models (they read the everyday names and aliases, or",
         "> fail); **nothing was sent anywhere**; the seed and the cases are fixed. Engineering measures on synthetic cases,",
-        "> never clinical performance. The cost is an estimate from the measured warm extraction request (E164).",
+        "> never diagnostic accuracy. The cost is an estimate from the measured warm extraction request (E164).",
+        "",
+        *(f"- **{label}**: {notes.get(label, '')}" for label in labels),
         "",
         "| Measure | " + " | ".join(labels) + " |",
         "|---|" + "---|" * len(labels),
@@ -308,47 +431,58 @@ def markdown(summaries: dict[str, dict[str, Any]]) -> str:
         "",
         "## How to read it",
         "",
-        "- *Before* is the product at `dbbed72` (E154's stopping rule, every concept counted, identical questions asked",
-        "  again); *after* is milestone 4B and 4C (E201): safety questions an opened urgency rule needs first, then the",
-        "  questions that follow a detail, then those that decide whether the conditions have enough details, then only",
-        "  answers whose \"yes\" would give a condition near the top more matching details than one shown (E202); concepts",
-        "  shown alike counted once and not asked about again; an identical question asked once.",
-        "- More questions are asked: most consultations now use the existing limit of ten (MAX_FOLLOW_UPS, kept until a",
-        "  reviewer decides). Each question can change what is shown; with many conditions standing level in the knowledge",
-        "  base, the limit is often reached. A lower limit, or a stricter idea of what changes the result, is the owner's",
-        "  decision; this report measures the trade-off (premature stops against questions asked).",
-        "- The share of questions about a detail of the case's condition is lower after (more questions, several from",
-        "  the unchanged step that asks the detail most tied conditions share); their number is higher. Relevance in that",
-        "  step needs a decision (essential questions per complaint, the detailed questions of U19, or the classifier).",
-        "- Not measured here: what the real model reads (the stand-in reads names and aliases only), questions about",
-        '  information said in words the vocabulary does not hold (the owner\'s "upper middle of my stomach"), and',
-        "  explanations. A paid comparison needs the owner's approval (`docs/DATA_RESIDENCY.md`).",
+        "- Safety questions are counted apart: they can be needed whatever the condition turns out to be.",
+        "- \"About a detail of the case's condition\" is the share of questions linked to the synthetic person's condition; \"a",
+        "  detail the person had\" counts the questions the person answered yes. Questions 6 to 10 are measured apart to show",
+        "  what the second five add.",
+        "- A premature stop is counted on the routine path only: the questions ended with the case's condition outside the three",
+        "  shown while a detail of it was still unknown. Why the questions ended is reported for every routine consultation.",
+        "- The natural complaints are written by hand with their expected details; the stand-in reads names and aliases only,",
+        "  so they measure what the offline reader captures from natural words, not what the model would.",
+        "- Not measured: generated explanations and the real model's reading (paid requests, not approved).",
     ]
     return "\n".join(lines) + "\n"
 
 
+NOTES = {
+    "current": "no review after five questions (the rule of E202), concepts counted once, overlapping phrases once",
+    "adaptive": "the review after five questions (the owner's decision of 2026-12-24), otherwise as current",
+}
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--label", required=True, help="before or after, kept in data/derived/evaluations/")
+    parser.add_argument("--label", required=True, help="kept in data/derived/evaluations/consultation/")
+    parser.add_argument("--strategy", choices=("adaptive", "current"), default="adaptive")
+    parser.add_argument("--integration", action="store_true", help="the result as the product builds it (offline)")
+    parser.add_argument("--classifier", type=Path, help="with --integration: the classifier file to order ties with")
     parser.add_argument("--report", type=Path, help="write the comparison of every label kept so far")
     args = parser.parse_args(argv)
     if not SERVING.exists():
         print("the serving bundle is missing (data/derived/serving_bundle.json)", file=sys.stderr)
         return 1
     started = time.monotonic()
-    evaluation = evaluate(_bundle())
+    if args.classifier:
+        CLASSIFIER.append(args.classifier)
+    evaluation = evaluate(_bundle(), args.strategy, args.integration)
     OUT.mkdir(parents=True, exist_ok=True)
     summary = summarise(evaluation["results"])
+    meta = {k: evaluation[k] for k in ("strategy", "integration", "classifier")}
     (OUT / f"{args.label}.json").write_text(json.dumps({**evaluation, "summary": summary}, indent=1), encoding="utf-8")
-    print(json.dumps(summary, indent=1))
-    print(
-        f"{len(evaluation['results'])} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere"
-    )
+    print(json.dumps({**meta, **summary}, indent=1))
+    print(f"{len(evaluation['results'])} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere")
     if args.report:
-        kept = {p.stem: json.loads(p.read_text(encoding="utf-8"))["summary"] for p in sorted(OUT.glob("*.json"))}
-        ordered = {k: kept[k] for k in ("before", "after") if k in kept} | {k: v for k, v in kept.items()
-                                                                              if k not in ("before", "after")}  # fmt: skip
-        args.report.write_text(markdown(ordered), encoding="utf-8")
+        found = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in OUT.glob("*.json")
+                 if p.stem not in ("before", "after")}  # fmt: skip
+        order = ["current", "adaptive", "adaptive-integrated"]
+        kept = {k: found[k] for k in [*order, *sorted(set(found) - set(order))] if k in found}
+        notes = {k: NOTES.get(v.get("strategy", ""), "") + ("; the result as the product builds it (classifier "
+                 + ("on" if v.get("classifier") else "off") + ")" if v.get("integration") else "") for k, v in kept.items()}  # fmt: skip
+        for k in notes:
+            if "rejected" in k:
+                notes[k] += ("; with a weighting of questions by how specific a detail is to the complaint, tried on"
+                             " 2026-12-24 and rejected: worse on premature stops, relevance and consistency")
+        args.report.write_text(markdown({k: v["summary"] for k, v in kept.items()}, notes), encoding="utf-8")
         print("written:", args.report)
     return 0
 

@@ -74,7 +74,7 @@
 | Questions repeating what was said | 2 of 2 first questions in A and H | M | walkthrough |
 | Severity, duration or progression asked | 0 of 4 ordinary cases | M | walkthrough |
 | Phrases not captured from the first message | 1 in B, 1 in H | M | walkthrough |
-| Over 177 synthetic consultations, before → after milestone 4 (stand-in models) | repeated question 2 → 0 consultations; premature stops 28.5 % → 19.7 %; details of the truth captured 300 → 340 of 544; conditions meeting their minimum only by a detail counted twice 13 → 0; questions about a detail of the case's condition 46 % → 37.5 % (273 of 599 → 352 of 939); follow-up questions median 3 → 10 (the existing limit); two wordings, same outcome 28 → 28 of 30; emergencies 16 of 16 both | M (synthetic) | `docs/review/consultation_evaluation.md` |
+| 483 frozen synthetic consultations (100 conditions, 16 natural complaints; stand-in models), current → adaptive (review after five) | routine premature stops 26.2 % → 36.1 %; questions per routine consultation mean 8.6 → 6.5, median 10 → 5; questions 6 – 10 about the case's condition 27.5 % → 23.4 %; two wordings alike 90 → 91 of 100; details lost on confirmation 0; double counting 0; emergencies 16 of 16; the integrated run (product result path, classifier on) as adaptive. Natural complaints: the offline reader read 6 of 27 expected details (exact names and aliases only) | M (synthetic) | `docs/review/consultation_evaluation.md` |
 | Severity, duration or progression asked | questions exist for 3 details only (pain, skin, swelling), and those details are never asked (4C) | M | `concept_consistency.md` |
 | When and how the person said it kept | yes since 4C ("for three days", "worse after eating"), in the session and both summaries | M | tests |
 | Completion rate and question count with real people | — | U | needs the case set (M6.2) and real use |
@@ -142,6 +142,7 @@ written to the cache), a further message within the hour about $0.011, an explan
 | Access control | token per person, ownership enforced in the service, reviewer role | M | tests, M6.4a |
 | Session encryption key | the development key is in use locally ("SESSION_ENCRYPTION_KEY unset") | M | API log |
 | Threat model, outstanding findings | — | U | M6.6 |
+| Dependency alerts (GitHub, 2026-12-24) | 2 open: Pillow 13.0.0 (medium; only `experiments/render_figures.py` of the supplied handoff, not in `uv.lock`, not imported by the service; no patched release yet) and minimatch 11.0.8 (low; a development dependency of ESLint and the API type generator, not in the built web app; fixed in 11.0.10, to be taken at the next dependency update). Neither is on a deployed runtime path | M | `gh api …/dependabot/alerts` |
 
 ## Deployment
 

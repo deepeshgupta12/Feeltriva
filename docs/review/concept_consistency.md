@@ -38,10 +38,9 @@ Burning belly pain with each bloating concept, through the question engine as it
 | belly feeling bloated or swollen from inside | 1 | Do you have sharp pain in your belly? |
 | bloating | 1 | Do you have pain in your upper belly? |
 | a bloated belly | 31 | Do you have sharp pain in your belly? |
-| bloating + a bloated belly | 32 | Do you feel sick to your stomach? |
+| bloating + a bloated belly | 32 | Do you have poor balance or clumsy, unsteady movements? |
 
-With two bloating concepts the leading conditions count three matching details and the questioning stops at once:
-a double count, until a reviewer decides whether the concepts are one (they are in the review list below).
+With two bloating concepts the first question is now "Do you have poor balance or clumsy, unsteady movements?": before milestone 4B the leading conditions counted three matching details and the questioning stopped at once. "bloating" and "a bloated belly" are not shown alike (different names and questions), so they are still two details; whether they are one concept is a reviewer's decision (they are in the review list below).
 
 ## Concepts shown alike (for the reviewer: merge, keep apart, or link)
 

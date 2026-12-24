@@ -49,3 +49,22 @@ def test_the_audit_groups_what_is_shown_alike_and_only_lists_what_may_be_alike()
     assert group["kinds"] == ["same name", "shared name or alias"] and group["differ_in_urgency"]
     assert found["twins"] == {"fx.escalation_marker": ["fx.signal_epsilon"]}
     assert all({"a", "b", "differ_in_urgency", "conditions_linked_to_both"} == set(p) for p in found["possibly_alike"])
+
+
+def test_the_twins_the_service_screens_alike_are_the_recorded_version():
+    """E200, the owner's audit of 2026-12-24: the urgency equivalences are versioned behaviour. If the bundle gives other
+    twins, this fails until the new set is recorded as a new version and reviewed."""
+    import json
+    from pathlib import Path
+
+    import pytest
+    from feeltriva_clinical import ReleaseBundle
+
+    serving = Path("data/derived/serving_bundle.json")
+    if not serving.exists():
+        pytest.skip("the serving bundle is written outside Git (data/derived)")
+    recorded = json.loads(Path("packages/clinical/feeltriva_clinical/drafts/urgency_twins.json").read_text())
+    bundle = ReleaseBundle.model_validate(json.loads(serving.read_text(encoding="utf-8")))
+    found = {(sign, twin) for sign, ts in twins(bundle).items() for twin in ts}
+    assert found == {(p["sign"], p["twin"]) for p in recorded["pairs"]}, recorded["version"]
+    assert recorded["status"].startswith("pending")

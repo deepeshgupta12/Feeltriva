@@ -116,11 +116,26 @@ def next_question(bundle: ReleaseBundle, facts: Facts, asked: int = 0) -> Questi
 
 
 MAX_FOLLOW_UPS = 10  # E154: at most this many follow-ups a conversation (a limit on the person's burden)
+# The owner's decision of 2026-12-24: after this many, only a safety question, a question that follows a detail given, or one
+# whose "yes" would change the first condition shown (or fill a free place among the shown) is asked. None: no review.
+REVIEW_AFTER: int | None = 5
 SHOWN = 3  # possible explanations shown at most
 
 
 def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | None:
-    """The next follow-up, or None (E153, E154, E169; milestone 4B after the owner's audit of 2026-12-24).
+    """The next follow-up, or None. The steps and their order are those of `_choose`."""
+    return _choose(bundle, facts, asked)[0]
+
+
+def follow_up_reason(bundle: ReleaseBundle, facts: Facts, asked: int) -> str:
+    """The step that chose the next follow-up ("safety", "a detail given", "details the leaders share", "split the leaders",
+    "change what is shown"), or why there is none ("question limit", "review after five: nothing useful left", "enough to
+    rank: no answer would change what is shown", "no remaining useful question", "nothing said is linked to a condition")."""
+    return _choose(bundle, facts, asked)[1]
+
+
+def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question | None, str]:
+    """The next follow-up and the step that chose it, or None and why the questions end (E153, E154, E169; milestone 4B).
 
     Four decisions, kept apart, each a reason to ask; there is no number of questions to reach, and at most
     MAX_FOLLOW_UPS are asked (a limit on the person's burden):
@@ -138,7 +153,7 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
     Concepts shown in the same words (`standing_groups`) are counted once. A detail already known is never asked again.
     """
     if asked >= MAX_FOLLOW_UPS:
-        return None
+        return None, "question limit"
     groups = standing_groups(bundle)
     # A concept shown like one already recorded is not asked about: that would ask again what was said (it stays unknown).
     recorded = {groups[f] for f, p in facts.presence.items() if f in groups and p not in (None, "not_asked")}
@@ -152,21 +167,27 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
             askable.setdefault(q.feature_id, q)
     safety = _safety(bundle, facts, askable)
     if safety is not None:
-        return safety
+        return safety, "safety"
     for q in sorted(bundle.questions, key=lambda q: (q.priority, q.question_id)):
         if q.narrows and q.applicability and facts.presence.get(q.feature_id) in (None, "not_asked"):
             if evaluate(q.applicability, facts) is True:
-                return q
+                return q, "a detail given"
     linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
     if not linked:
-        return None
+        return None, "nothing said is linked to a condition"
+    if REVIEW_AFTER is not None and asked >= REVIEW_AFTER:
+        late = _material(linked, facts, groups, askable, top_only=True)
+        return (late, "change what is shown") if late else (None, "review after five: nothing useful left")
     best = max(_standing(c, features, facts, groups) for c, features in linked)
     if best[0] == 0:
-        return None
+        return None, "nothing said is linked to a condition"
     leaders = [(c, features) for c, features in linked if _standing(c, features, facts, groups) == best]
     enough = all(best[0] >= c.condition_ast["n"] for c, _ in leaders)
     if enough and len(leaders) <= SHOWN:
-        return _material(linked, facts, groups, askable)
+        found = _material(linked, facts, groups, askable)
+        return (
+            (found, "change what is shown") if found else (None, "enough to rank: no answer would change what is shown")
+        )
     ranked = []
     for q in bundle.questions:
         if askable.get(q.feature_id) is not q:
@@ -179,21 +200,25 @@ def follow_up(bundle: ReleaseBundle, facts: Facts, asked: int) -> Question | Non
         if among == 0 or (enough and among == len(leaders)):
             continue  # tells the leaders nothing apart, or helps none of them
         ranked.append((abs(2 * among - len(leaders)) if enough else -among, q.question_id, q))
-    return min(ranked)[2] if ranked else None
+    if ranked:
+        return min(ranked)[2], "split the leaders" if enough else "details the leaders share"
+    return None, "no remaining useful question"
 
 
 def _standing(
     candidate: CandidateDef, features: set[str], facts: Facts, groups: dict[str, str]
 ) -> tuple[int, int, int]:
-    """How far a condition stands by what is known (E153, E160, E162), concepts shown alike counted once."""
+    """How far a condition stands by what is known (E153, E160, E162). Concepts shown alike, or read from one expression of
+    the person (`Facts.same_expression`), are one piece of evidence."""
     against = candidate.counts_against
-    present = {groups.get(f, f) for f in features if facts.presence.get(f) == "present"}
-    reliable = {
-        groups.get(f, f) for f in features if facts.presence.get(f) == "present" and (against is None or f in against)
-    }
-    absent = {
-        groups.get(f, f) for f in features if facts.presence.get(f) == "absent" and (against is None or f in against)
-    }
+
+    def key(f: str) -> str:
+        f = facts.same_expression.get(f, f)
+        return groups.get(f, f)
+
+    present = {key(f) for f in features if facts.presence.get(f) == "present"}
+    reliable = {key(f) for f in features if facts.presence.get(f) == "present" and (against is None or f in against)}
+    absent = {key(f) for f in features if facts.presence.get(f) == "absent" and (against is None or f in against)}
     return len(present), len(reliable), -len(absent)
 
 
@@ -211,7 +236,7 @@ def _safety(bundle: ReleaseBundle, facts: Facts, askable: dict[str, Question]) -
 
 
 def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups: dict[str, str],
-              askable: dict[str, Question]) -> Question | None:  # fmt: skip
+              askable: dict[str, Question], top_only: bool = False) -> Question | None:  # fmt: skip
     """A question whose answer would change which conditions are shown on their details, or None (4B, decision 4).
 
     Only conditions near the top are weighed: those within one detail of the leaders. A question counts
@@ -228,6 +253,8 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
     shown = met[:SHOWN]
     near = [(c, f) for c, f in linked if standing[c.disease_id][0] >= max(1, lead - 1)]
     floor = (-shown[-1][0][0], -shown[-1][0][1])  # matching details of the last one shown, and of them the reliable
+    if top_only:  # after the review: only a change of the first condition shown counts (or a free place)
+        floor = (-shown[0][0][0], -shown[0][0][1])
     by_feature: dict[str, list[tuple[CandidateDef, set[str]]]] = {}
     for c, features in near:
         for f in features:
@@ -244,7 +271,11 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
                 moved = True  # would be shown: a place is free, or more matching details than one shown now
         if moved:
             # The detail of the conditions that share most with what the person said comes first, then the one linked to more.
-            key = (-max(standing[c.disease_id][0] for c, _ in touched), -len(touched), askable[feature].question_id)
+            key = (
+                -max(standing[c.disease_id][0] for c, _ in touched),
+                -len(touched),
+                askable[feature].question_id,
+            )
             choice = min(choice, (key, feature)) if choice else (key, feature)
     return askable[choice[1]] if choice else None
 
@@ -287,3 +318,10 @@ def standing_groups(bundle: ReleaseBundle) -> dict[str, str]:
     groups = {x: root(x) for x in alike}
     _GROUPS[id(bundle)] = (bundle, groups)
     return groups
+
+
+def stop_reason(bundle: ReleaseBundle, facts: Facts, asked: int) -> str:
+    """Why the follow-up questions ended, in words; "not stopped" while a question remains (the reviewed questions of
+    `question_order` come first and are not counted here)."""
+    question, reason = _choose(bundle, facts, asked)
+    return "not stopped" if question is not None else reason

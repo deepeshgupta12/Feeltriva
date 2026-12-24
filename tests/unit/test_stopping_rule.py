@@ -87,3 +87,23 @@ def test_a_concept_shown_like_one_already_recorded_is_not_asked_about():
                     [_ask("bloat2", "Is your belly bloated?"), _ask("x")], features=features)  # fmt: skip
     asked = next_question(bundle, Facts({"burning": "present", "bloat1": "present"}))  # type: ignore[arg-type]
     assert asked is not None and asked.feature_id == "x"
+
+
+def test_after_five_questions_only_safety_a_detail_question_or_a_change_at_the_top_continues():
+    """The owner's decision of 2026-12-24: the limit stays at ten, with a review after five. After five, the step that asks
+    the detail most tied leaders share stops; a safety question still comes first."""
+    from feeltriva_clinical.engine import REVIEW_AFTER, stop_reason
+
+    # Many conditions tied on "a" alone, each lacking its minimum: the "shared detail" step would go on asking.
+    conditions = [_condition(f"C{i}", "a", f"x{i}", "s", n=3) for i in range(8)]
+    bundle = Bundle(conditions, [_ask("s"), *(_ask(f"x{i}") for i in range(8))])
+    facts = Facts({"a": "present"})
+    assert next_question(bundle, facts, asked=REVIEW_AFTER - 1) is not None  # before the review: asked
+    assert next_question(bundle, facts, asked=REVIEW_AFTER) is None  # after it: no useful question by the review's test
+    assert stop_reason(bundle, facts, REVIEW_AFTER) == "review after five: nothing useful left"
+    assert stop_reason(bundle, facts, MAX_FOLLOW_UPS) == "question limit"
+    rule = Rule(rule_id="r.invented", rule_type="urgency", priority=1, condition_ast={"op": "and", "args": [
+        {"op": "present", "feature": "a"}, {"op": "present", "feature": "x1"}]},
+        action=RuleAction(type="escalate", urgency="emergency", text="Invented."), status="approved")  # fmt: skip
+    with_rule = Bundle(conditions, bundle.questions, rules=[rule])
+    assert next_question(with_rule, facts, asked=REVIEW_AFTER + 2).feature_id == "x1"  # type: ignore[arg-type,union-attr]

@@ -204,6 +204,28 @@ def follow_up_coverage(bundle: ReleaseBundle) -> dict[str, Any]:
     return {"dimensions": out, "gates": gate_rows}
 
 
+GATE_WORDS = {
+    "feat_1d99742c1fc17ab4": r"\b(pain|painful|ache|aches|aching|hurts?|cramps?|soreness)\b|headache|toothache",
+    "feat_1bcfa783297685f4": r"\b(rash|skin|itch\w*|lesions?|blisters?|spots?|redness|hives|sores?)\b",
+    "feat_25ce4696ce9e0533": r"\b(swell\w*|swollen|puffy)\b",
+}
+
+
+def gate_proposals(bundle: ReleaseBundle) -> dict[str, Any]:
+    """Milestone 4C (the owner's audit of 2026-12-24): for each detail that opens the detailed questions (pain, skin, swelling),
+    the concepts a person may report whose names say the same kind of thing, proposed as reviewed mappings that would open
+    those questions. All pending; nothing reads this file; a reviewer approves, amends or rejects each."""
+    out = []
+    for gate, pattern in GATE_WORDS.items():
+        item = bundle.feature(gate)
+        found = [{"feature_id": f.feature_id, "name": f.preferred_name, "status": "pending"} for f in bundle.features
+                 if f.feature_id != gate and f.kind in ("symptom", "sign") and re.search(pattern, f.preferred_name, re.I)]  # fmt: skip
+        out.append({"gate": gate, "gate_name": item.preferred_name if item else gate,
+                    "opens": [q.wording for q in bundle.questions if q.applicability and gate in referenced_features(q.applicability)],
+                    "proposed_triggers": found})  # fmt: skip
+    return {"version": "detail-gates-draft-1", "status": "pending review (U19)", "decision": "E203", "gates": out}
+
+
 BLOATING = ["feat_0badc2a131b279a2", "feat_561de3c6e9df45ef", "feat_8600ff50d9ff7af0", "feat_eaba6d9eacc773a6"]
 BURNING = "feat_1184dd7c10c2f75a"  # burning pain in the belly
 
@@ -229,6 +251,7 @@ def report(bundle: ReleaseBundle) -> str:
     names = {f.feature_id: f.preferred_name for f in bundle.features}
     alike_groups = found["groups"]
     possible = found["possibly_alike"]
+    replay = bloating_replay(bundle)
     lines = [
         "# Symptom concepts: consistency of names, questions, urgency and links (milestone 4A)",
         "",
@@ -271,10 +294,17 @@ def report(bundle: ReleaseBundle) -> str:
         "",
         "| Bloating concept | Conditions linked | First question |",
         "|---|---|---|",
-        *(f"| {r['bloating']} | {r['linked_conditions']} | {r['first_question']} |" for r in bloating_replay(bundle)),
+        *(f"| {r['bloating']} | {r['linked_conditions']} | {r['first_question']} |" for r in replay),
         "",
-        "With two bloating concepts the leading conditions count three matching details and the questioning stops at once:",
-        "a double count, until a reviewer decides whether the concepts are one (they are in the review list below).",
+        (
+            f'With two bloating concepts the first question is now "{replay[-1]["first_question"]}": before milestone 4B the'
+            ' leading conditions counted three matching details and the questioning stopped at once. "bloating" and "a'
+            ' bloated belly" are not shown alike (different names and questions), so they are still two details; whether they'
+            " are one concept is a reviewer's decision (they are in the review list below)."
+            if not replay[-1]["first_question"].startswith("none")
+            else "With two bloating concepts the leading conditions count three matching details and the questioning stops at once:"
+            " a double count, until a reviewer decides whether the concepts are one (they are in the review list below)."
+        ),
         "",
     ]
 
@@ -347,6 +377,9 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--bundle", type=Path, default=BUNDLE)
     parser.add_argument("--report", type=Path)
+    parser.add_argument(
+        "--gate-proposals", type=Path, help="write the draft mappings that would open the detailed questions"
+    )
     args = parser.parse_args(argv)
     bundle = load_bundle(args.bundle)
     found = audit(bundle)
@@ -355,6 +388,10 @@ def main(argv: list[str] | None = None) -> int:
     if args.report:
         args.report.write_text(report(bundle), encoding="utf-8")
         print("written:", args.report)
+    if args.gate_proposals:
+        drafted = gate_proposals(bundle)
+        args.gate_proposals.write_text(json.dumps(drafted, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("written:", args.gate_proposals, {g["gate_name"]: len(g["proposed_triggers"]) for g in drafted["gates"]})
     return 0
 
 

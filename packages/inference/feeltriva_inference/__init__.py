@@ -62,12 +62,16 @@ class BundleCandidateProvider:
             sources[c.disease_id] = len({s for f in out[-1].supporting_features for s in c.link_sources.get(f, [])})
             # E162: of the details that fit, those a source other than archives 11 and 14 links (as for a "no", E160)
             reliable[c.disease_id] = len(
-                {self._key(f) for f in out[-1].supporting_features if c.counts_against is None or f in c.counts_against}
+                {
+                    self._key(f, confirmed)
+                    for f in out[-1].supporting_features
+                    if c.counts_against is None or f in c.counts_against
+                }
             )
         return sorted(
             out,
             key=lambda m: (
-                -len({self._key(f) for f in m.supporting_features}),
+                -len({self._key(f, confirmed) for f in m.supporting_features}),
                 -reliable[m.disease_id],
                 len(m.conflicting_features),
                 -sources[m.disease_id],
@@ -75,13 +79,15 @@ class BundleCandidateProvider:
             ),
         )
 
-    def _key(self, feature: str) -> str:
+    def _key(self, feature: str, confirmed: Facts) -> str:
+        """Concepts shown alike, or read from one expression of the person (`Facts.same_expression`), count once."""
+        feature = confirmed.same_expression.get(feature, feature)
         return self._alike.get(feature, feature)
 
     def _satisfied(self, candidate: CandidateDef, confirmed: Facts) -> bool:
         """Whether the confirmed details meet the condition; for a count of details, concepts shown alike count once."""
         ast = candidate.condition_ast
-        if ast.get("op") == "at_least" and self._alike:
-            present = {self._key(f) for f in ast["features"] if confirmed.presence.get(f) == "present"}
+        if ast.get("op") == "at_least" and (self._alike or confirmed.same_expression):
+            present = {self._key(f, confirmed) for f in ast["features"] if confirmed.presence.get(f) == "present"}
             return len(present) >= ast["n"]
         return evaluate(ast, confirmed) is True

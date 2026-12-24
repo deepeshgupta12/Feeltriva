@@ -222,10 +222,19 @@ class IntakeOperations(ScreeningOperations):
                         )
                         if v is not None
                     }
+                    if target is not None and target.feature_id == given.feature_id:
+                        # The owner's audit of 2026-12-24: a confirmation or correction keeps where the detail was said
+                        # (its message and span, for the evidence it gives once); and what described it (when, how) while
+                        # the person still has it. Corrected to "not there", the description no longer applies.
+                        kept: tuple[str, ...] = ("span", "experiencer", "extractor")
+                        if given.presence != "absent":
+                            kept += ("said_when", "said_how")
+                        modifiers = {**{k: target.modifiers[k] for k in kept if k in (target.modifiers or {})}, **modifiers}
                     new_rows.append(
                         StoredObservation(
                             observation_id=uuid.uuid4(),
                             feature_id=given.feature_id,
+                            message_id=target.message_id if target and target.feature_id == given.feature_id else None,
                             raw_phrase_encrypted=target.raw_phrase_encrypted if target else None,
                             presence=given.presence,
                             value=given.value,

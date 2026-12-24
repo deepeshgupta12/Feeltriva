@@ -1,0 +1,29 @@
+{
+  "version": "urgency-twins-1",
+  "decision": "E200",
+  "status": "pending clinical review (U16)",
+  "what": "Concepts shown to the person in exactly the same words as a sign of an urgency rule; the service screens each twin as its sign, in memory only. A change here is a change of urgency behaviour: it is recorded as a new version and reviewed.",
+  "bundle": "urgency-draft",
+  "pairs": [
+    {
+      "sign": "feat_08776c52f04facce",
+      "twin": "feat_9225df7150dd184f",
+      "shown_as": "trouble swallowing"
+    },
+    {
+      "sign": "feat_56690981e533f44b",
+      "twin": "feat_9225df7150dd184f",
+      "shown_as": "trouble swallowing"
+    },
+    {
+      "sign": "feat_b5926ba67bca6d17",
+      "twin": "feat_26097e1a1829d29b",
+      "shown_as": "trouble speaking"
+    },
+    {
+      "sign": "feat_ee38b36fc7b92ee3",
+      "twin": "feat_85f29f52224c8781",
+      "shown_as": "sensitivity to light"
+    }
+  ]
+}

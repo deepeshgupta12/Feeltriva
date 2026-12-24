@@ -11768,3 +11768,57 @@ A syntax slip in the harness's report text (a string cut in two by an edit) was 
 time collected no error.
 
 **`detect_changes`.** MEDIUM: `_material`, the harness's `journey`, `summarise`, `markdown`, and the documents; as intended.
+
+### Milestone 4 corrected after the owner's second audit of 2026-12-24 (E203)
+
+**Why.** The owner reproduced the 177 consultations exactly and found: confirming a symptom dropped its when and how; one
+expression read as two concepts ("burning abdominal pain" and "abdominal pain") still counted twice, so a condition met its
+minimum with no question asked; follow-up relevance still poor; and an evaluation that mixed routine and urgent journeys and
+reported a premature-stop rate that hid the limit. Decisions: keep ten questions with a review after five; Bedrock deferred;
+milestone 5 alongside. The indexed commit before it is `3bb2818`.
+
+**Impact before editing.** `submit_observations` LOW (read before, E201); `Facts` LOW (28 dependants, an added field with a
+default); `_facts` HIGH (10: every screening and question path; screening reads presence only and is unaffected; reported);
+the engine's private functions; `BundleCandidateProvider` (its private `_key`, `_satisfied`).
+
+**Done.** (1) A confirmation or correction keeps the message, span, experiencer and reader of the detail it replaces, and its
+when and how unless the person now says it is not there. (2) `Facts.same_expression`, built by the service from the stored spans:
+a concept whose words lie inside another concept's words in the same message counts with it, in the engine's standing and in the
+ranking; screening unchanged. (3) `REVIEW_AFTER = 5` and the engine's reasons (`follow_up_reason`, `stop_reason`). (4) The urgency
+twins recorded in `packages/clinical/feeltriva_clinical/drafts/urgency_twins.json` (version `urgency-twins-1`, pending), pinned
+by a test. (5) `concept_audit --gate-proposals`: the draft mappings that would open the detailed questions
+(`drafts/detail_question_gates.json`: pain 104, skin 92, swelling 52 concepts, all pending; nothing reads it). (6) The concept
+report writes the bloating sentence from the replay. (7) The clinical review package gains U20 (the chest-pain handoff).
+(8) The evaluation reworked (below). (9) Dependency alerts assessed: Pillow 13.0.0 only in `experiments/` (not in `uv.lock`, not
+imported by the service, no fix yet); minimatch 11.0.8 a development dependency of ESLint and the type generator (fixed in
+11.0.10, for the next dependency update); neither on a deployed path.
+
+**Tried and rejected.** Weighting the "shared detail" and "change what is shown" questions by how specific a detail is to the
+complaint (the share of its conditions that share something said): on the same 483 cases premature stops rose from 26.2 % to
+31.2 %, non-safety relevance fell from 41.4 % to 37.4 %, two wordings alike from 90 to 87 of 100. Reverted; its test removed;
+the run kept as `current-with-relevance-rejected`.
+
+**Measured** (`docs/review/consultation_evaluation.md`; 483 frozen consultations: 100 conditions, 16 natural complaints written
+by hand before any run, 16 emergency runs; nothing sent). Current (no review) → adaptive (review after five): routine 294 → 299,
+urgent 91 → 86 of the tests, refused 82 both; routine premature stops 26.2 % → 36.1 %; questions mean 8.61 → 6.53, median 10 →
+5; ended by the limit 222 → 106, by the review 0 → 153, enough to rank 59 → 31; questions 1 – 5 identical (46.0 % about the case's
+condition, 334 the person had); questions 6 – 10 1,209 → 593, 27.5 % → 23.4 % about the condition, 123 → 54 the person had;
+urgent handoffs after question 5: 5 → 0; safety questions about the condition 5.9 %; two wordings alike 90 → 91 of 100; lost on
+confirmation 0; counted twice 0; results with no question 0; emergencies 16 of 16. Integrated run (the product's result path,
+classifier loaded from the local mapping release, offline): as adaptive (premature 36.1 %, two wordings 92 of 100). Natural
+complaints: the offline reader read 6 of 27 expected details and kept no "when" (it reads exact names and aliases only).
+
+**Tests, each failing before its change.** Confirmation keeps when and how, a correction to absent drops them
+(`test_complaint_words.py`); the owner's overlapping sentence asks a question and counts two details
+(`test_overlapping_evidence.py`; before: 204); the review after five and the stop reasons; the twins pinned; the harness's
+cases and summary (`test_consultation_evaluation.py`). `ruff check .` clean; mypy no issues (145 files; one annotation fixed
+after the suites, `kept: tuple[str, ...]`, no change of behaviour); SQLite suite 920 passed, 137 skipped, 5 expected failures;
+PostgreSQL, Cassandra and the identity provider 1,055 passed, 2 skipped, 5 expected failures (15 min 47 s).
+
+**Bugs found and resolved on the way.** The harness's integrated run first failed: the in-memory stack also read
+`ORDERING_MODEL_PATH` from the environment and tried to load the classifier from its empty database; the harness now takes
+`--classifier`. Reverting the rejected weighting left one reference split over two lines by the formatter (three tests failed
+with a NameError; removed). A mypy type error on the kept-modifiers tuple.
+
+**`detect_changes`.** CRITICAL by count (98 symbols, 17 flows) in the 17 intended files; `validate_ast` and `_record` listed by
+line shift below the inserted code.

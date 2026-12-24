@@ -49,6 +49,10 @@ class Facts:
 
     presence: Mapping[str, str] = field(default_factory=dict)
     fields: Mapping[str, float | int | None] = field(default_factory=dict)
+    # The owner's audit of 2026-12-24: a concept read from words that lie inside another concept's words in the same
+    # message, mapped to that concept. Such concepts are one piece of evidence when a condition's details are counted;
+    # rules (urgency, scope) read `presence` only, so screening still sees each concept.
+    same_expression: Mapping[str, str] = field(default_factory=dict)
 
 
 def validate_ast(node: Any, known_features: set[str]) -> None:

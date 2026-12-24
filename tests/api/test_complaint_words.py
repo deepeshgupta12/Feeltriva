@@ -33,3 +33,21 @@ def test_when_and_how_the_person_said_it_are_kept_and_given_back(container, sett
     assert caller.get(sid).json()["observations"][0]["said_when"] == "for three days"  # kept, not only answered
     text = caller.summary(sid, body["observation_version"]).json()["summary_text"]
     assert 'when: "for three days"' in text and 'how: "burning", "worse after eating"' in text
+
+
+def test_confirming_keeps_when_and_how_and_a_correction_to_absent_drops_them(container, settings, api: Api):
+    """The owner's audit of 2026-12-24: confirming a symptom unchanged made a new record without its context. Confirmed, it
+    keeps when and how (and where it was said); corrected to "not there", what described it no longer applies."""
+    caller = Api(_served(container, settings, load_fixture_bundle(), Tells()), subject=api.subject)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    body = caller.confirm_all(caller.text(sid, 0, "For three days I've had a burning alpha, worse after eating.").json())
+    (alpha,) = [o for o in body["observations"] if o["feature_id"] == "fx.signal_alpha"]
+    assert alpha["confirmed"] and (alpha["said_when"], alpha["said_how"]) == ("for three days", ["burning", "worse after eating"])
+    reopened = caller.get(sid).json()
+    assert next(o for o in reopened["observations"] if o["feature_id"] == "fx.signal_alpha")["said_when"] == "for three days"
+    text = caller.summary(sid, body["observation_version"]).json()["summary_text"]
+    assert 'when: "for three days"' in text
+    corrected = caller.observe(sid, body["observation_version"], [{"feature_id": "fx.signal_alpha", "presence": "absent",
+                               "confirmed": True, "supersedes": alpha["observation_id"]}]).json()  # fmt: skip
+    (gone,) = [o for o in corrected["observations"] if o["feature_id"] == "fx.signal_alpha"]
+    assert gone["presence"] == "absent" and "said_when" not in gone and "said_how" not in gone

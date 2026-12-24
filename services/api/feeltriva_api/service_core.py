@@ -183,7 +183,9 @@ class ServiceCore:
             if isinstance(entry, dict) and entry.get("presence") in ("present", "absent", "uncertain"):
                 presence[question.feature_id] = entry["presence"]
         return Facts(
-            presence, {"demographics.age_years": (demographics or {}).get("age_years"), **fields(demographics or {})}
+            presence,
+            {"demographics.age_years": (demographics or {}).get("age_years"), **fields(demographics or {})},
+            same_expression(current),
         )
 
     def _record(self, o: StoredObservation) -> sc.ObservationRecord:
@@ -291,3 +293,21 @@ class ServiceCore:
             screen(self._bundle, self._facts([], session.demographics, confirmed_only=False)).scope_exclusion
             is not None
         )
+
+
+def same_expression(current: list[StoredObservation]) -> dict[str, str]:
+    """The owner's audit of 2026-12-24: each present concept read from words lying inside another present concept's words in
+    the same message, mapped to the concept with the longest such words ("abdominal pain" inside "burning abdominal pain").
+    For counting evidence once; nothing is merged and screening is not affected."""
+    spans: list[tuple[str, Any, int, int]] = []
+    for o in current:
+        span = (o.modifiers or {}).get("span")
+        if o.feature_id and o.presence == "present" and o.message_id and isinstance(span, list) and len(span) == 2:
+            spans.append((o.feature_id, o.message_id, int(span[0]), int(span[1])))
+    out: dict[str, str] = {}
+    for feature, message, start, end in spans:
+        around = [(e - s, f) for f, m, s, e in spans
+                  if f != feature and m == message and s <= start and end <= e and (e - s) > (end - start)]  # fmt: skip
+        if around:
+            out[feature] = max(around)[1]
+    return out
