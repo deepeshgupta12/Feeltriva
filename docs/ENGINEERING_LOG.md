@@ -11635,3 +11635,38 @@ shifts below inserted code).
 **Bedrock.** `DATA_RESIDENCY.md` corrected: permissions for the India profile and both destination regions, global routing
 denied (`aws:RequestedRegion` "unspecified"), boundaries to verify per region, the comparison, a cap of USD 15 for the owner's
 approval. No account, no request.
+
+### P0 of the audit of 2026-12-24 (speech difficulty) and milestone 4A: the symptom consistency audit (E200)
+
+**Why.** The owner reproduced, with the model unavailable, "I have difficulty speaking" refused (503) while "speech difficulty"
+and "trouble speaking" were emergencies. Cause: `feat_26097e1a1829d29b` and `feat_b5926ba67bca6d17` are both shown as "trouble
+speaking" and asked "Do you have trouble speaking?"; only the second is named by the stroke and loss-of-consciousness rules,
+and the word matcher reads the first's alias "difficulty speaking". Milestone 4A: audit every concept for duplicates and
+possible equivalents, without merging. The indexed commit before it is `fe4acab`.
+
+**Impact before editing.** `ServiceCore` MEDIUM (12, the service's operation classes): the rules are widened once when the
+service is built, which every operation then screens with. New modules: `alike.py`, `concept_audit.py`.
+
+**Done.** `alike.twins` finds, for each sign of an escalation rule, the concepts shown with the same name or asked the same
+question; `with_twins` widens each `present` of a sign to "the sign or its twin" in memory (absences, missing details and
+counts untouched). The audit of the 85 signs of the 20 rules: four twins (trouble speaking; trouble swallowing, two signs to one
+twin; sensitivity to light), all used as `present` inside an "or". `concept_audit` (offline): 933 concepts, 658 questions, 636
+wordings, 19 wordings asked of 41 questions, 14 detailed questions opened by 3 details; 24 groups shown alike (17 with conditions
+linked to more than one of their concepts); 461 pairs that may mean the same (58 differ in urgency coverage, 186 share linked
+conditions), listed for review only; the owner's bloating replay reproduced exactly (11, 1, 1 and 31 linked conditions, and no
+question with two bloating concepts). The urgency evaluation gains the "no fever and I have" sentence and the three speech
+sentences in four model modes.
+
+**Tests.** API: the three sentences in four model modes (available, unavailable, timeout, malformed): "difficulty speaking"
+failed in all four before the change, all twelve pass after; a "yes" to a twin's question screened as its sign, for all four
+twins. Unit: `tests/unit/test_concept_alike.py` (4: the twin meets the rule, the stored rule unchanged, only a present widened,
+the audit's shape). Urgency evaluation (3 min 7 s, nothing sent): expected engineering emergencies 364, detected 360, missed 4
+(the mandatory crushing-chest-pain case, one per mode); "same words as a sign" 12 of 12. `ruff check .` clean; mypy no issues
+(144 files). SQLite suite 902 passed, 137 skipped, 5 expected failures; PostgreSQL, Cassandra and the identity provider 1,041
+passed, 2 skipped, 5 expected failures (18 min 10 s from start to end: the 50-minute wait of the previous run did not recur; a
+single test with the same settings took 15 s, its setting-up 8 s, so the earlier wait came before pytest started, most likely
+`uv run` waiting for the environment while other runs held it).
+
+**`detect_changes`.** MEDIUM: `ServiceCore.__init__`, the evaluation's `cases`, the evaluation report; as intended.
+
+**Commit.** The fix and the audit are one commit: the audit lists the twins the fix uses and its tests cover both.

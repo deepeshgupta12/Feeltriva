@@ -474,3 +474,55 @@ def test_a_result_asked_for_once_the_model_is_back_first_stores_what_it_reads(co
     assert now["observation_version"] == version + 1 and "reading" not in now
     assert any(o["feature_id"] == "fx.signal_epsilon" and not o["confirmed"] for o in now["observations"])
     assert back.assess(sid, now["observation_version"]).json()["status"] == "needs_clarification"  # confirm it first
+
+
+SPEECH = ["I have difficulty speaking.", "I have speech difficulty.", "I have trouble speaking."]
+MODES = [
+    pytest.param(lambda: MockExtractor(), id="available"),
+    pytest.param(lambda: Down(), id="unavailable"),
+    pytest.param(lambda: _provider(anthropic.APITimeoutError(request=REQUEST)), id="timeout"),
+    pytest.param(lambda: _provider(answer("{not json")), id="malformed"),
+]
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+@pytest.mark.parametrize("model", MODES)
+@pytest.mark.parametrize("words", SPEECH)
+def test_every_way_of_saying_trouble_speaking_is_an_emergency_in_every_model_mode(
+    container, settings, api: Api, words, model
+):
+    """The owner's audit of 2026-12-24 (P0, E200): "difficulty speaking" named a twin of the stroke rule's sign, shown in the
+    same words ("trouble speaking", "Do you have trouble speaking?"), that no rule named: with the model down, a 503."""
+    caller = _caller(_served(container, settings, _serving(), model()), api)
+    sid = caller.start({"age_years": 60}).json()["session_id"]
+    sent = caller.text(sid, 0, words)
+    assert sent.status_code == 200, sent.json()
+    assert sent.json()["state"] == "urgent_handoff"
+    assert caller.assess(sid, sent.json()["observation_version"]).json()["urgency"] == "emergency"
+
+
+@pytest.mark.skipif(not SERVING.exists(), reason="the serving bundle is written outside Git (data/derived)")
+def test_a_yes_to_the_same_question_asked_of_a_twin_is_screened_as_the_rules_sign(container, settings, api: Api):
+    """Each concept shown in the same words as a sign an urgency rule names (E200): confirmed present, as a "yes" to its
+    question records it, it gives the rule's urgent message."""
+    from feeltriva_api.alike import twins
+
+    bundle = _serving()
+    pairs = twins(bundle)
+    assert {(sign, twin) for sign, found in pairs.items() for twin in found} == {
+        ("feat_b5926ba67bca6d17", "feat_26097e1a1829d29b"),  # trouble speaking
+        ("feat_08776c52f04facce", "feat_9225df7150dd184f"),  # trouble swallowing
+        ("feat_56690981e533f44b", "feat_9225df7150dd184f"),
+        ("feat_ee38b36fc7b92ee3", "feat_85f29f52224c8781"),  # sensitivity to light
+    }
+    caller = _caller(_served(container, settings, bundle, Down()), api)
+    for twin in {twin for found in pairs.values() for twin in found}:
+        sid = caller.start({"age_years": 60}).json()["session_id"]
+        body = caller.observe(sid, 0, [{"feature_id": twin, "presence": "present", "confirmed": True}]).json()
+        screened = caller.assess(sid, body["observation_version"]).json()
+        # The rules that name these signs need more than the one sign except for the stroke rule; what is pinned here is
+        # that the twin counts exactly as its sign does.
+        sign = next(sign for sign, found in pairs.items() if twin in found)
+        sid2 = caller.start({"age_years": 60}).json()["session_id"]
+        alone = caller.observe(sid2, 0, [{"feature_id": sign, "presence": "present", "confirmed": True}]).json()
+        assert (body["state"], screened["urgency"]) == (alone["state"], caller.assess(sid2, alone["observation_version"]).json()["urgency"]), twin

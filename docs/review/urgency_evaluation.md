@@ -2,11 +2,11 @@
 
 > Written by `python -m evaluations.urgency` (decisions E195, E197) on the real serving bundle with stand-in models; nothing was sent anywhere. Engineering regression results only: no case is labelled by a clinician yet; clinician-labelled safety performance will be reported apart. Expected outcomes follow the approved rules; cases awaiting a clinical decision are pinned to today's reading and counted apart.
 
-- Executions: 1616 (816 engineering, 240 awaiting a clinical decision, 560 pending vocabulary), from 343 distinct message sequences, each run in four model modes (available, unavailable, timeout, malformed).
-- Expected emergencies (engineering): 348; detected as emergencies 344; missed 4; shown only at the urgent level 0.
+- Executions: 1632 (832 engineering, 240 awaiting a clinical decision, 560 pending vocabulary), from 347 distinct message sequences, each run in four model modes (available, unavailable, timeout, malformed).
+- Expected emergencies (engineering): 364; detected as emergencies 360; missed 4; shown only at the urgent level 0.
 - Incorrect escalations: 0; wrong levels: 0; refused requests (503, nothing saved): 654.
-- Detected emergencies shown without any model request: 296 of the 344 detected (the denominator excludes the missed ones and every case awaiting a clinical decision).
-- Time to the urgent message (in-process): median 153.7 ms, at most 1780.8 ms.
+- Detected emergencies shown without any model request: 312 of the 360 detected (the denominator excludes the missed ones and every case awaiting a clinical decision).
+- Time to the urgent message (in-process): median 77.5 ms, at most 514.2 ms.
 
 | Dimension / model | Cases | As expected | Missed escalation | Incorrect escalation | Wrong level | For the clinician | Refused | Incomplete | Recognised (pending vocabulary) | Not recognised yet |
 |---|---|---|---|---|---|---|---|---|---|---|
@@ -38,10 +38,10 @@
 | historical context / model malformed | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
 | historical context / model timeout | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
 | historical context / model unavailable | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
-| multiple symptoms / model available | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| multiple symptoms / model malformed | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| multiple symptoms / model timeout | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| multiple symptoms / model unavailable | 2 | 2 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| multiple symptoms / model available | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| multiple symptoms / model malformed | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| multiple symptoms / model timeout | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| multiple symptoms / model unavailable | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | negation / model available | 40 | 40 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | negation / model malformed | 40 | 40 | 0 | 0 | 0 | 0 | 40 | 0 | 0 | 0 |
 | negation / model timeout | 40 | 40 | 0 | 0 | 0 | 0 | 40 | 0 | 0 | 0 |
@@ -50,6 +50,10 @@
 | person identification / model malformed | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
 | person identification / model timeout | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
 | person identification / model unavailable | 20 | 20 | 0 | 0 | 0 | 20 | 0 | 0 | 0 | 0 |
+| same words as a sign / model available | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| same words as a sign / model malformed | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| same words as a sign / model timeout | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| same words as a sign / model unavailable | 3 | 3 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | standard wording / model available | 20 | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | standard wording / model malformed | 20 | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | standard wording / model timeout | 20 | 20 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |

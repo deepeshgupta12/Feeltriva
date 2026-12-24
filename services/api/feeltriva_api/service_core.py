@@ -27,6 +27,7 @@ from feeltriva_llm import Explainer, Extractor, VocabularyTerm
 from feeltriva_retrieval import EvidenceProvider
 
 from . import schemas as sc
+from .alike import with_twins
 from .auth import Principal
 from .conversations import (
     Change,
@@ -81,7 +82,9 @@ class ServiceCore:
         ordering: OrderingModel | None = None,
     ) -> None:
         self._db, self._settings, self._cipher = db, settings, cipher
-        self._bundle = with_scope(bundle)  # the intended use's exclusions (E196); they name no symptom
+        # The intended use's exclusions (E196), which name no symptom; and each urgency sign also met by a concept shown in
+        # the same words (E200).
+        self._bundle = with_twins(with_scope(bundle))
         self._store = store
         self._extractor, self._candidates, self._evidence = extractor, candidates, evidence
         self._now = clock or (lambda: datetime.now(UTC))
@@ -90,7 +93,7 @@ class ServiceCore:
         self._vocabulary = [VocabularyTerm(f.feature_id, tuple(f.aliases)) for f in bundle.features]
         # BUG-058 (E2E1g1): the word matcher also reads, in the everyday words the app shows, the details an urgency
         # rule names; only those, so that nothing else a message says changes.
-        signs = {feature for rule in bundle.rules for feature in referenced_features(rule.condition_ast)}
+        signs = {feature for rule in self._bundle.rules for feature in referenced_features(rule.condition_ast)}
         self._matcher_vocabulary = [
             VocabularyTerm(f.feature_id, tuple(dict.fromkeys([*f.aliases, f.preferred_name])))
             if f.feature_id in signs

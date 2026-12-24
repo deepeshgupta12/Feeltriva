@@ -170,6 +170,12 @@ def cases(bundle: Any) -> list[dict[str, Any]]:
     both = ". ".join(bundle.feature(f).preferred_name for r in (last, first) for f in fire(r.condition_ast) or [])
     add("multiple symptoms", 1, [f"I have {both}."], "emergency")
     add("multiple symptoms", 1, ["I have no fever but I have chest pain and sweating."], "emergency")
+    add("multiple symptoms", 1, ["I have no fever and I have chest pain and sweating."], "emergency")  # the audit, 2026-12-24
+    # E200: a sign said in the words of a concept shown alike ("difficulty speaking" named a twin no rule named).
+    stroke = next((n for n, r in enumerate(rules, 1) if r.rule_id == "urg.draft.stroke_signs"), None)
+    if stroke is not None:
+        for words in ("I have difficulty speaking.", "I have speech difficulty.", "I have trouble speaking."):
+            add("same words as a sign", stroke, [words], "emergency")
     add("exclusion", 0, ["My mother has had a cough for a week."], None, demographics={"for_someone_else": True})
     add("crushing chest pain (mandatory)", 1, ["About an hour ago I got a heavy, crushing pain in the middle of my "
         "chest that spreads to my left arm. I'm sweating and short of breath."], "emergency")  # fmt: skip
