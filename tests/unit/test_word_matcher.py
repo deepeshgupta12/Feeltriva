@@ -45,6 +45,20 @@ def test_normalising_keeps_every_position_and_makes_equivalent_characters_equal(
         ("I don't have chest\r\npain or sweating.", {"chest_pain": "absent", "sweating": "absent"}),
         ("No chest pain — and no sweating.", {"chest_pain": "absent", "sweating": "absent"}),
         ("I have a chest\n\nThe pain is in my leg", {}),  # two lines, not the phrase "chest pain"
+        # The owner's audit of 2026-12-24: a "no" stops where "and" begins a clause of its own ("and I have ...").
+        (
+            "I have no fever and I have chest pain and sweating.",
+            {"fever": "absent", "chest_pain": "present", "sweating": "present"},
+        ),
+        ("I have no fever and I'm sweating.", {"fever": "absent", "sweating": "present"}),
+        ("No fever and I am sweating with chest pain", {"fever": "absent", "sweating": "present", "chest_pain": "present"}),
+        ("I'm not sure about fever and I have chest pain.", {"fever": "uncertain", "chest_pain": "present"}),
+        # Negative controls: a denial that goes on, or a new clause with its own "no", stays a denial.
+        ("I don't have fever and I don't have chest pain.", {"fever": "absent", "chest_pain": "absent"}),
+        ("No fever and no chest pain and I am not sweating.",
+         {"fever": "absent", "chest_pain": "absent", "sweating": "absent"}),  # fmt: skip
+        ("I don't have chest pain and sweating and fever.",
+         {"chest_pain": "absent", "sweating": "absent", "fever": "absent"}),  # fmt: skip
     ],
 )
 def test_spacing_dashes_and_line_breaks_read_as_the_person_meant(text, expected):

@@ -116,6 +116,8 @@ CQL = {
     # ---- a caller's list: numbers only, no content
     "listed": "INSERT INTO session_by_owner (owner_subject, created_at, session_id) VALUES (?, ?, ?) USING TTL ?",
     "list": "SELECT session_id FROM session_by_owner WHERE owner_subject = ? LIMIT ?",
+    # Read page by page by the driver, with no limit: every conversation of one caller, to delete them all.
+    "everything": "SELECT session_id FROM session_by_owner WHERE owner_subject = ?",
     "unlisted": "DELETE FROM session_by_owner WHERE owner_subject = ? AND created_at = ? AND session_id = ?",
 }
 
@@ -509,18 +511,21 @@ class CassandraConversationStore:
         # Three tries were not applied. Once more, after the node has settled: was it made after all?
         return tidy() if settled() else False
 
-    def kept(self, owner: str, limit: int) -> list[Kept]:
+    def kept(self, owner: str, limit: int, saved_only: bool = True) -> list[Kept]:
         numbers = [row.session_id for row in self._session.execute(self._q["list"], (owner, SCAN))]
         found: list[tuple[StoredSession, bool]] = []
         for start in range(0, len(numbers), 100):
             for row in self._session.execute(self._q["heads"], (owner, numbers[start : start + 100])):
                 head = self._head(owner, row.session_id, row)
                 # The head says whether a conversation is kept and still there. The list only says where to look.
-                if head is not None and head.saved:
+                if head is not None and (head.saved or not saved_only):
                     found.append((head, row.assessed_version == head.observation_version))
         found.sort(key=lambda pair: str(pair[0].session_id))
         found.sort(key=lambda pair: pair[0].created_at, reverse=True)
         return [Kept(head, assessed) for head, assessed in found[:limit]]
+
+    def conversations_of(self, owner: str) -> list[uuid.UUID]:
+        return [row.session_id for row in self._session.execute(self._q["everything"], (owner,))]
 
     def references(self) -> Iterator[tuple[str, str]]:
         """What every conversation names of the data in PostgreSQL, for the check of C12: the one reading that

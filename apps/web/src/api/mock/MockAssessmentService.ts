@@ -30,6 +30,7 @@ import {
   type Candidate,
   type Consent,
   type Release,
+  type DeletionOfAll,
   type DeletionReceipt,
   type Demographics,
   type Evidence,
@@ -44,6 +45,7 @@ import {
   type SessionListItem,
   type SessionUpdate,
   type Summary,
+  type Transcript,
 } from '../types';
 
 export interface MockAssessmentServiceOptions {
@@ -889,10 +891,10 @@ export class MockAssessmentService implements AssessmentService {
   }
 
   /** The kept conversations, newest first, with what the list of the service holds and nothing more. */
-  async listSessions(): Promise<SessionListItem[]> {
+  async listSessions(options: { includeUnsaved?: boolean } = {}): Promise<SessionListItem[]> {
     await this.transport('GET', '/v1/sessions', null);
     return [...this.sessions.values()]
-      .filter((record) => record.saved && !record.deletion)
+      .filter((record) => (record.saved || options.includeUnsaved === true) && !record.deletion)
       .reverse()
       .map((record) => ({
         session_id: record.session_id,
@@ -902,6 +904,33 @@ export class MockAssessmentService implements AssessmentService {
         ended: record.expired,
         summary_available: record.assessment?.observation_version === record.observation_version,
       }));
+  }
+
+  /** As the service: every conversation not yet deleted is deleted, however many. */
+  async deleteAllSessions(): Promise<DeletionOfAll> {
+    await this.transport('DELETE', '/v1/sessions', null);
+    let deleted = 0;
+    for (const record of this.sessions.values()) {
+      if (!record.deletion) {
+        record.deletion = {
+          session_id: record.session_id,
+          status: 'deletion_scheduled',
+          receipt_id: `demo-receipt-${record.session_id.slice(0, 8)}`,
+        };
+        record.state = 'closed';
+        record.saved = false;
+        delete record.title;
+        deleted += 1;
+      }
+    }
+    return { status: 'deletion_scheduled', deleted };
+  }
+
+  /** The demo keeps no words: a conversation opened again shows its details, as before (BUG-084 is the service's). */
+  async getTranscript(sessionId: string): Promise<Transcript> {
+    await this.transport('GET', `${sessionPath(sessionId)}/transcript`, null);
+    this.requireSession(sessionId);
+    return { session_id: sessionId, entries: [] };
   }
 
   /** As the service: allowed after a conversation has ended, refused for one that is deleted or unknown. */

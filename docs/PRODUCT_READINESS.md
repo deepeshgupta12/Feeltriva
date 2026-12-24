@@ -134,8 +134,8 @@ written to the cache), a further message within the hour about $0.011, an explan
 |---|---|---|---|
 | Consent before use, versioned terms | yes (terms v2) | M | E156, walkthrough |
 | Retention | 30 days, applied by the store and a daily job | M | step C, retention command |
-| Deletion by the person, with a receipt | yes, for conversations of the current visit | M | walkthrough case G |
-| Deletion of earlier conversations | **no way for the person to find them** with saved history off (the default) | M | walkthrough |
+| Deletion by the person, with a receipt | yes, for every conversation of the person, kept in the list or not, from any visit (milestone 3) | M | tests, milestone 3 demonstration |
+| Deletion of earlier conversations | from the privacy page, "Delete all my conversations" (BUG-080 fixed, E198); a conversation not kept is still not listed under Saved summaries | M | tests, milestone 3 demonstration |
 | Access control | token per person, ownership enforced in the service, reviewer role | M | tests, M6.4a |
 | Session encryption key | the development key is in use locally ("SESSION_ENCRYPTION_KEY unset") | M | API log |
 | Threat model, outstanding findings | — | U | M6.6 |

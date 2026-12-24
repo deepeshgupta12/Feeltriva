@@ -14,6 +14,7 @@ import type {
   AssessmentRequest,
   Consent,
   Release,
+  DeletionOfAll,
   DeletionReceipt,
   ObservationSubmit,
   Question,
@@ -22,16 +23,19 @@ import type {
   SessionListItem,
   SessionUpdate,
   Summary,
+  Transcript,
 } from '../types';
 import {
   parseAssessment,
   parseConsent,
   parseRelease,
+  parseDeletionOfAll,
   parseDeletionReceipt,
   parseQuestion,
   parseSession,
   parseSessionList,
   parseSummary,
+  parseTranscript,
 } from '../validate';
 import type { AuthTokenProvider } from './auth';
 
@@ -289,8 +293,22 @@ export class HttpAssessmentService implements AssessmentService {
     return this.request({ method: 'GET', path: '/v1/release', mutation: false, parse: parseRelease });
   }
 
-  listSessions(): Promise<SessionListItem[]> {
-    return this.request({ method: 'GET', path: '/v1/sessions', mutation: false, parse: parseSessionList });
+  listSessions(options: { includeUnsaved?: boolean } = {}): Promise<SessionListItem[]> {
+    const path = options.includeUnsaved ? '/v1/sessions?include_unsaved=true' : '/v1/sessions';
+    return this.request({ method: 'GET', path, mutation: false, parse: parseSessionList });
+  }
+
+  deleteAllSessions(): Promise<DeletionOfAll> {
+    return this.request({ method: 'DELETE', path: '/v1/sessions', mutation: true, parse: parseDeletionOfAll });
+  }
+
+  getTranscript(sessionId: string): Promise<Transcript> {
+    return this.request({
+      method: 'GET',
+      path: `${sessionPath(sessionId)}/transcript`,
+      mutation: false,
+      parse: parseTranscript,
+    });
   }
 
   /** Setting a title or the choice to keep is the same however often it is sent, so it carries no Idempotency-Key. */

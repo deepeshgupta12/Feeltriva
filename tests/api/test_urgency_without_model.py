@@ -272,6 +272,8 @@ def _serving() -> ReleaseBundle:
         ("I don’t have chest pain and sweating.", None),
         ("I have no fever but I have chest pain and sweating.", "emergency"),
         ("I have no fever, but I have chest pain and sweating.", "emergency"),
+        ("I have no fever and I have chest pain and sweating.", "emergency"),  # the owner's audit, 2026-12-24
+        ("I don't have fever and I don't have chest pain and sweating.", None),
         ("I have chest pain but I am not sweating.", "urgent"),
         # Pinned as read today; the clinician decides whether these should escalate (decisions 6 and 14).
         ("My father has chest pain and sweating.", "emergency"),
@@ -400,3 +402,75 @@ def test_the_words_of_a_free_text_answer_are_kept_and_read_later(container, sett
     kept = [container.assessments._cipher.decrypt(m.encrypted_content)
             for m in container.conversations.transcript(f"dev:{api.subject}", uuid.UUID(sid)) if m.role == "answer"]  # fmt: skip
     assert kept == [answer]  # the person's own answer, encrypted and kept as their messages are
+
+
+def test_an_incomplete_reassessment_is_said_on_every_reading_until_the_message_is_read(container, settings, api: Api):
+    """The owner's audit of 2026-12-24 (P0): with the model down, a correction after a words-only emergency is said to be
+    incomplete; that stays said when the conversation is opened again (REST and MCP), through later answers and in the
+    summary; no routine result is made while a message is unread; once the model is back it is read, and only then is
+    the warning gone."""
+    from tests.mcp.test_mcp_parity import Mcp
+
+    bundle = _emergency_fixture()
+    down = _caller(_served(container, settings, bundle, Down()), api)
+    sid = down.start({"age_years": 30}).json()["session_id"]
+    first = down.text(sid, 0, f"I have alpha. {MARKER}").json()
+    assert first["state"] == "urgent_handoff" and first["reading"] == "words"
+    marker = next(o for o in first["observations"] if o["feature_id"] != "fx.signal_alpha")
+    removed = down.observe(sid, first["observation_version"], [{"feature_id": marker["feature_id"], "presence": "absent",
+                           "confirmed": True, "supersedes": marker["observation_id"]}]).json()  # fmt: skip
+    assert removed["state"] != "urgent_handoff" and removed["reading"] == "incomplete"
+    assert down.get(sid).json()["reading"] == "incomplete"  # opened again
+    assert Mcp(container, subject=f"dev:{api.subject}").call("get_assessment_session", session_id=sid)["reading"] == (
+        "incomplete"
+    )
+    session = down.answer_all(down.confirm_all(removed), DEFAULT_ANSWERS)
+    assert session["reading"] == "incomplete"  # every later change says it too
+    version = session["observation_version"]
+    refused = down.assess(sid, version)
+    assert refused.status_code == 503 and refused.json()["code"] == "reading_incomplete" and refused.json()["retryable"]
+    assert down.get(sid).json()["observation_version"] == version  # nothing was saved
+    summary = down.summary(sid, version).json()["summary_text"]
+    assert "Some of what you wrote could not be read yet" in summary
+
+    back = api  # the service as configured for the tests, its reader working
+    result = back.assess(sid, version)  # read now: nothing new found, so the result is of these details
+    assert result.status_code == 200, result.json()
+    assert "reading" not in back.get(sid).json()
+    assert "could not be read yet" not in back.summary(sid, back.get(sid).json()["observation_version"]).json()[
+        "summary_text"
+    ]
+
+
+class FindsMore(MockExtractor):
+    """A reader that finds in a message one detail the word matcher did not (as the model finds breathlessness)."""
+
+    def extract(self, message: str, vocabulary: Any) -> Any:
+        from dataclasses import replace
+
+        from feeltriva_llm import ExtractedObservation
+
+        found = super().extract(message, vocabulary)
+        extra = ExtractedObservation("fx.signal_epsilon", 0, 1, message[:1], "present")
+        return replace(found, observations=(*found.observations, extra))
+
+
+def test_a_result_asked_for_once_the_model_is_back_first_stores_what_it_reads(container, settings, api: Api):
+    """E199: when the unread message, read at last, gives a new detail, it is stored and the caller is asked to refresh;
+    the next answer is of the details as they now are, with nothing left unread."""
+    bundle = _emergency_fixture()
+    down = _caller(_served(container, settings, bundle, Down()), api)
+    sid = down.start({"age_years": 30}).json()["session_id"]
+    first = down.text(sid, 0, f"I have alpha. {MARKER}").json()
+    marker = next(o for o in first["observations"] if o["feature_id"] != "fx.signal_alpha")
+    removed = down.observe(sid, first["observation_version"], [{"feature_id": marker["feature_id"], "presence": "absent",
+                           "confirmed": True, "supersedes": marker["observation_id"]}]).json()  # fmt: skip
+    session = down.answer_all(down.confirm_all(removed), DEFAULT_ANSWERS)
+    version = session["observation_version"]
+    back = _caller(_served(container, settings, bundle, FindsMore()), api)
+    changed = back.assess(sid, version)
+    assert changed.status_code == 409 and changed.json()["code"] == "stale_observation_version", changed.json()
+    now = back.get(sid).json()
+    assert now["observation_version"] == version + 1 and "reading" not in now
+    assert any(o["feature_id"] == "fx.signal_epsilon" and not o["confirmed"] for o in now["observations"])
+    assert back.assess(sid, now["observation_version"]).json()["status"] == "needs_clarification"  # confirm it first

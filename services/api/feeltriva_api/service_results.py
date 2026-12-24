@@ -27,12 +27,13 @@ from .conversations import (
     StoredSession,
 )
 from .errors import ApiError, not_found, stale_version
-from .service_core import ATTRIBUTES, CONTEXT, ProviderFailure, ServiceCore
+from .service_core import ATTRIBUTES, CONTEXT, ProviderFailure
+from .service_screening import ScreeningOperations
 
 Seal = Callable[[dict[str, Any]], Replay]
 
 
-class ResultOperations(ServiceCore):
+class ResultOperations(ScreeningOperations):
     def assess_session(
         self, principal: Principal, session_id: uuid.UUID, payload: sc.AssessmentRequest, idempotency_key: str
     ) -> dict[str, Any]:
@@ -74,6 +75,24 @@ class ResultOperations(ServiceCore):
                     type="ask_question", text=question.wording, question_id=question.question_id
                 )
             else:
+                # E199: a routine result only once everything the person wrote has been read by the model. What was read
+                # by words only is read now; when it cannot be, no result is made and nothing is saved. When the reading
+                # finds new details, they are stored and the caller asks again for the details as they now are.
+                version, stamp = session.observation_version + 1, self._now()
+                caught, marks, unread = self._catch_up(principal, session_id, conversation, version, stamp)
+                if unread is not None:
+                    raise ApiError(503, "reading_incomplete",
+                                   "Some of what you wrote could not be read yet. Please try again.", retryable=True)  # fmt: skip
+                if caught:
+                    conversation.observations.extend(caught)
+                    session.observation_version = version
+                    session.state = self._state_after_change(
+                        session.state, self._facts(conversation.current(), session.demographics, confirmed_only=False)
+                    )
+                    self._commit(session, payload.observation_version, Change(messages=marks, observations=caught))
+                    raise stale_version(version)
+                if marks:
+                    self._commit(session, session.observation_version, Change(messages=marks))
                 confirmed = self._facts(current, session.demographics, confirmed_only=True)
                 try:
                     matches = self._candidates.candidates(confirmed)
@@ -260,7 +279,8 @@ class ResultOperations(ServiceCore):
             if session.observation_version != payload.observation_version:
                 raise stale_version(session.observation_version)
             answers = sorted(conversation.answers, key=lambda a: a.observation_version)
-            text = self._summary_text(session, conversation.current(), answers, conversation.latest_assessment())
+            text = self._summary_text(session, conversation.current(), answers, conversation.latest_assessment(),
+                                      incomplete=self._incomplete(principal, session_id, session))  # fmt: skip
             body = sc.dump(
                 sc.SummaryOut(session_id=session_id, observation_version=session.observation_version, summary_text=text)
             )
@@ -279,6 +299,7 @@ class ResultOperations(ServiceCore):
         current: list[StoredObservation],
         answers: list[StoredAnswer],
         latest: StoredAssessment | None,
+        incomplete: bool = False,
     ) -> str:
         def describe(o: StoredObservation) -> str:
             feature = self._bundle.feature(o.feature_id) if o.feature_id else None
@@ -306,6 +327,8 @@ class ResultOperations(ServiceCore):
         if self._bundle.synthetic:
             lines.append("SAMPLE INFORMATION - synthetic fixture mode - not a medical assessment")
         lines += [f"Prepared: {self._now().date().isoformat()}", ""]
+        if incomplete:  # E199: said, never left to look complete
+            lines += ["Some of what you wrote could not be read yet, so this summary may be missing details.", ""]
         demo = session.demographics or {}
         context = (
             [f"- Age: {demo['age_years']} years"] if demo.get("age_years") is not None else ["- Age: not provided"]

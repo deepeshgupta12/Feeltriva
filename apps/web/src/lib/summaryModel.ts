@@ -50,6 +50,8 @@ export interface SummaryInput {
   summary: Summary | null;
   transcript: readonly TranscriptEntry[];
   generatedAt: Date;
+  /** The earlier words of a conversation opened again could not be read: its answers are not known here. */
+  answersUnavailable?: boolean;
   /** The words of the options of the questions seen in this visit, by their internal value. */
   optionLabels?: Readonly<Record<string, string>>;
 }
@@ -88,6 +90,10 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   }
 
   const unresolved = [
+    // E199: said while the service says something the person wrote is still unread.
+    ...(session.reading === 'incomplete'
+      ? ['Some of what you wrote couldn’t be read yet, so this summary may be missing details.']
+      : []),
     ...groups.needsClarification.map((observation) => `Unclear: ${observationLabel(observation)}`),
     ...(usable?.unknowns ?? []),
   ];
@@ -133,7 +139,9 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
       title: 'Confirmed answers',
       note: 'Answers given to follow-up questions in this session.',
       items: answeredQuestions(transcript),
-      emptyText: 'No follow-up answers recorded in this session.',
+      emptyText: input.answersUnavailable
+        ? 'Your earlier answers couldn’t be loaded just now, so they aren’t listed here.'
+        : 'No follow-up answers recorded in this session.',
       origin: 'reported_by_user',
     },
     {

@@ -1,11 +1,9 @@
 import { Download, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router';
 
 import { forgetDevSubject } from '@/api/http/auth';
-import type { DeletionReceipt } from '@/api/types';
 import { ConfirmDialog } from '@/components/ConfirmDialog';
-import { DeletionReceiptPanel } from '@/components/DeletionReceiptPanel';
 import { InfoDialog } from '@/components/InfoDialog';
 import { PageHeading } from '@/components/PageHeading';
 import { Button } from '@/components/ui/Button';
@@ -76,7 +74,7 @@ function exportPreview(entries: readonly RegistryEntry[]): string {
 export function PrivacyPage() {
   usePageMeta('Privacy settings', { noindex: true });
   const { historyEnabled, setHistoryEnabled, trainingConsent, setTrainingConsent } = usePreferences();
-  const { mock, config } = useServices();
+  const { mock, config, assessment, registry } = useServices();
   const [forgetOpen, setForgetOpen] = useState(false);
   const [privacyOpen, setPrivacyOpen] = useState(false);
   const entries = useRegistryEntries();
@@ -85,27 +83,53 @@ export function PrivacyPage() {
   const [exportOpen, setExportOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [receipts, setReceipts] = useState<DeletionReceipt[]>([]);
-  const [failedCount, setFailedCount] = useState(0);
+  const [outcome, setOutcome] = useState<{ deleted: number } | { failed: string } | null>(null);
+
+  // BUG-080 and the owner's audit of 2026-12-24: whether the person has any conversation, kept in the list or not; the
+  // service itself deletes them all, however many. "Nothing to delete" is said only when the service has said so.
+  const [listing, setListing] = useState<'loading' | 'ready' | 'unavailable'>('loading');
+  const [hasAny, setHasAny] = useState(false);
+  const [reading, setReading] = useState(0);
+  useEffect(() => {
+    let superseded = false;
+    assessment.listSessions({ includeUnsaved: true }).then(
+      (sessions) => {
+        if (superseded) return;
+        setHasAny(sessions.length > 0);
+        setListing('ready');
+      },
+      () => {
+        if (!superseded) setListing('unavailable');
+      },
+    );
+    return () => {
+      superseded = true;
+    };
+  }, [assessment, reading]);
+  const nothingToDelete = listing === 'ready' && !hasAny;
+  const checkAgain = () => {
+    setListing('loading');
+    setReading((value) => value + 1);
+  };
 
   const deleteAll = async () => {
     setDeleting(true);
-    setFailedCount(0);
-    const collected: DeletionReceipt[] = [];
-    let failed = 0;
-    // One request per assessment; each receipt is shown exactly as the service returned it.
-    for (const entry of active) {
-      const receipt = await entry.controller.deleteSession();
-      if (receipt) {
-        collected.push(receipt);
-      } else {
-        failed += 1;
-      }
+    setOutcome(null);
+    try {
+      const { deleted } = await assessment.deleteAllSessions();
+      // The checks this visit held a view of are gone with them: every page forgets them.
+      for (const entry of entries) registry.forget(entry.controller.sessionId);
+      setOutcome({ deleted });
+    } catch {
+      // Part may have been deleted before the failure: nothing is claimed either way.
+      setOutcome({
+        failed:
+          'Not every conversation could be deleted, or we couldn’t confirm it. Some may already be deleted. Please try again.',
+      });
     }
-    setReceipts((previous) => [...collected, ...previous]);
-    setFailedCount(failed);
     setDeleting(false);
     setDeleteOpen(false);
+    checkAgain();
   };
 
   return (
@@ -214,25 +238,36 @@ export function PrivacyPage() {
           <Button
             variant="danger"
             size="sm"
-            disabled={active.length === 0}
+            disabled={nothingToDelete}
             onClick={() => setDeleteOpen(true)}
             icon={<Trash2 aria-hidden="true" className="size-4 shrink-0" />}
           >
-            Delete all assessments from this visit ({active.length})
+            Delete all my conversations
           </Button>
-          {active.length === 0 ? <p className="text-sm">There are no assessments to delete.</p> : null}
-          {failedCount > 0 ? (
-            <p role="alert" className="font-medium text-urgent">
-              {failedCount === 1 ? 'One deletion request' : `${failedCount} deletion requests`} didn’t go through. Those
-              assessments have not been deleted. Please try again.
+          {listing === 'loading' ? (
+            <p role="status" className="text-sm">
+              Checking your conversations…
             </p>
           ) : null}
-          {receipts.length > 0 ? (
-            <div className="space-y-3 pt-1">
-              {receipts.map((receipt) => (
-                <DeletionReceiptPanel key={receipt.receipt_id} receipt={receipt} headingLevel="h3" />
-              ))}
-            </div>
+          {listing === 'unavailable' ? (
+            <>
+              <p className="text-sm">We couldn’t check your conversations just now.</p>
+              <Button variant="secondary" size="sm" onClick={checkAgain}>
+                Check again
+              </Button>
+            </>
+          ) : null}
+          {nothingToDelete ? <p className="text-sm">There are no conversations to delete.</p> : null}
+          {outcome && 'deleted' in outcome ? (
+            <p role="status" className="font-medium text-ink">
+              {outcome.deleted === 1 ? '1 conversation was' : `${outcome.deleted} conversations were`} queued for
+              deletion.
+            </p>
+          ) : null}
+          {outcome && 'failed' in outcome ? (
+            <p role="alert" className="font-medium text-urgent">
+              {outcome.failed}
+            </p>
           ) : null}
         </SettingsSection>
 
@@ -296,8 +331,8 @@ export function PrivacyPage() {
         onOpenChange={(open) => {
           if (!deleting) setDeleteOpen(open);
         }}
-        title="Delete all assessments from this visit?"
-        description={`${active.length === 1 ? '1 assessment' : `${active.length} assessments`} will be queued for deletion. This can’t be undone.`}
+        title="Delete all your conversations?"
+        description="Every conversation you have will be queued for deletion, including any you didn’t keep in your list. This can’t be undone."
         confirmLabel="Delete all"
         destructive
         pending={deleting}

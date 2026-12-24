@@ -115,15 +115,21 @@ class MemoryConversationStore:
             self._keep(owner, replay)
             return True
 
-    def kept(self, owner: str, limit: int) -> list[Kept]:
+    def kept(self, owner: str, limit: int, saved_only: bool = True) -> list[Kept]:
         with self._lock:
-            mine = [c for (who, _), c in self._conversations.items() if who == owner and c.session.saved]
+            mine = [
+                c for (who, _), c in self._conversations.items() if who == owner and (c.session.saved or not saved_only)
+            ]
             mine.sort(key=lambda c: str(c.session.session_id))
             mine.sort(key=lambda c: c.session.created_at, reverse=True)
             return [
                 Kept(copy.deepcopy(c.session), c.assessment_for(c.session.observation_version) is not None)
                 for c in mine[:limit]
             ]
+
+    def conversations_of(self, owner: str) -> list[uuid.UUID]:
+        with self._lock:
+            return [sid for (who, sid) in self._conversations if who == owner]
 
     def ready(self) -> bool:
         return True

@@ -3,6 +3,7 @@ import type {
   Assessment,
   AssessmentRequest,
   Consent,
+  DeletionOfAll,
   DeletionReceipt,
   ObservationSubmit,
   Question,
@@ -12,6 +13,7 @@ import type {
   SessionListItem,
   SessionUpdate,
   Summary,
+  Transcript,
 } from './types';
 
 /**
@@ -55,8 +57,15 @@ export interface AssessmentService {
   createSummary(sessionId: string, input: AssessmentRequest): Promise<Summary>;
   /** DELETE /v1/sessions/{session_id} */
   deleteSession(sessionId: string): Promise<DeletionReceipt>;
-  /** GET /v1/sessions — the conversations the caller chose to keep, newest first. No health content. */
-  listSessions(): Promise<SessionListItem[]>;
+  /**
+   * GET /v1/sessions — the conversations the caller chose to keep, newest first. No health content. With
+   * `includeUnsaved`, every conversation of the caller, so that each can be deleted (BUG-080).
+   */
+  listSessions(options?: { includeUnsaved?: boolean }): Promise<SessionListItem[]>;
+  /** DELETE /v1/sessions — every conversation of the caller, kept or not, however many (the owner's audit). */
+  deleteAllSessions(): Promise<DeletionOfAll>;
+  /** GET /v1/sessions/{session_id}/transcript — the person's own words and answers, oldest first (BUG-084). */
+  getTranscript(sessionId: string): Promise<Transcript>;
   /** PATCH /v1/sessions/{session_id} — keep or take out of the list, set or remove the title. */
   updateSession(sessionId: string, input: SessionUpdate): Promise<Session>;
 }

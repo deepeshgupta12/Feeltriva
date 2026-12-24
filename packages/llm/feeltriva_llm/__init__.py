@@ -72,7 +72,10 @@ def normalise(text: str) -> str:
 _TURN = r"(?:but|however|although|though|yet|whereas|except)"
 # E197: a line break ends a clause when the next line starts a new sentence (a capital letter); a sentence wrapped onto
 # the next line ("I don't have" / "chest pain") goes on.
-_SCOPE = rf"(?:(?!\b{_TURN}\b)(?!\n\s*(?-i:[A-Z]))[^.;,!?])*$"
+# The owner's audit of 2026-12-24: "and", "so" or "then" starting a clause of its own, with its own subject ("I have no
+# fever and I have chest pain"), ends it too; "I don't have chest pain and sweating" stays one denial.
+_NEW_CLAUSE = r"(?:and|so|then)\s+(?:i|i'm|i've|i'd|my|we|he|she|they|there)\b"
+_SCOPE = rf"(?:(?!\b{_TURN}\b)(?!\b{_NEW_CLAUSE})(?!\n\s*(?-i:[A-Z]))[^.;,!?])*$"
 _UNCERTAIN = re.compile(rf"\b(maybe|might|possibly|perhaps|not\s+sure|unsure)\b{_SCOPE}", re.I)
 _NEGATED = re.compile(rf"\b(no|not|without|never|don't\s+have|do\s+not\s+have|didn't\s+have)\b{_SCOPE}", re.I)
 

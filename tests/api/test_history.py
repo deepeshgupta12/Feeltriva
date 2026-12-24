@@ -232,3 +232,111 @@ def test_the_same_holds_over_mcp(container, api: Api):
     assert writer.error("list_saved_sessions")["code"] == "insufficient_scope"
     assert mcp.call("update_saved_session", session_id=kept["session_id"], saved=False)["saved"] is False
     assert listed(api) == []
+
+
+def test_every_conversation_of_the_caller_can_be_found_for_deletion_kept_or_not(api: Api, other: Api, validate_contract):
+    """BUG-080 (milestone 3): the terms let a person delete a conversation at any time, also one they did not keep in
+    their list. Asked for, the list gives every conversation of the caller; the person's list stays as they chose."""
+    plain = start(api)["session_id"]
+    kept = start(api, saved=True)["session_id"]
+    others = start(other)["session_id"]
+    assert [entry["session_id"] for entry in listed(api)] == [kept]
+    answer = api.client.get("/v1/sessions", params={"include_unsaved": "true"}, headers=api.headers(None))
+    assert answer.status_code == 200, answer.text
+    validate_contract("SessionList", answer.json())
+    assert {entry["session_id"] for entry in answer.json()["sessions"]} == {plain, kept}  # never another's
+    for sid in (plain, kept):
+        assert api.delete(sid).status_code == 200
+    again = api.client.get("/v1/sessions", params={"include_unsaved": "true"}, headers=api.headers(None)).json()
+    assert again == {"sessions": []}
+    assert others in {entry["session_id"] for entry in
+                      other.client.get("/v1/sessions", params={"include_unsaved": "true"},
+                                       headers=other.headers(None)).json()["sessions"]}  # fmt: skip
+
+
+def test_a_reopened_conversation_gives_back_the_persons_words_and_answers_in_order(
+    api: Api, other: Api, validate_contract
+):
+    """BUG-084 and BUG-081 (milestone 3): a conversation opened again shows what the person wrote and the follow-up
+    answers they gave, in the words of the question and of the answer, oldest first; to its owner only."""
+    sid = start(api)["session_id"]
+    session = api.confirm_all(api.text(sid, 0, "I have alpha, PRIVATE words").json())
+    version = session["observation_version"]
+    question = api.next_question(sid, version).json()
+    assert api.answer(sid, version, question["question_id"], DEFAULT_ANSWERS[question["question_id"]]).status_code == 200
+    got = api.client.get(f"/v1/sessions/{sid}/transcript", headers=api.headers(None))
+    assert got.status_code == 200, got.text
+    validate_contract("Transcript", got.json())
+    entries = got.json()["entries"]
+    assert [(e["kind"], e.get("question"), e["text"]) for e in entries] == [
+        ("message", None, "I have alpha, PRIVATE words"),
+        ("answer", question["wording"], "Yes"),
+    ]
+    assert datetime.fromisoformat(entries[0]["created_at"]) <= datetime.fromisoformat(entries[1]["created_at"])
+    # Another caller learns nothing, not even that the conversation exists; a caller with no token is refused.
+    stranger = other.client.get(f"/v1/sessions/{sid}/transcript", headers=other.headers(None))
+    assert stranger.status_code == 404 and "PRIVATE" not in stranger.text
+    assert api.client.get(f"/v1/sessions/{sid}/transcript").status_code == 401
+    assert api.client.get(f"/v1/sessions/{uuid.uuid4()}/transcript", headers=api.headers(None)).status_code == 404
+
+
+def _delete_all(api: Api) -> Any:
+    return api.client.delete("/v1/sessions", headers=api.headers(None))
+
+
+def _everything(api: Api) -> list[str]:
+    answer = api.client.get("/v1/sessions", params={"include_unsaved": "true"}, headers=api.headers(None))
+    return [entry["session_id"] for entry in answer.json()["sessions"]]
+
+
+def test_deleting_everything_deletes_every_conversation_of_the_caller_and_no_one_elses(
+    api: Api, other: Api, validate_contract
+):
+    """The owner's audit of 2026-12-24: "Delete all" deleted only what a list of 100 gave. The service now deletes every
+    conversation of the caller itself, kept or not; another caller's are untouched; a repeat deletes what is left."""
+    nothing = _delete_all(api)
+    assert nothing.status_code == 200, nothing.text
+    validate_contract("DeletionOfAll", nothing.json())
+    assert nothing.json() == {"status": "deletion_scheduled", "deleted": 0}
+    one = start(api)["session_id"]
+    assert _delete_all(api).json()["deleted"] == 1 and api.get(one).status_code == 404
+    mine = [start(api, saved=index % 2 == 0)["session_id"] for index in range(101)]
+    theirs = start(other)["session_id"]
+    assert _delete_all(api).json()["deleted"] == 101
+    assert _everything(api) == [] and all(api.get(sid).status_code == 404 for sid in mine)
+    assert other.get(theirs).status_code == 200
+    assert _delete_all(api).json()["deleted"] == 0
+    assert api.client.delete("/v1/sessions").status_code == 401
+
+
+def test_deleting_everything_has_no_upper_limit(api: Api, container):
+    """More conversations than any list or scan of the store holds at once (2,000 on Cassandra)."""
+    from feeltriva_api.conversations import Replay, StoredSession
+
+    owner, now = f"dev:{api.subject}", datetime.now(UTC)
+    for _ in range(2001):
+        sid = uuid.uuid4()
+        session = StoredSession(sid, owner, "intake", 0, CONSENT, now, now + timedelta(days=1))
+        container.conversations.create(session, Replay(uuid.uuid4().hex, b"", now + timedelta(hours=1)))
+    assert _delete_all(api).json()["deleted"] == 2001
+    assert list(container.conversations.conversations_of(owner)) == []
+
+
+def test_a_deletion_that_fails_part_way_says_so_and_a_repeat_deletes_the_rest(api: Api, container, monkeypatch):
+    sids = [start(api)["session_id"] for _ in range(3)]
+    store = container.conversations
+    real, calls = store.delete, []
+
+    def flaky(*args: Any, **kwargs: Any) -> bool:
+        calls.append(args[1])
+        if len(calls) == 2:
+            raise RuntimeError("the store did not answer")
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(store, "delete", flaky)
+    failed = _delete_all(api)
+    assert failed.status_code == 503 and failed.json()["code"] == "deletion_incomplete" and failed.json()["retryable"]
+    assert len(_everything(api)) == 2  # the first is deleted; nothing is said to be deleted that is not
+    monkeypatch.setattr(store, "delete", real)
+    assert _delete_all(api).json()["deleted"] == 2
+    assert _everything(api) == [] and all(api.get(sid).status_code == 404 for sid in sids)

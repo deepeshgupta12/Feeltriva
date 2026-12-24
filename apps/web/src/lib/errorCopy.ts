@@ -42,6 +42,14 @@ export function errorCopy(error: ApiError): ErrorCopy {
       };
     case 'unavailable': {
       // BUG-077 (E194): say what was saved only as the service reports it, and always how to get help at once.
+      if (error.code === 'reading_incomplete') {
+        // E199: no result while something the person wrote is still unread.
+        return {
+          title: 'Some of what you wrote couldn’t be read yet',
+          message: `No result has been produced, so that nothing is missed. Your details are saved; please try again in a moment. ${SAFETY}`,
+          canRetry: true,
+        };
+      }
       if (error.code === 'extraction_unavailable' || error.code === 'place_reading_unavailable') {
         return {
           title: 'We couldn’t read that just now',

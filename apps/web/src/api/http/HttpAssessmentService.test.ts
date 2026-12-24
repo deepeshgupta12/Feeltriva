@@ -467,6 +467,44 @@ describe('saved history', () => {
     expect((await rejection(createService(fetchMock).listSessions())).kind).toBe('invalid_response');
   });
 
+  it('asks for every conversation, kept or not, when the person is to delete them (BUG-080)', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json({ sessions: [item] })));
+    await expect(createService(fetchMock).listSessions({ includeUnsaved: true })).resolves.toEqual([item]);
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://api.test/v1/sessions?include_unsaved=true');
+  });
+
+  it('asks the service to delete every conversation of the caller at once (the owner’s audit)', async () => {
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json({ status: 'deletion_scheduled', deleted: 101 })));
+    await expect(createService(fetchMock).deleteAllSessions()).resolves.toEqual({
+      status: 'deletion_scheduled',
+      deleted: 101,
+    });
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe('http://api.test/v1/sessions');
+    expect(init?.method).toBe('DELETE');
+    const broken = vi.fn<typeof fetch>(() => Promise.resolve(json({ status: 'deletion_scheduled' })));
+    expect((await rejection(createService(broken).deleteAllSessions())).kind).toBe('invalid_response');
+  });
+
+  it('reads the person’s own words and answers of a conversation opened again (BUG-084)', async () => {
+    const body = {
+      session_id: SESSION_ID,
+      entries: [
+        { kind: 'message', text: 'sample words', created_at: '2026-01-05T09:30:00Z' },
+        { kind: 'answer', question: 'A question?', text: 'Yes', created_at: '2026-01-05T09:31:00Z' },
+      ],
+    };
+    const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json(body)));
+    await expect(createService(fetchMock).getTranscript(SESSION_ID)).resolves.toEqual(body);
+    const [url, init] = fetchMock.mock.calls[0]!;
+    expect(url).toBe(`http://api.test/v1/sessions/${SESSION_ID}/transcript`);
+    expect(init?.method).toBe('GET');
+    const broken = vi.fn<typeof fetch>(() =>
+      Promise.resolve(json({ session_id: SESSION_ID, entries: [{ kind: 'x' }] })),
+    );
+    expect((await rejection(createService(broken).getTranscript(SESSION_ID))).kind).toBe('invalid_response');
+  });
+
   it('changes the title or the choice to keep with PATCH and no Idempotency-Key', async () => {
     const fetchMock = vi.fn<typeof fetch>(() => Promise.resolve(json({ ...session, saved: true, title: 'New' })));
     const updated = await createService(fetchMock).updateSession(SESSION_ID, { title: 'New' });

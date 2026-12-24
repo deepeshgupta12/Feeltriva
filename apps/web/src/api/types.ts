@@ -23,6 +23,10 @@ export type SessionCreate = Omit<Schemas['SessionCreate'], 'training_consent' | 
 export type SessionListItem = Schemas['SessionListItem'];
 /** What may be changed about a conversation as a whole: kept or not, and its title. */
 export type SessionUpdate = Schemas['SessionUpdate'];
+/** The person's own words and follow-up answers of a conversation opened again (BUG-084). */
+export type Transcript = Schemas['Transcript'];
+/** How many conversations a deletion of all of them deleted (`DELETE /v1/sessions`). */
+export type DeletionOfAll = Schemas['DeletionOfAll'];
 /** The terms a person agrees to before a check starts (`GET /v1/consent`). */
 export type Consent = Schemas['Consent'];
 /** Whether the service serves sample content, the synthetic fixture (`GET /v1/release`, M5.8d). */

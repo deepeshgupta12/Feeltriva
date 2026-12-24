@@ -232,8 +232,13 @@ def create_app(settings: Settings | None = None, container: Container | None = N
         return JSONResponse(svc.start_session(who, body, key), status_code=201)
 
     @app.get("/v1/sessions", operation_id="listSessions")
-    def list_sessions(who: Who) -> JSONResponse:
-        return JSONResponse(svc.list_sessions(who))
+    def list_sessions(who: Who, include_unsaved: bool = False) -> JSONResponse:
+        return JSONResponse(svc.list_sessions(who, include_unsaved))
+
+    # The owner's audit of 2026-12-24: every conversation of the caller deleted by the service itself, with no limit.
+    @app.delete("/v1/sessions", operation_id="deleteAllSessions")
+    def delete_all_sessions(who: Who) -> JSONResponse:
+        return JSONResponse(svc.delete_all_sessions(who))
 
     @app.patch("/v1/sessions/{session_id}", operation_id="updateSession")
     def update_session(session_id: uuid.UUID, body: sc.SessionUpdate, who: Who) -> JSONResponse:
@@ -273,6 +278,11 @@ def create_app(settings: Settings | None = None, container: Container | None = N
     @app.post("/v1/sessions/{session_id}/summary", operation_id="createConsultationSummary")
     def create_summary(session_id: uuid.UUID, body: sc.AssessmentRequest, who: Who, key: Key) -> JSONResponse:
         return JSONResponse(svc.create_summary(who, session_id, body, key))
+
+    # BUG-084 (milestone 3): the person's own words and answers, for a conversation opened again.
+    @app.get("/v1/sessions/{session_id}/transcript", operation_id="getTranscript")
+    def get_transcript(session_id: uuid.UUID, who: Who) -> JSONResponse:
+        return JSONResponse(svc.get_transcript(who, session_id))
 
     # Extension beyond specs/openapi.json (see docs/DECISIONS.md): reviewed-only condition text.
     @app.get("/v1/conditions/{disease_id}", operation_id="getConditionInformation")

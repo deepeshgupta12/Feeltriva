@@ -4,15 +4,22 @@
  * wrong: stale results, version conflicts, urgent handoff, incomplete results and the
  * "never invent a result" rule.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { ApiError } from '@/api/errors';
 import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
 import { CONSENT_VERSION } from '@/config/consent';
 import { SAMPLE_FEATURES, SAMPLE_INTAKE_TEXT, SAMPLE_QUESTIONS } from '@/fixtures/sampleContent';
 import type { ScenarioId } from '@/fixtures/scenarios';
+import { buildSummaryModel } from '@/lib/summaryModel';
 
-import { AssessmentController, CONFLICT_MESSAGE, INCOMPLETE_NOTICE, WORDS_ONLY_NOTICE } from './AssessmentController';
+import {
+  AssessmentController,
+  CONFLICT_MESSAGE,
+  INCOMPLETE_NOTICE,
+  OPENING_PROMPT,
+  WORDS_ONLY_NOTICE,
+} from './AssessmentController';
 import {
   currentObservations,
   groupObservations,
@@ -326,6 +333,86 @@ describe('a result that was already made', () => {
     expect(reopened.getSnapshot().assessment).toEqual(made);
     expect(mock.requestLog.filter((entry) => entry.path.endsWith('/assessments'))).toHaveLength(before);
     expect(mock.requestLog.some((entry) => entry.method === 'GET' && entry.path.endsWith('/assessment'))).toBe(true);
+  });
+
+  it('shows what the person wrote and answered, and the summary lists the answers (BUG-084, BUG-081)', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    const transcript = vi.spyOn(mock, 'getTranscript').mockResolvedValue({
+      session_id: sessionId,
+      entries: [
+        { kind: 'message', text: 'sample words', created_at: '2026-01-05T09:30:00Z' },
+        { kind: 'answer', question: 'A sample question?', text: 'Yes', created_at: '2026-01-05T09:31:00Z' },
+      ],
+    });
+    const reopened = new AssessmentController(mock, sessionId);
+    await reopened.load();
+    const snapshot = reopened.getSnapshot();
+    expect(transcript).toHaveBeenCalledWith(sessionId);
+    expect(snapshot.transcript.map((entry) => [entry.role, entry.kind, entry.text])).toEqual([
+      ['assistant', 'prompt', OPENING_PROMPT],
+      ['user', 'text', 'sample words'],
+      ['assistant', 'question', 'A sample question?'],
+      ['user', 'answer', 'Yes'],
+    ]);
+    const model = buildSummaryModel({
+      session: snapshot.session!,
+      assessment: null,
+      assessmentIsStale: false,
+      summary: null,
+      transcript: snapshot.transcript,
+      generatedAt: new Date(),
+    });
+    expect(model.sections.find((section) => section.id === 'answers')?.items).toEqual(['A sample question? — Yes']);
+  });
+
+  it('does not bring back the words of a conversation deleted while they were being read (the owner’s audit)', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    let release: (value: Awaited<ReturnType<MockAssessmentService['getTranscript']>>) => void = () => {};
+    vi.spyOn(mock, 'getTranscript').mockReturnValue(new Promise((resolve) => (release = resolve)));
+    const reopened = new AssessmentController(mock, sessionId);
+    const loading = reopened.load();
+    await vi.waitFor(() => expect(mock.getTranscript).toHaveBeenCalled());
+    expect(await reopened.deleteSession()).not.toBeNull();
+    release({
+      session_id: sessionId,
+      entries: [{ kind: 'message', text: 'late words', created_at: '2026-01-05T09:30:00Z' }],
+    });
+    await loading;
+    expect(reopened.getSnapshot().load).toBe('deleted');
+    expect(reopened.getSnapshot().transcript).toEqual([]);
+  });
+
+  it('says the answers could not be loaded, not that there were none, when the earlier words cannot be read', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    vi.spyOn(mock, 'getTranscript').mockRejectedValue(
+      new ApiError({ kind: 'network', status: null, code: 'network_error', message: 'offline', retryable: true }),
+    );
+    const reopened = new AssessmentController(mock, sessionId);
+    await reopened.load();
+    const snapshot = reopened.getSnapshot();
+    expect(snapshot.transcriptUnavailable).toBe(true);
+    const answers = buildSummaryModel({
+      session: snapshot.session!,
+      assessment: null,
+      assessmentIsStale: false,
+      summary: null,
+      transcript: snapshot.transcript,
+      generatedAt: new Date(),
+      answersUnavailable: snapshot.transcriptUnavailable,
+    }).sections.find((section) => section.id === 'answers')!;
+    expect(answers.items).toEqual([]);
+    expect(answers.emptyText).toBe('Your earlier answers couldn’t be loaded just now, so they aren’t listed here.');
+  });
+
+  it('opens as before when the earlier words cannot be read', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    vi.spyOn(mock, 'getTranscript').mockRejectedValue(
+      new ApiError({ kind: 'network', status: null, code: 'network_error', message: 'offline', retryable: true }),
+    );
+    const reopened = new AssessmentController(mock, sessionId);
+    await reopened.load();
+    expect(reopened.getSnapshot().load).toBe('ready');
+    expect(reopened.getSnapshot().transcript).toEqual([]);
   });
 
   it('is not read back once a detail has changed since', async () => {
@@ -660,6 +747,28 @@ describe('a message read without the language model (BUG-077, E194)', () => {
     const controller = new AssessmentController(mock, session.session_id, session);
     expect(await controller.sendText(SAMPLE_INTAKE_TEXT)).toBe(true);
     expect(controller.getSnapshot().transcript.some((entry) => entry.text === INCOMPLETE_NOTICE)).toBe(true);
+  });
+
+  it('keeps saying it when the conversation is opened again, and says it once (E199)', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    const real = mock.getSession.bind(mock);
+    vi.spyOn(mock, 'getSession').mockImplementation(async (id) => ({ ...(await real(id)), reading: 'incomplete' }));
+    const reopened = new AssessmentController(mock, sessionId);
+    await reopened.load();
+    expect(reopened.getSnapshot().session?.reading).toBe('incomplete');
+    await reopened.refresh();
+    expect(reopened.getSnapshot().transcript.filter((entry) => entry.text === INCOMPLETE_NOTICE)).toHaveLength(1);
+    const model = buildSummaryModel({
+      session: reopened.getSnapshot().session!,
+      assessment: null,
+      assessmentIsStale: false,
+      summary: null,
+      transcript: reopened.getSnapshot().transcript,
+      generatedAt: new Date(),
+    });
+    expect(model.sections.find((section) => section.id === 'unresolved')?.items[0]).toBe(
+      'Some of what you wrote couldn’t be read yet, so this summary may be missing details.',
+    );
   });
 
   it('says nothing of the kind when the model read the message', async () => {

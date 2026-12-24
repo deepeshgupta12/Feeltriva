@@ -880,6 +880,82 @@ describe('what lasts between visits', () => {
     }
   });
 
+  function privacyLive() {
+    const service = new MockAssessmentService({ latencyMs: 0 });
+    const services = createAppServices(
+      { ...TEST_CONFIG, serviceMode: 'http', devAuth: false },
+      { assessment: service, mock: null },
+    ) as ReturnType<typeof createTestServices>;
+    return { service, services };
+  }
+
+  it('deletes every conversation of the person, however many, kept or not, from any visit (BUG-080)', async () => {
+    const { service, services } = privacyLive();
+    for (let index = 0; index < 101; index += 1) {
+      await service.startSession({ consent_version: DEMO_CONSENT.version, saved: index === 0 });
+    }
+    const all = vi.spyOn(service, 'deleteAllSessions');
+    const { user } = renderApp('/settings/privacy', services);
+
+    await user.click(await screen.findByRole('button', { name: 'Delete all my conversations' }));
+    const confirm = await screen.findByRole('alertdialog', { name: 'Delete all your conversations?' });
+    expect(within(confirm).getByText(/including any you didn’t keep in your list/)).toBeInTheDocument();
+    await user.click(within(confirm).getByRole('button', { name: 'Delete all' }));
+
+    expect(await screen.findByText('101 conversations were queued for deletion.')).toBeInTheDocument();
+    expect(await screen.findByText('There are no conversations to delete.')).toBeInTheDocument();
+    expect(all).toHaveBeenCalledTimes(1); // the service deletes them all; no list limits what is deleted
+    expect(await service.listSessions({ includeUnsaved: true })).toEqual([]);
+  });
+
+  it('never says there is nothing to delete when the conversations could not be checked', async () => {
+    const { service, services } = privacyLive();
+    await service.startSession({ consent_version: DEMO_CONSENT.version });
+    const list = vi.spyOn(service, 'listSessions').mockRejectedValueOnce(new Error('offline'));
+    const { user } = renderApp('/settings/privacy', services);
+
+    expect(await screen.findByText('We couldn’t check your conversations just now.')).toBeInTheDocument();
+    expect(screen.queryByText('There are no conversations to delete.')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Delete all my conversations' })).toBeEnabled();
+    await user.click(screen.getByRole('button', { name: 'Check again' }));
+    expect(await screen.findByRole('button', { name: 'Delete all my conversations' })).toBeEnabled();
+    expect(screen.queryByText('We couldn’t check your conversations just now.')).not.toBeInTheDocument();
+    expect(list).toHaveBeenCalledTimes(2);
+  });
+
+  it('says plainly when not every conversation could be deleted, and claims nothing', async () => {
+    const { service, services } = privacyLive();
+    await service.startSession({ consent_version: DEMO_CONSENT.version });
+    vi.spyOn(service, 'deleteAllSessions').mockRejectedValueOnce(
+      new ApiError({
+        kind: 'unavailable',
+        status: 503,
+        code: 'deletion_incomplete',
+        message: 'Not every conversation could be deleted. Please try again.',
+        retryable: true,
+      }),
+    );
+    const { user } = renderApp('/settings/privacy', services);
+    await user.click(await screen.findByRole('button', { name: 'Delete all my conversations' }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete all' }));
+
+    expect(await screen.findByText(/Not every conversation could be deleted/)).toBeInTheDocument();
+    expect(screen.queryByText(/queued for deletion\./)).not.toBeInTheDocument();
+    expect(screen.queryByText('There are no conversations to delete.')).not.toBeInTheDocument();
+  });
+
+  it('keeps a warning on the page while the service says a reassessment may be missing details (E199)', async () => {
+    const { services, sessionId } = await seedScenario('correction');
+    const real = services.mock.getSession.bind(services.mock);
+    vi.spyOn(services.mock, 'getSession').mockImplementation(async (id) => ({
+      ...(await real(id)),
+      reading: 'incomplete',
+    }));
+    await services.registry.get(sessionId)!.controller.refresh();
+    renderApp(`/assess/${sessionId}`, services);
+    expect(await screen.findByRole('heading', { name: 'This check may be missing details' })).toBeInTheDocument();
+  });
+
   it('offers to forget the browser only where the browser is what is remembered', async () => {
     renderApp('/settings/privacy', liveServices(false));
     await screen.findByRole('switch', { name: /Keep new assessments/ });

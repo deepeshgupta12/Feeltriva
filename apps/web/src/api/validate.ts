@@ -6,12 +6,14 @@ import { ApiError } from './errors';
 import type {
   Assessment,
   Consent,
+  DeletionOfAll,
   DeletionReceipt,
   Question,
   Release,
   Session,
   SessionListItem,
   Summary,
+  Transcript,
 } from './types';
 
 const PRESENCE = ['present', 'absent', 'uncertain', 'not_asked'];
@@ -189,4 +191,26 @@ export function parseSessionList(value: unknown): SessionListItem[] {
 export function parseRelease(value: unknown): Release {
   if (!isRec(value) || typeof value.sample !== 'boolean') fail('release', 'sample');
   return { sample: value.sample };
+}
+
+/** BUG-084 (milestone 3): what the person wrote and answered; shown only when every entry is whole. */
+export function parseTranscript(value: unknown): Transcript {
+  if (!isRec(value) || !isString(value.session_id) || !Array.isArray(value.entries)) fail('transcript', 'entries');
+  const entries: unknown[] = value.entries;
+  for (const entry of entries) {
+    if (!isRec(entry) || (entry.kind !== 'message' && entry.kind !== 'answer')) fail('transcript', 'kind');
+    if (!isString(entry.text)) fail('transcript', 'text');
+    if (entry.question !== undefined && !isString(entry.question)) fail('transcript', 'question');
+    if (!isString(entry.created_at) || Number.isNaN(Date.parse(entry.created_at))) fail('transcript', 'created_at');
+  }
+  return value as Transcript;
+}
+
+/** How many conversations a deletion of all of them deleted; a count only, never shown in part. */
+export function parseDeletionOfAll(value: unknown): DeletionOfAll {
+  if (!isRec(value) || value.status !== 'deletion_scheduled') fail('deletion', 'status');
+  if (typeof value.deleted !== 'number' || !Number.isInteger(value.deleted) || value.deleted < 0) {
+    fail('deletion', 'deleted');
+  }
+  return { status: value.status, deleted: value.deleted };
 }

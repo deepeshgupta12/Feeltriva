@@ -73,6 +73,8 @@ export interface AssessmentViewState {
   summary: Summary | null;
   /** Conversation shown on screen. In memory only; never persisted. */
   transcript: readonly TranscriptEntry[];
+  /** The earlier words of a conversation opened again could not be read, so the transcript is not all of it. */
+  transcriptUnavailable: boolean;
   /** Composer text. Kept when a send fails so nothing typed is lost. */
   draftText: string;
   unsentAnswer: UnsentAnswer | null;
@@ -141,6 +143,7 @@ export class AssessmentController {
       assessment: null,
       summary: null,
       transcript: [],
+      transcriptUnavailable: false,
       draftText: '',
       unsentAnswer: null,
       pending: [],
@@ -239,7 +242,12 @@ export class AssessmentController {
       const session = await this.service.getSession(this.sessionId);
       this.patch({ load: 'ready' });
       this.applySession(session);
+      await this.recallTranscript();
       await this.recallAssessment(session);
+      // Deleted while it was being read (the owner's audit of 2026-12-24): nothing more is fetched for it.
+      if (this.getSnapshot().load === 'deleted') {
+        return;
+      }
     } catch (error) {
       const apiError = toApiError(error);
       if (!this.handleAccessError(apiError)) {
@@ -263,11 +271,46 @@ export class AssessmentController {
     }
     try {
       const made = await this.service.getCurrentAssessment(this.sessionId);
-      if (made && made.observation_version === this.state.session?.observation_version) {
+      if (
+        made &&
+        this.state.load !== 'deleted' &&
+        made.observation_version === this.state.session?.observation_version
+      ) {
         this.patch({ assessment: made });
       }
     } catch {
       // Nothing is concluded from a failed read; the session itself was loaded.
+    }
+  }
+
+  /**
+   * BUG-084 and BUG-081 (milestone 3): a conversation opened by a page that holds nothing of it shows what the person
+   * wrote and answered, as the service kept it, so the summary lists the answers too. Best effort: when it cannot be
+   * read, the page goes on as before and says that earlier messages can't be shown.
+   */
+  private async recallTranscript(): Promise<void> {
+    if (this.state.transcript.length > 0) {
+      return;
+    }
+    try {
+      const { entries } = await this.service.getTranscript(this.sessionId);
+      // A conversation deleted meanwhile keeps nothing in memory (the owner's audit of 2026-12-24).
+      if (this.state.load === 'deleted' || entries.length === 0 || this.state.transcript.length > 0) {
+        return;
+      }
+      this.pushEntry('assistant', 'prompt', OPENING_PROMPT);
+      for (const entry of entries) {
+        if (entry.kind === 'answer') {
+          this.pushEntry('assistant', 'question', entry.question ?? '');
+          this.pushEntry('user', 'answer', entry.text);
+        } else {
+          this.pushEntry('user', 'text', entry.text);
+        }
+      }
+    } catch {
+      // Nothing is concluded from a failed read; the session itself was loaded. The summary says the answers could
+      // not be loaded rather than that there were none.
+      if (this.state.load !== 'deleted') this.patch({ transcriptUnavailable: true });
     }
   }
 
@@ -565,9 +608,12 @@ export class AssessmentController {
 
   private applySession(session: Session): void {
     // BUG-077 (E194), BUG-089 (E197): a change read by words only, or a reassessment that could not read an earlier
-    // message again, is said to the person. A session read back never carries `reading`.
+    // message again, is said to the person. E199: an incomplete reassessment is said on every reading until the
+    // message is read (the page keeps a warning); in the conversation it is said once, when it begins.
     if (session.reading === 'words') this.pushEntry('notice', 'reading', WORDS_ONLY_NOTICE);
-    else if (session.reading === 'incomplete') this.pushEntry('notice', 'reading', INCOMPLETE_NOTICE);
+    else if (session.reading === 'incomplete' && this.state.session?.reading !== 'incomplete') {
+      this.pushEntry('notice', 'reading', INCOMPLETE_NOTICE);
+    }
     const partial: Partial<AssessmentViewState> = { session };
     // A question fetched for an older version must not be answerable any more.
     if (this.state.question && this.state.question.observation_version !== session.observation_version) {

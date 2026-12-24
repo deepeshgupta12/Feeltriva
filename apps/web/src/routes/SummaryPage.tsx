@@ -85,8 +85,18 @@ function SummaryView({ session, state, controller }: SummaryViewProps) {
         transcript: state.transcript,
         generatedAt,
         optionLabels: state.optionLabels,
+        answersUnavailable: state.transcriptUnavailable,
       }),
-    [session, state.assessment, stale, state.summary, state.transcript, generatedAt, state.optionLabels],
+    [
+      session,
+      state.assessment,
+      stale,
+      state.summary,
+      state.transcript,
+      generatedAt,
+      state.optionLabels,
+      state.transcriptUnavailable,
+    ],
   );
 
   /**

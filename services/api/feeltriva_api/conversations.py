@@ -239,8 +239,14 @@ class ConversationStore(Protocol):
         delete."""
         ...
 
-    def kept(self, owner: str, limit: int) -> list[Kept]:
-        """The conversations this caller chose to keep, newest first."""
+    def kept(self, owner: str, limit: int, saved_only: bool = True) -> list[Kept]:
+        """The conversations this caller chose to keep, newest first; with `saved_only` False, every conversation of
+        this caller, so that the person can delete them (BUG-080)."""
+        ...
+
+    def conversations_of(self, owner: str) -> list[uuid.UUID]:
+        """The number of every conversation of this caller, however many there are (the owner's audit of 2026-12-24:
+        deleting them all must not stop at a list's or a scan's length). A number may name one already gone."""
         ...
 
     def ready(self) -> bool:

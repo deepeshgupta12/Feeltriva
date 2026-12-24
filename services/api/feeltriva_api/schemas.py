@@ -237,3 +237,25 @@ def dump(model: BaseModel) -> dict[str, Any]:
     """JSON-ready dict. Optional fields that are unset are omitted (the contract does not allow
     null for them); required-but-nullable contract fields are kept as null."""
     return _prune(model.model_dump(mode="json"))
+
+
+class TranscriptEntry(_Strict):
+    """BUG-084 (milestone 3): what the person wrote ("message"), or answered to a follow-up question ("answer", with the
+    question's words), in words; never an internal value."""
+
+    kind: Literal["message", "answer"]
+    text: str
+    question: str | None = None
+    created_at: datetime
+
+
+class Transcript(_Strict):
+    session_id: uuid.UUID
+    entries: list[TranscriptEntry]
+
+
+class DeletionOfAll(_Strict):
+    """The owner's audit of 2026-12-24: every conversation of the caller deleted at once; how many were deleted."""
+
+    status: Literal["deletion_scheduled"]
+    deleted: int

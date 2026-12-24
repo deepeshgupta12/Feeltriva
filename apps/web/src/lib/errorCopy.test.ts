@@ -37,6 +37,14 @@ describe('an outage says truthfully what was saved, and how to get help (BUG-077
     }
   });
 
+  it('says no result was made because something written could not be read yet (E199)', () => {
+    const copy = errorCopy(unavailable('reading_incomplete'));
+    expect(copy.title).toBe('Some of what you wrote couldn’t be read yet');
+    expect(copy.message).toMatch(/No result has been produced/);
+    expect(copy.message).toContain(SAFETY);
+    expect(copy.canRetry).toBe(true);
+  });
+
   it('says the details are saved only when the result could not be made', () => {
     const copy = errorCopy(unavailable('assessment_unavailable'));
     expect(copy.message).toMatch(/Your details are saved/);

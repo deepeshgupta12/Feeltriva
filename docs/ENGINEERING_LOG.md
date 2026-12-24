@@ -11585,3 +11585,53 @@ supports the features the product uses, but Opus 5.5 and 5.6 are offered there o
 Mumbai not established; an open-weight model on our own servers and the word matcher alone compared. Recommended for the
 owner's decision: measure Bedrock's India profile with the invented gold set (needs an AWS account: expenditure and a new
 processor). Documentation only; no code changed.
+
+### Milestone 3a and the completion of 1C, after the owner's audit of 2026-12-24 (E198, E199)
+
+**Why.** Milestone 3: earlier conversations found and deleted, reopened with their words, summarised in full (BUG-080, BUG-081,
+BUG-084). The owner's audit of the uncommitted 3a and of 1C then found: the incomplete-reassessment warning lost on reopening
+(P0), a "no" covering "and I have chest pain" (P0), "Delete all" stopping at 100 (P0), a late transcript read refilling a deleted
+conversation, a privacy page saying "nothing to delete" when the list failed, and a summary saying "No follow-up answers" when
+they could not be loaded. One commit: the corrections touch the same files (a departure from one commit per sub-step, said
+in E199). The indexed commit before it is `6a55f03`.
+
+**Impact before editing.** `kept` (both stores), `list_sessions`, `PrivacyPage`, web `listSessions`, `get_session`,
+`assess_session`, `_summary_text`, `_catch_up`, `ResultOperations`, `buildSummaryModel`, `SummaryView`, `Conversation`: LOW.
+`AssessmentController.load` HIGH (10, every patient page), `recallAssessment` HIGH (7), `applySession` CRITICAL (29) and
+`errorCopy` CRITICAL (9): reported to the owner; each change is a guard or a new branch, the rest unchanged. The MCP tool →
+service edges are not in the graph: `server.py` read, `tests/mcp` run.
+
+**Done.** Backend: `GET /v1/sessions?include_unsaved=true`; `GET /v1/sessions/{id}/transcript` (the person's messages and
+follow-up answers in words, oldest first, the owner only); `DELETE /v1/sessions` (every conversation of the caller, the store
+read page by page with no limit, a receipt and an audit record each; a failure part way is 503 `deletion_incomplete`); the
+incomplete state worked out from the stored "unread"/"read" marks and returned on `GET`; a result first reads what is unread
+(new details stored and 409, a failure 503 `reading_incomplete`, nothing saved); the summary opens with the warning; the MCP
+instructions say to pass it on; the word matcher ends a "no" where "and", "so" or "then" starts a clause with its own subject.
+Web: the conversation rebuilt from the transcript on reopening; a persistent warning panel; a deleted conversation drops late
+reads; the summary says when answers could not be loaded; the privacy page deletes everything with one request and tells
+loading, could-not-check ("Check again"), empty, done (the service's count) and not-everything apart. Contract: one parameter,
+two routes, three shapes added (E110).
+
+**Tests, each failing before its fix.** API: two history tests, three deletion tests (0, 1, 101 and 2,001 conversations, kept
+and not, another caller's untouched, a failure part way and a repeat), two persistence tests (REST and MCP, answers, summary,
+result refused, the model back with nothing new and with a new detail), the owner's "and I have" sentence at API level (with the
+fix taken out: failed; with it: passed), word-matcher cases with negative controls. Web: 13 new (adapter, controller, summary,
+error wording, privacy page, conversation page). `ruff check .` clean; mypy no issues (142 files); web type check and lint
+clean, 269 tests passed. SQLite suite 889 passed, 137 skipped, 5 expected failures (4 min 42 s). History tests on Cassandra
+alone: 15 passed (94 s). PostgreSQL, Cassandra and the identity provider: 1,024 passed, 2 skipped, 5 expected failures; pytest
+counted 17 min 3 s, the run took 68 min 32 s from start to end: about 50 minutes went before the first test (the setting-up of
+the test databases, not yet measured; with the owner's own test runs on the same machine and 3.4 GB of disk free). Logged as a
+reliability item for milestone 8; not attributed without a measurement.
+
+**Bugs found and resolved on the way.** A test expectation of mine for a comma list after "no" was wrong (it would have pinned a
+new behaviour): removed, the behaviour left as it was. The stand-in service of the urgency tests has no condition finder: the
+"model back" step uses the configured service. A type narrowing in `load` rejected the deleted check: read through
+`getSnapshot()`. ESLint refused a state change inside an effect on the privacy page: moved to the actions that start a check.
+
+**`detect_changes`.** CRITICAL by count (107 symbols, 28 flows) in the 37 intended files; `update_session`, `parseRetryAfter`,
+`sessionPath`, `references`, `ready`, `isRecord`, `review_overview` were listed with no hunk in them (`git diff -U0`: line
+shifts below inserted code).
+
+**Bedrock.** `DATA_RESIDENCY.md` corrected: permissions for the India profile and both destination regions, global routing
+denied (`aws:RequestedRegion` "unspecified"), boundaries to verify per region, the comparison, a cap of USD 15 for the owner's
+approval. No account, no request.

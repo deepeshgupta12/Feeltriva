@@ -140,6 +140,8 @@ def test_the_supplied_contract_is_whole_and_unchanged_inside_the_products_contra
         ("/v1/release", "get"): "getRelease",
         ("/v1/auth/sign-up", "post"): "signUp",
         ("/v1/privacy", "get"): "getPrivacy",
+        ("/v1/sessions/{session_id}/transcript", "get"): "getTranscript",  # BUG-084, milestone 3
+        ("/v1/sessions", "delete"): "deleteAllSessions",  # the owner's audit, 2026-12-24
     }
 
 

@@ -82,7 +82,10 @@ class IntakeOperations(ScreeningOperations):
     def get_session(self, principal: Principal, session_id: uuid.UUID) -> dict[str, Any]:
         principal.require_scope("assessment:read")
         conversation = self._load(principal, session_id, reading=True)
-        return self._session_out(conversation.session, conversation.current())
+        body = self._session_out(conversation.session, conversation.current())
+        if self._incomplete(principal, session_id, conversation.session):
+            body["reading"] = "incomplete"  # said again when the conversation is opened again (E199)
+        return body
 
     def submit_observations(
         self, principal: Principal, session_id: uuid.UUID, payload: sc.ObservationSubmit, idempotency_key: str

@@ -16,7 +16,7 @@ import { Sheet } from '@/components/ui/Sheet';
 import { SampleTag, StatusBadge } from '@/components/ui/StatusBadge';
 import { errorCopy, errorReference, SAFETY } from '@/lib/errorCopy';
 import { useBottomBarClearance } from '@/lib/useBottomBarClearance';
-import type { AssessmentController, AssessmentViewState } from '@/state/AssessmentController';
+import { INCOMPLETE_NOTICE, type AssessmentController, type AssessmentViewState } from '@/state/AssessmentController';
 import { useAssessment, useOnlineStatus, usePageMeta } from '@/state/hooks';
 import { currentObservations, isAssessmentStale } from '@/state/selectors';
 import { useServices } from '@/state/services';
@@ -161,8 +161,7 @@ function Conversation({ session, state, controller }: ConversationProps) {
 
             {state.transcript.length === 0 && observations.length > 0 ? (
               <p className="rounded-control border border-dashed border-line p-3 text-[0.9375rem] text-ink-secondary">
-                Earlier messages aren’t kept on this device. Your saved details are listed under “{CONTEXT_PANEL_TITLE}
-                ”.
+                Earlier messages can’t be shown here. Your saved details are listed under “{CONTEXT_PANEL_TITLE}”.
               </p>
             ) : null}
 
@@ -177,6 +176,12 @@ function Conversation({ session, state, controller }: ConversationProps) {
                 ))}
               </ol>
             </div>
+
+            {state.session?.reading === 'incomplete' ? (
+              <StatusPanel tone="attention" title="This check may be missing details" announce="alert">
+                <p>{INCOMPLETE_NOTICE}</p>
+              </StatusPanel>
+            ) : null}
 
             {state.conflict ? (
               <StatusPanel

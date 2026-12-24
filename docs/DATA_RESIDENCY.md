@@ -79,27 +79,43 @@ Platform on AWS and Anthropic-managed Claude on Google Cloud, whose stored data 
 
 ### Recommendation (for the owner's decision)
 
-Option **B** is the only one that keeps processing in India with a Claude model and little engineering. Before choosing
-it, measure it. That step needs the owner's approval because it opens an AWS account (expenditure; a new processor):
+Option **B** is the only one that keeps processing in India with a Claude model and little engineering. The owner's
+decision of 2026-12-24: it is the preferred candidate; **offline preparation only** until the product defects of the audit
+are resolved: no AWS account, no expenditure, no real patient data, no global fallback. The preparation:
 
-1. An AWS account restricted to the Mumbai region, with access to `in.anthropic.claude-sonnet-5` only.
-2. Run the existing invented gold set (61 messages, no real data) through it with `evaluations.language --online`, and
-   compare with Opus 5.5's 91.1 %. Estimated cost a few dollars; every request counted.
-3. If it holds, switch the provider settings; option A stays only for invented test data.
+1. **Permissions** (corrected after the owner's review): a geographic profile needs the India profile
+   (`in.anthropic.claude-sonnet-5`) in the source region **and the model in every destination region of the profile**,
+   Mumbai and Hyderabad; restricting everything to Mumbai alone would break it. Global routing is denied explicitly:
+   AWS marks a global request with the region value `unspecified`, so a deny on that value (and no global profile in any
+   policy) keeps every request in India. The exact policy is checked against AWS's documentation before any account
+   exists.
+2. **Boundaries to verify per region** (Mumbai and Hyderabad): Bedrock's data retention and abuse-monitoring storage,
+   invocation logging (off, or into our own Indian storage), prompt caching (where the cache lives and for how long),
+   backups, and that no gateway or failover can route outside India.
+3. **The comparison**, the same invented cases on Opus 5.5 (today) and Sonnet 5 in India: extraction (the gold set of 61
+   messages, items by precision and recall), emergency recognition (the engineering cases of the urgency evaluation with
+   the model available), explanation quality (the 15 of M5.5, the check of M5.3), median and slowest response, and cost
+   per completed consultation from the measured tokens.
+4. **Maximum proposed expenditure, for the owner's approval before any paid run:** about 200 requests on each model
+   (61 extraction, about 100 urgency sentences, 15 explanations, about 20 walk-through consultations), estimated at
+   USD 3 – 6 per model with the vocabulary cached; **proposed cap USD 15 in all** (Bedrock and the Anthropic API together),
+   stopped automatically when reached. Nothing is sent until the owner approves the cap.
 
 Real patient data stays off every external model until a decision is recorded (E197).
 
 Sources: Anthropic, [Data residency](https://platform.claude.com/docs/en/manage-claude/data-residency) and
 [Pricing](https://platform.claude.com/docs/en/about-claude/pricing); AWS,
 [Claude Sonnet 5 model card](https://docs.aws.amazon.com/bedrock/latest/userguide/model-card-anthropic-claude-sonnet-5.html),
-[Regional availability by models](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html)
-and [Data protection](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html); Google,
+[Regional availability by models](https://docs.aws.amazon.com/bedrock/latest/userguide/models-region-compatibility.html),
+[Data protection](https://docs.aws.amazon.com/bedrock/latest/userguide/data-protection.html),
+[Geographic cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html)
+and [Global cross-Region inference](https://docs.aws.amazon.com/bedrock/latest/userguide/global-cross-region-inference.html); Google,
 [Locations for machine learning services](https://docs.cloud.google.com/vertex-ai/docs/general/locations).
 
 ## Decisions for the owner
 
 1. Whether processing message text by Anthropic outside India is acceptable for the pilot, and on which terms; or which
-   alternative to pursue. Since E197 it is not approved for real patient data; option B above is recommended for
-   measurement.
+   alternative to pursue. Since E197 it is not approved for real patient data; option B is the preferred candidate
+   (2026-12-24), prepared offline; the cap in step 4 is for the owner's approval.
 2. Whether backups may use a second Indian region.
 3. The retention of logs (proposed 30 days) and of backups (deleted within the retention policy, M6.4).

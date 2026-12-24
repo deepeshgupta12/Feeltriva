@@ -82,11 +82,7 @@ class ScreeningOperations(ServiceCore):
         """Every message or free-text answer read by words only, read now by the model: a row for each detail it finds
         that has no record yet and that the person does not give in this request (their word stands), and a "read"
         mark for each. When the model cannot read them, nothing is added and its error is returned."""
-        transcript = self._store.transcript(principal.subject, session_id)
-        marked = {kind: {self._cipher.decrypt(m.encrypted_content) for m in transcript if m.role == kind}
-                  for kind in ("unread", "read")}  # fmt: skip
-        pending = [m for m in transcript if m.role in ("user", "answer")
-                   and str(m.message_id) in marked["unread"] - marked["read"]]  # fmt: skip
+        pending = self._pending(principal, session_id)
         if not pending:
             return [], [], None
         known = {o.feature_id for o in conversation.current() if o.feature_id} | (given or set())
@@ -126,3 +122,17 @@ class ScreeningOperations(ServiceCore):
                 known.add(item.feature_id)
             marks.append(self._mark("read", m.message_id, stamp))
         return rows, marks, None
+
+    def _pending(self, principal: Principal, session_id: uuid.UUID) -> list[StoredMessage]:
+        """The messages and free-text answers read by words only and not yet by the model, oldest first."""
+        transcript = self._store.transcript(principal.subject, session_id)
+        marked = {kind: {self._cipher.decrypt(m.encrypted_content) for m in transcript if m.role == kind}
+                  for kind in ("unread", "read")}  # fmt: skip
+        return [m for m in transcript if m.role in ("user", "answer")
+                and str(m.message_id) in marked["unread"] - marked["read"]]  # fmt: skip
+
+    def _incomplete(self, principal: Principal, session_id: uuid.UUID, session: Any) -> bool:
+        """The owner's audit of 2026-12-24 (E199): whether what the person is shown may miss details, because something
+        they wrote is still unread by the model and the conversation is not urgent. Worked out from what is stored, so it
+        is said on every reading until the message is read; an urgent conversation already shows its message."""
+        return session.state != "urgent_handoff" and not self._excluded(session) and bool(self._pending(principal, session_id))
