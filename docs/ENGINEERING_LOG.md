@@ -11565,3 +11565,23 @@ was a miscount in the plan, this log and the report. Its "122 of 134" counted de
 awaiting a clinician, with the missed ones left out of the denominator; the new report states its denominator.
 
 **Tests.** `tests/unit/test_urgency_evaluation.py` (1, rewritten for the new summary). `ruff check .` clean; mypy no issues (142 files); SQLite suite 873 passed, 137 skipped, 5 expected failures (run beside the 6-minute evaluation, hence 11 min 23 s). The PostgreSQL suite was not run again: no product, database or conversation-store code changed since its run for `124a015` (1,007 passed and the one fixed test passing).
+
+### Milestone 1C demonstrated, and India-resident alternatives evaluated (E197)
+
+**Demonstration** (`docs/review/milestone1c_demonstration.md`, screenshots in `docs/images/milestone1c/`), from the running
+app at `4009bc7`: the case of BUG-089 (chest pain, short of breath, sweating; then chest pain removed). With Claude
+available, the earlier message is read again at the correction, "short of breath" is found and the urgent breathlessness
+message shown; with Claude unavailable, the reassessment says it may be missing details, with the 112 advice. The first
+emergency is the same both ways, read by its words. Two requests to Anthropic (one per available run), none with Claude
+unavailable. **Found and resolved during the run:** the first attempt failed on starting the session: Cassandra's
+coordinator timed out on the idempotency write (`ReadTimeout ... LOCAL_SERIAL`), after the parallel test runs; the node was
+healthy on the next attempt and the run passed unchanged (no code involved). The first screenshot of the available case
+was taken while the change was still saving; the steps now wait for the save and the result.
+
+**India-resident alternatives** (`docs/DATA_RESIDENCY.md`, new section), checked on 2026-12-24 against Anthropic's and AWS's
+documentation, with no account opened and nothing sent: Anthropic's API offers only "global" or "us" processing and US
+storage; Amazon Bedrock's India profile (`in.anthropic.claude-sonnet-5`) routes only between Mumbai and Hyderabad and
+supports the features the product uses, but Opus 5.5 and 5.6 are offered there only through global routing; Vertex AI in
+Mumbai not established; an open-weight model on our own servers and the word matcher alone compared. Recommended for the
+owner's decision: measure Bedrock's India profile with the invented gold set (needs an AWS account: expenditure and a new
+processor). Documentation only; no code changed.
