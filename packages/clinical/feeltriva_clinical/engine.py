@@ -214,10 +214,11 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
               askable: dict[str, Question]) -> Question | None:  # fmt: skip
     """A question whose answer would change which conditions are shown on their details, or None (4B, decision 4).
 
-    Only conditions near the top are weighed: those that meet their minimum and stand within one detail of the leaders.
-    An answer counts when it would lift one of them strictly above a condition now shown, or drop a shown one strictly
-    below one not shown; conditions that only trade places on their names do not count. The detail that would change it
-    both ways comes first, then the one linked to more of those conditions."""
+    Only conditions near the top are weighed: those within one detail of the leaders. A question counts
+    when a "yes" would give one of them more matching details than a condition now shown, or a free place among the
+    shown. Details said not to be there are left out of this comparison, so a run of "no" answers does not bring forward
+    conditions that share little with the complaint. The detail of the conditions that share most with what was said
+    comes first, then the one linked to more of them."""
     standing = {c.disease_id: _standing(c, f, facts, groups) for c, f in linked}
     met = sorted((tuple(-x for x in standing[c.disease_id]), c.disease_id) for c, _ in linked
                  if standing[c.disease_id][0] >= c.condition_ast["n"])  # fmt: skip
@@ -226,8 +227,7 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
     lead = -met[0][0][0]
     shown = met[:SHOWN]
     near = [(c, f) for c, f in linked if standing[c.disease_id][0] >= max(1, lead - 1)]
-    floor = shown[-1][0]  # the standing of the last one shown (sorted keys: smaller is better)
-    rest = [key for key, _ in met[SHOWN:]]
+    floor = (-shown[-1][0][0], -shown[-1][0][1])  # matching details of the last one shown, and of them the reliable
     by_feature: dict[str, list[tuple[CandidateDef, set[str]]]] = {}
     for c, features in near:
         for f in features:
@@ -236,25 +236,16 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
     on_show = {d for _, d in shown}
     choice = None
     for feature, touched in by_feature.items():
-        changes = 0
-        for answer in ("present", "absent"):
-            known = Facts({**facts.presence, feature: answer}, facts.fields)
-            moved = False
-            for c, features in touched:
-                st = _standing(c, features, known, groups)
-                key = tuple(-x for x in st)
-                if (
-                    c.disease_id not in on_show
-                    and st[0] >= c.condition_ast["n"]
-                    and (len(shown) < SHOWN or key < floor)
-                ):
-                    moved = True  # would be shown: a place is free, or above one shown now
-                if c.disease_id in on_show and rest and key > rest[0]:
-                    moved = True  # would fall below one not shown now
-            changes += moved
-        if changes:
-            key2 = (-changes, -len(touched), askable[feature].question_id)
-            choice = min(choice, (key2, feature)) if choice else (key2, feature)
+        known = Facts({**facts.presence, feature: "present"}, facts.fields)
+        moved = False
+        for c, features in touched:
+            st = _standing(c, features, known, groups)
+            if c.disease_id not in on_show and st[0] >= c.condition_ast["n"] and (len(shown) < SHOWN or st[:2] > floor):
+                moved = True  # would be shown: a place is free, or more matching details than one shown now
+        if moved:
+            # The detail of the conditions that share most with what the person said comes first, then the one linked to more.
+            key = (-max(standing[c.disease_id][0] for c, _ in touched), -len(touched), askable[feature].question_id)
+            choice = min(choice, (key, feature)) if choice else (key, feature)
     return askable[choice[1]] if choice else None
 
 

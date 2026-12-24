@@ -11727,3 +11727,44 @@ pain" gives "burning pain in the belly" and "belly pain"); the urgency rules rel
 
 **`detect_changes`.** CRITICAL by count (64 symbols, 25 flows) in the 21 intended files; two neighbouring tests listed by line
 shift.
+
+### Decision 4 refined after the demonstration; the demonstration of 1C, 3a and 4 (E202)
+
+**Why.** Recording the stomach-pain case in the running app showed unrelated questions ("strong urges to repeat certain
+actions", "seizures"). Two causes: decision 4 counted the "no" answers against the shown conditions, so conditions sharing
+one generic detail moved ahead and their details were asked; and the unchanged "shared detail" step of E154 asks what most
+tied leaders share. The harness had no measure of relevance. The indexed commit before it is `fd4b5f1`.
+
+**Impact.** `_material` only (engine, private; called by `follow_up`, whose callers were read for E201).
+
+**Done.** Decision 4: a question counts when a "yes" would give a condition near the top (within one detail of the leaders)
+more matching details than one shown, or a free place among the shown; details said not to be there are left out of the
+comparison; the details of the conditions sharing most with what was said come first. A tighter idea of "near" (two shared
+details) was tried and dropped: it excluded a condition that could fill a free place (the premature stop this milestone is
+for; a test failed). The harness gains "questions about a detail of the case's condition"; "before" re-run with the seven
+product files of `dbbed72` written back for the run and restored afterwards (the refined engine saved and compared byte for
+byte).
+
+**Measured.** Before → after: premature stops 28.5 % → 19.7 %; details captured 300 → 340 of 544; questions about a detail of
+the case's condition 273 of 599 (46 %) → 352 of 939 (37.5 %); two wordings alike 28 → 28 of 30; repeated 2 → 0; counted twice
+13 → 0; emergencies 16 of 16; questions mean 4.37 → 6.85, median 3 → 10.
+
+**Demonstration** (`docs/review/milestone4_demonstration.md`, 9 screenshots in `docs/images/milestone4/`), no request to
+Anthropic: the API pointed at a local stand-in (word matcher by names and aliases, "for N days" and "worse after …" by
+pattern; explanations refused) or at a closed port. Shown: the stomach-pain case (when and how kept; ten questions, several not
+relevant), breathlessness asked once ("I have fatigue"), "difficulty speaking" an emergency, a conversation reopened with its
+words and answer, the summary after reopening, everything deleted, the incomplete warning kept after a reload and in both
+summaries. Clinical mode refuses the mock provider; the guard was kept and the stand-in used instead.
+
+**Found during the recording, not a defect.** The privacy page seemed to hang on "Requesting deletion…": the recording step
+waited for "queued for deletion", which the dialog itself says, and photographed it at once; the server had answered 200 in
+about two seconds (36 deletions, the whole account), and resource timings measured 120 ms on a rerun. The step now waits for
+the dialog to close. While looking, uvicorn's access log was found buffered when piped (lines appear late), which first looked
+like a request without an answer.
+
+**Tests.** Engine tests 20 passed; `ruff check .` clean; mypy no issues (145 files); SQLite suite 916 passed, 137 skipped, 5
+expected failures; PostgreSQL, Cassandra and the identity provider 1,051 passed, 2 skipped, 5 expected failures (12 min 59 s).
+A syntax slip in the harness's report text (a string cut in two by an edit) was fixed within a minute; the suite running at the
+time collected no error.
+
+**`detect_changes`.** MEDIUM: `_material`, the harness's `journey`, `summarise`, `markdown`, and the documents; as intended.
