@@ -19,6 +19,8 @@ import {
 import { formatDate } from './format';
 
 export const SUMMARY_DEMO_LABEL = 'Design demo · Sample information';
+/** BUG-078: what the document says in the live service, where its content is not a sample. */
+export const SUMMARY_LIVE_LABEL = 'Test version · Clinical validation is pending';
 
 export interface SummarySection {
   id: string;
@@ -54,6 +56,8 @@ export interface SummaryInput {
   answersUnavailable?: boolean;
   /** The words of the options of the questions seen in this visit, by their internal value. */
   optionLabels?: Readonly<Record<string, string>>;
+  /** Whether the content is sample content (the design demo); the live service says when it is not. */
+  sample?: boolean;
 }
 
 function answeredQuestions(transcript: readonly TranscriptEntry[]): string[] {
@@ -169,7 +173,7 @@ export function buildSummaryModel(input: SummaryInput): SummaryModel {
   ];
 
   return {
-    demoLabel: SUMMARY_DEMO_LABEL,
+    demoLabel: input.sample === false ? SUMMARY_LIVE_LABEL : SUMMARY_DEMO_LABEL,
     title: 'Consultation summary',
     date: formatDate(generatedAt),
     sections,

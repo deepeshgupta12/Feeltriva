@@ -11,7 +11,7 @@ import { MockAssessmentService } from '@/api/mock/MockAssessmentService';
 import { CONSENT_VERSION } from '@/config/consent';
 import { SAMPLE_FEATURES, SAMPLE_INTAKE_TEXT, SAMPLE_QUESTIONS } from '@/fixtures/sampleContent';
 import type { ScenarioId } from '@/fixtures/scenarios';
-import { buildSummaryModel } from '@/lib/summaryModel';
+import { buildSummaryModel, SUMMARY_DEMO_LABEL, SUMMARY_LIVE_LABEL, summaryToPlainText } from '@/lib/summaryModel';
 
 import {
   AssessmentController,
@@ -363,6 +363,23 @@ describe('a result that was already made', () => {
       generatedAt: new Date(),
     });
     expect(model.sections.find((section) => section.id === 'answers')?.items).toEqual(['A sample question? — Yes']);
+  });
+
+  it('labels a live summary as a test version, in the document and in its copied text (BUG-078)', async () => {
+    const { mock, sessionId } = await startWithIntake('normal');
+    const session = await mock.getSession(sessionId);
+    const input = {
+      session,
+      assessment: null,
+      assessmentIsStale: false,
+      summary: null,
+      transcript: [],
+      generatedAt: new Date(),
+    };
+    const live = summaryToPlainText(buildSummaryModel({ ...input, sample: false }));
+    expect(live).toContain(SUMMARY_LIVE_LABEL);
+    expect(live).not.toContain(SUMMARY_DEMO_LABEL);
+    expect(summaryToPlainText(buildSummaryModel(input))).toContain(SUMMARY_DEMO_LABEL);
   });
 
   it('does not bring back the words of a conversation deleted while they were being read (the owner’s audit)', async () => {

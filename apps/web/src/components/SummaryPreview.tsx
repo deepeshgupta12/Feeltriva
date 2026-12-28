@@ -25,7 +25,7 @@ function Section({ section }: { section: SummarySection }) {
 }
 
 /**
- * The consultation summary as a print-friendly document. The demo label appears in both
+ * The consultation summary as a print-friendly document. The demo (or, live, test-version) label appears in both
  * the document header and footer so it survives printing and saving as PDF. What the
  * person reported is kept apart from the assessment's provisional output.
  */

@@ -13,8 +13,8 @@ interface InfoDialogProps {
   onClose: () => void;
 }
 
-/** Draft About / Privacy / Terms / Contact content, clearly marked as draft. In the live service the privacy page is
- * the text the owner approved (E2E1d), read from the service. */
+/** Draft About / Privacy / Terms / Contact content, clearly marked as draft. In the live service the privacy page and
+ * the terms are the texts the owner approved, read from the service, and About and Contact are marked as a test version. */
 export function InfoDialog({ page, onClose }: InfoDialogProps) {
   const { config, assessment } = useServices();
   const live = config.serviceMode === 'http';
@@ -26,7 +26,9 @@ export function InfoDialog({ page, onClose }: InfoDialogProps) {
     return <TermsDialog load={() => assessment.getConsent()} onClose={onClose} />;
   }
   const content = INFO_PAGES.find((item) => item.id === page);
-  const paragraphs = live && content?.liveParagraphs ? content.liveParagraphs : content?.paragraphs;
+  // BUG-078: the live service's own words are a test version's, not a draft's; the demo's placeholders stay drafts.
+  const tested = live && content?.liveParagraphs !== undefined;
+  const paragraphs = tested ? content?.liveParagraphs : content?.paragraphs;
   return (
     <Dialog
       open={content !== undefined}
@@ -34,10 +36,12 @@ export function InfoDialog({ page, onClose }: InfoDialogProps) {
         if (!open) onClose();
       }}
       title={content?.title ?? ''}
-      description="Draft content. Final wording has not been supplied or reviewed."
+      description={
+        tested ? 'Clinical validation is pending.' : 'Draft content. Final wording has not been supplied or reviewed.'
+      }
       footer={<Button onClick={onClose}>Close</Button>}
     >
-      <StatusBadge tone="attention">Draft</StatusBadge>
+      <StatusBadge tone="attention">{tested ? 'Test version' : 'Draft'}</StatusBadge>
       <div className="mt-3 space-y-3 text-ink-secondary">
         {paragraphs?.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>

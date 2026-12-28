@@ -38,7 +38,7 @@ interface SummaryViewProps {
 }
 
 const UNAVAILABLE_SHARE_OPTIONS = [
-  { label: 'Email it to myself or someone else', reason: 'Not available in this demo. Nothing is emailed.' },
+  { label: 'Email it to myself or someone else', reason: 'Not available. Nothing is emailed.' },
   { label: 'Send to a clinic or health professional', reason: 'Not available. No clinic integration exists yet.' },
   {
     label: 'Create a shareable link',
@@ -86,6 +86,7 @@ function SummaryView({ session, state, controller }: SummaryViewProps) {
         generatedAt,
         optionLabels: state.optionLabels,
         answersUnavailable: state.transcriptUnavailable,
+        sample,
       }),
     [
       session,
@@ -96,6 +97,7 @@ function SummaryView({ session, state, controller }: SummaryViewProps) {
       generatedAt,
       state.optionLabels,
       state.transcriptUnavailable,
+      sample,
     ],
   );
 

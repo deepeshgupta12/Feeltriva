@@ -1112,4 +1112,61 @@ describe('no demonstration wording in live mode (BUG-078, milestone 5)', () => {
     ).toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(DEMO_WORDING);
   });
+
+  // The owner's audit of 2026-12-28: the shared dialog still said "Draft" in the live service.
+  const DRAFT_WORDING = /\bDraft\b|Final wording has not been supplied/i;
+
+  async function openFromFooter(name: string) {
+    const { user } = renderApp('/', live().services);
+    await screen.findByRole('heading', { name: 'About your data' });
+    await user.click(within(screen.getByRole('navigation', { name: 'Footer' })).getByRole('button', { name }));
+    return screen.findByRole('dialog');
+  }
+
+  it.each(['About', 'Contact'])('opens %s as a test version, never as a draft', async (name) => {
+    const dialog = await openFromFooter(name);
+    expect(dialog.textContent).not.toMatch(DRAFT_WORDING);
+    expect(dialog.textContent).not.toMatch(DEMO_WORDING);
+    expect(within(dialog).getByText('Test version')).toBeInTheDocument();
+    expect(dialog.textContent).toMatch(/Clinical validation is pending/);
+  });
+
+  // Their words are the service's (its own tests check them); the demo's placeholder and the draft label never appear.
+  it.each(['Terms', 'Privacy'])('opens %s from the service, never as a draft', async (name) => {
+    const dialog = await openFromFooter(name);
+    await waitFor(() => expect(within(dialog).queryByRole('status')).not.toBeInTheDocument());
+    expect(dialog.textContent).not.toMatch(DRAFT_WORDING);
+    expect(dialog.textContent).not.toMatch(/has not been written yet|is a placeholder/);
+  });
+
+  async function liveScenario() {
+    const { services, sessionId } = await seedScenario('correction');
+    const backend = new Proxy(services.mock, {
+      get(target, key) {
+        if (key === 'getRelease') return () => Promise.resolve({ sample: false });
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    const config = { ...services.config, serviceMode: 'http' as const };
+    return { services: { ...services, config, mock: null, assessment: backend } as never, sessionId };
+  }
+
+  it('shows a result and its consultation summary without demo or draft wording', async () => {
+    const { services, sessionId } = await liveScenario();
+    const view = renderApp(`/results/${sessionId}`, services);
+    await screen.findByRole('heading', { level: 1 });
+    await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(DEMO_WORDING));
+    expect(document.body.textContent).not.toMatch(DRAFT_WORDING);
+    view.unmount();
+
+    renderApp(`/summary/${sessionId}`, services);
+    // The service's own summary text is the test service's sample here; the page's words are checked.
+    const summary = await screen.findByRole('article', { name: 'Consultation summary document' });
+    await waitFor(() =>
+      expect(within(summary).getAllByText('Test version · Clinical validation is pending')).toHaveLength(2),
+    );
+    expect(document.body.textContent).not.toMatch(/Design demo · Sample information/);
+    expect(document.body.textContent).not.toMatch(DRAFT_WORDING);
+  });
 });
