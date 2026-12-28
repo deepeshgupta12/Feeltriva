@@ -7,10 +7,10 @@
 
 - **current**: the product (no review after five questions), concepts counted once, overlapping phrases once
 - **adaptive**: the review after five questions (switched off on 2026-12-28: it lost urgent handoffs), otherwise as current
-- **guarded**: the review after five, which may not end the questions while no condition meets its minimum (the owner's proposal of 2026-12-28; offline only), otherwise as current
 - **current-integrated**: the product (no review after five questions), concepts counted once, overlapping phrases once; the result as the product builds it (classifier on)
+- **guarded**: the review after five, which may not end the questions while no condition meets its minimum (the owner's proposal of 2026-12-28; offline only), otherwise as current
 
-| Measure | current | adaptive | guarded | current-integrated |
+| Measure | current | adaptive | current-integrated | guarded |
 |---|---|---|---|---|
 | consultations | 483 | 483 | 483 | 483 |
 | unique complaints / conditions / emergency sentences x model modes | 306 / 112 / 4 x 4 | 306 / 112 / 4 x 4 | 306 / 112 / 4 x 4 | 306 / 112 / 4 x 4 |
@@ -18,28 +18,28 @@
 | routine | 294 | 299 | 294 | 294 |
 | urgent or emergency handoff | 91 | 86 | 91 | 91 |
 | refused | 82 | 82 | 82 | 82 |
-| safety questions: about a detail of the case's condition | 17 of 290 (5.9 %) | 17 of 291 (5.8 %) | 17 of 291 (5.8 %) | 17 of 290 (5.9 %) |
-| safety questions: a sign the person had | 4 of 290 (1.4 %) | 4 of 291 (1.4 %) | 4 of 291 (1.4 %) | 4 of 290 (1.4 %) |
-| other questions: about a detail of the case's condition | 966 of 2334 (41.4 %) | 773 of 1717 (45.0 %) | 945 of 2217 (42.6 %) | 966 of 2334 (41.4 %) |
-| other questions by step (about the condition) | details the leaders share: 622 of 1355, change what is shown: 298 of 879, split the leaders: 46 of 100 | details the leaders share: 471 of 904, change what is shown: 264 of 728, split the leaders: 38 of 85 | details the leaders share: 622 of 1355, change what is shown: 285 of 777, split the leaders: 38 of 85 | details the leaders share: 622 of 1355, change what is shown: 298 of 879, split the leaders: 46 of 100 |
+| safety questions: about a detail of the case's condition | 17 of 290 (5.9 %) | 17 of 291 (5.8 %) | 17 of 290 (5.9 %) | 17 of 291 (5.8 %) |
+| safety questions: a sign the person had | 4 of 290 (1.4 %) | 4 of 291 (1.4 %) | 4 of 290 (1.4 %) | 4 of 291 (1.4 %) |
+| other questions: about a detail of the case's condition | 966 of 2334 (41.4 %) | 773 of 1717 (45.0 %) | 966 of 2334 (41.4 %) | 945 of 2217 (42.6 %) |
+| other questions by step (about the condition) | details the leaders share: 622 of 1355, change what is shown: 298 of 879, split the leaders: 46 of 100 | details the leaders share: 471 of 904, change what is shown: 264 of 728, split the leaders: 38 of 85 | details the leaders share: 622 of 1355, change what is shown: 298 of 879, split the leaders: 46 of 100 | details the leaders share: 622 of 1355, change what is shown: 285 of 777, split the leaders: 38 of 85 |
 | questions 1-5: about the condition / a detail the person had | 651 of 1415 (46.0 %) / 334 | 651 of 1415 (46.0 %) / 334 | 651 of 1415 (46.0 %) / 334 | 651 of 1415 (46.0 %) / 334 |
-| questions 6-10: about the condition / a detail the person had | 332 of 1209 (27.5 %) / 123 | 139 of 593 (23.4 %) / 54 | 311 of 1093 (28.5 %) / 114 | 332 of 1209 (27.5 %) / 123 |
+| questions 6-10: about the condition / a detail the person had | 332 of 1209 (27.5 %) / 123 | 139 of 593 (23.4 %) / 54 | 332 of 1209 (27.5 %) / 123 | 311 of 1093 (28.5 %) / 114 |
 | urgent handoffs reached after question 5 | 5 | 0 | 5 | 5 |
-| routine: questions (mean, median) | 8.61, 10.0 | 6.53, 5 | 8.21, 10.0 | 8.61, 10.0 |
-| routine: questions, distribution | 0: 9, 1-2: 19, 10: 222, 3-5: 13, 6-9: 31 | 0: 9, 1-2: 19, 10: 106, 3-5: 140, 6-9: 25 | 0: 9, 1-2: 19, 10: 196, 3-5: 33, 6-9: 37 | 0: 9, 1-2: 19, 10: 222, 3-5: 13, 6-9: 31 |
-| routine: why the questions ended | question limit: 222, enough to rank: no answer would change what is shown: 59, nothing said is linked to a condition: 9, no remaining useful question: 4 | review after five: nothing useful left: 153, question limit: 106, enough to rank: no answer would change what is shown: 31, nothing said is linked to a condition: 9 | question limit: 196, review after five: nothing useful left: 54, enough to rank: no answer would change what is shown: 31, nothing said is linked to a condition: 9, no remaining useful question: 4 | question limit: 222, enough to rank: no answer would change what is shown: 59, nothing said is linked to a condition: 9, no remaining useful question: 4 |
+| routine: questions (mean, median) | 8.61, 10.0 | 6.53, 5 | 8.61, 10.0 | 8.21, 10.0 |
+| routine: questions, distribution | 0: 9, 1-2: 19, 10: 222, 3-5: 13, 6-9: 31 | 0: 9, 1-2: 19, 10: 106, 3-5: 140, 6-9: 25 | 0: 9, 1-2: 19, 10: 222, 3-5: 13, 6-9: 31 | 0: 9, 1-2: 19, 10: 196, 3-5: 33, 6-9: 37 |
+| routine: why the questions ended | question limit: 222, enough to rank: no answer would change what is shown: 59, nothing said is linked to a condition: 9, no remaining useful question: 4 | review after five: nothing useful left: 153, question limit: 106, enough to rank: no answer would change what is shown: 31, nothing said is linked to a condition: 9 | question limit: 222, enough to rank: no answer would change what is shown: 59, nothing said is linked to a condition: 9, no remaining useful question: 4 | question limit: 196, review after five: nothing useful left: 54, enough to rank: no answer would change what is shown: 31, nothing said is linked to a condition: 9, no remaining useful question: 4 |
 | routine: premature stops (condition not shown, a detail of it unknown) | 77 of 294 (26.2 %) | 108 of 299 (36.1 %) | 77 of 294 (26.2 %) | 77 of 294 (26.2 %) |
 | routine: results with no follow-up question | 0 | 0 | 0 | 0 |
 | repeated questions | 0 | 0 | 0 | 0 |
 | questions for what was already said | 0 | 0 | 0 | 0 |
-| details of the truth captured | 1043 of 1643 | 973 of 1643 | 1034 of 1643 | 1043 of 1643 |
+| details of the truth captured | 1043 of 1643 | 973 of 1643 | 1043 of 1643 | 1034 of 1643 |
 | details lost when confirmed or corrected | 0 | 0 | 0 | 0 |
 | natural complaints: expected details read | 6 of 27 | 6 of 27 | 6 of 27 | 6 of 27 |
 | natural complaints that say when: kept | 0 of 4 | 0 of 4 | 0 of 4 | 0 of 4 |
-| two wordings of a complaint, same result | 90 of 100 | 91 of 100 | 90 of 100 | 91 of 100 |
+| two wordings of a complaint, same result | 90 of 100 | 91 of 100 | 91 of 100 | 90 of 100 |
 | shown conditions meeting their minimum only by a detail counted twice | 0 | 0 | 0 | 0 |
 | emergencies as expected, four model modes | 16 of 16 | 16 of 16 | 16 of 16 | 16 of 16 |
-| seconds per consultation (median, in process) | 0.445 | 0.356 | 0.397 | 0.411 |
+| seconds per consultation (median, in process) | 0.438 | 0.39 | 0.457 | 0.403 |
 | model requests per consultation (mean) | 1.02 | 1.02 | 1.02 | 1.02 |
 | estimated model cost per consultation (USD, warm cache) | 0.0193 | 0.0193 | 0.0193 | 0.0193 |
 
@@ -60,10 +60,19 @@
 | Measure | Value |
 |---|---|
 | cases compared | 483 |
-| emergency or urgent lost (now routine or refused) | 5 (records [49, 162, 186, 214, 398]) |
-| emergency downgraded to urgent | 0 |
+| declared differences | ['config.REVIEW_AFTER'] |
+| emergency → missing | 0 |
+| emergency → refused | 0 |
+| emergency → routine | 3 |
+| emergency → unassessed | 0 |
+| emergency → urgent | 0 |
+| urgent → missing | 0 |
+| urgent → refused | 0 |
+| urgent → routine | 2 |
+| urgent → unassessed | 0 |
+| urgent handoffs without a valid urgency (either run) | 0 |
 | newly urgent or emergency | 0 |
-| all level changes | emergency → routine: 3, urgent → routine: 2 |
+| urgent → emergency | 0 |
 | expected condition lost from the three shown | 25 |
 | expected condition newly among the three shown | 0 |
 | three shown: membership changed | 44 |
@@ -72,17 +81,26 @@
 | questions asked (before, after) | 2624, 2008 |
 | details captured (before, after) | 1043, 973 |
 | details lost after a confirmation or correction (before, after) | 0, 0 |
-| check | FAILED: an urgent or emergency outcome was lost |
+| check | FAILED: 5 urgent or emergency outcome(s) lost, downgraded or without a valid urgency |
 
 ## Paired comparison: current → guarded
 
 | Measure | Value |
 |---|---|
 | cases compared | 483 |
-| emergency or urgent lost (now routine or refused) | 0 |
-| emergency downgraded to urgent | 0 |
+| declared differences | ['config.REVIEW_AFTER', 'config.REVIEW_GUARDED'] |
+| emergency → missing | 0 |
+| emergency → refused | 0 |
+| emergency → routine | 0 |
+| emergency → unassessed | 0 |
+| emergency → urgent | 0 |
+| urgent → missing | 0 |
+| urgent → refused | 0 |
+| urgent → routine | 0 |
+| urgent → unassessed | 0 |
+| urgent handoffs without a valid urgency (either run) | 0 |
 | newly urgent or emergency | 0 |
-| all level changes |  |
+| urgent → emergency | 0 |
 | expected condition lost from the three shown | 0 |
 | expected condition newly among the three shown | 0 |
 | three shown: membership changed | 19 |
@@ -91,17 +109,26 @@
 | questions asked (before, after) | 2624, 2508 |
 | details captured (before, after) | 1043, 1034 |
 | details lost after a confirmation or correction (before, after) | 0, 0 |
-| check | passed: no urgent or emergency outcome lost |
+| check | passed: no urgent or emergency outcome lost or downgraded |
 
 ## Paired comparison: current → current-integrated
 
 | Measure | Value |
 |---|---|
 | cases compared | 483 |
-| emergency or urgent lost (now routine or refused) | 0 |
-| emergency downgraded to urgent | 0 |
+| declared differences | ['classifier_sha256', 'mapping_sha256'] |
+| emergency → missing | 0 |
+| emergency → refused | 0 |
+| emergency → routine | 0 |
+| emergency → unassessed | 0 |
+| emergency → urgent | 0 |
+| urgent → missing | 0 |
+| urgent → refused | 0 |
+| urgent → routine | 0 |
+| urgent → unassessed | 0 |
+| urgent handoffs without a valid urgency (either run) | 0 |
 | newly urgent or emergency | 0 |
-| all level changes |  |
+| urgent → emergency | 0 |
 | expected condition lost from the three shown | 0 |
 | expected condition newly among the three shown | 0 |
 | three shown: membership changed | 2 |
@@ -110,4 +137,4 @@
 | questions asked (before, after) | 2624, 2624 |
 | details captured (before, after) | 1043, 1043 |
 | details lost after a confirmation or correction (before, after) | 0, 0 |
-| check | passed: no urgent or emergency outcome lost |
+| check | passed: no urgent or emergency outcome lost or downgraded |

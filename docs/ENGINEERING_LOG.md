@@ -11955,3 +11955,12 @@ phone context lost the sign-in (it lives in the tab's session storage), so the p
 crop of the 16,036-pixel condition page took its middle. (4) Seen while recording (question relevance, left for that work as
 the owner asked): "not feeling like eating" after "loss of appetite", "being short of breath" after "shortness of breath",
 "itching in the vagina" asked of a person whose sex was not given.
+
+**The frozen evaluation on the final code (after E205 and E206).** The four runs were made again on one code version
+(the code checksum of every run equal): current, adaptive, guarded, and current-integrated (the classifier
+`2f49a2a9e1d75fad`). Paired, each with its declared differences: current → adaptive FAILED (emergency → routine 3, urgent →
+routine 2; 25 expected conditions lost from the three shown); current → guarded passed (19 changed sets of three, none losing
+the expected condition); current → current-integrated passed (2 changed sets, none losing it) and was refused until its
+classifier and mapping differences were declared. Every product measure is the same as before the overlapping-context change
+and the names (premature stops 77 of 294, 26.2 %; questions 2,624; details 1,043 of 1,643), so neither changed the order or
+the questions. Written to `docs/review/consultation_evaluation.md`.
