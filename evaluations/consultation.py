@@ -38,6 +38,8 @@ from collections import Counter
 from pathlib import Path
 from typing import Any
 
+from evaluations.consultation_pairs import case_id, code_sha256, paired_main
+
 ROOT = Path(__file__).resolve().parents[1]
 SERVING = ROOT / "data" / "derived" / "serving_bundle.json"
 OUT = ROOT / "data" / "derived" / "evaluations" / "consultation"
@@ -350,17 +352,19 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
         )
         http = _integrated(settings, container, bundle, model) if integration else client(settings, container, bundle,
                                                                                             model)  # fmt: skip
-        results.append(journey(http, case, bundle, groups, model, integration))
+        results.append({**journey(http, case, bundle, groups, model, integration), "case_id": case_id(case)})
     frozen = {
         "bundle_sha256": hashlib.sha256(SERVING.read_bytes()).hexdigest(),
         "cases_sha256": hashlib.sha256(json.dumps(cases(bundle), sort_keys=True).encode()).hexdigest(),
         "classifier_sha256": hashlib.sha256(CLASSIFIER[0].read_bytes()).hexdigest() if integration and CLASSIFIER else None,
         "mapping_sha256": _MAPPING[0] if integration and _MAPPING else None,
+        "code_sha256": code_sha256(),
         "config": {"REVIEW_AFTER": engine.REVIEW_AFTER, "REVIEW_GUARDED": engine.REVIEW_GUARDED,
                    "MAX_FOLLOW_UPS": engine.MAX_FOLLOW_UPS, "SEED": SEED, "CONDITIONS": CONDITIONS},
     }  # fmt: skip
     return {"bundle": bundle.bundle_id, "seed": SEED, "strategy": strategy, "integration": integration,
-            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "frozen": frozen, "results": results}  # fmt: skip
+            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "frozen": frozen, "cases": cases(bundle),
+            "results": results}  # fmt: skip
 
 
 def _share(part: int, whole: int) -> str:
@@ -489,6 +493,13 @@ def main(argv: list[str] | None = None) -> int:
         metavar=("BEFORE", "AFTER"),
         help="compare two kept runs case by case and fail on any lost urgent or emergency outcome",
     )
+    parser.add_argument(
+        "--allow",
+        action="append",
+        default=[],
+        metavar="SETTING",
+        help="with --paired: a difference intended between the runs (classifier_sha256, mapping_sha256, config.X)",
+    )
     parser.add_argument("--integration", action="store_true", help="the result as the product builds it (offline)")
     parser.add_argument("--classifier", type=Path, help="with --integration: the classifier file to order ties with")
     parser.add_argument("--report", type=Path, help="write the comparison of every label kept so far")
@@ -498,7 +509,7 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     if args.paired:
         before_label, after_label = args.paired
-        return paired_main(before_label, after_label, args.report)
+        return paired_main(OUT, before_label, after_label, args.report, set(args.allow))
     if not args.label:
         parser.error("--label is needed to run")
     started = time.monotonic()
@@ -529,71 +540,6 @@ def main(argv: list[str] | None = None) -> int:
         args.report.write_text(markdown({k: v["summary"] for k, v in kept.items()}, notes), encoding="utf-8")
         print("written:", args.report)
     return 0
-
-
-
-def _level(r: dict[str, Any]) -> str:
-    if r["path"] == "urgent":
-        return r.get("urgency") or "urgent"
-    return r["path"]
-
-
-def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
-    """The owner's audit of 2026-12-28: two runs compared case by case on the same frozen cases. A lost urgent or emergency
-    outcome fails the check until it is investigated."""
-    if before["frozen"]["bundle_sha256"] != after["frozen"]["bundle_sha256"] or (
-        before["frozen"]["cases_sha256"] != after["frozen"]["cases_sha256"]
-    ):
-        raise SystemExit("the two runs are not on the same bundle and cases (checksums differ): no paired comparison")
-    pairs = list(zip(before["results"], after["results"], strict=True))
-    moves = Counter((_level(a), _level(b)) for a, b in pairs if _level(a) != _level(b))
-    lost = [
-        i
-        for i, (a, b) in enumerate(pairs)
-        if _level(a) in ("emergency", "urgent") and _level(b) not in ("emergency", "urgent")
-    ]
-    downgraded = [i for i, (a, b) in enumerate(pairs) if _level(a) == "emergency" and _level(b) == "urgent"]
-    gained = [
-        i
-        for i, (a, b) in enumerate(pairs)
-        if _level(b) in ("emergency", "urgent") and _level(a) not in ("emergency", "urgent")
-    ]
-    # The three shown are compared where both runs ended on the routine path: an urgent handoff shows no conditions.
-    cond = [(a, b) for a, b in pairs if a.get("condition") and a["path"] == "routine" and b["path"] == "routine"]
-    return {
-        "cases compared": len(pairs),
-        "emergency or urgent lost (now routine or refused)": f"{len(lost)} (records {lost})" if lost else "0",
-        "emergency downgraded to urgent": f"{len(downgraded)} (records {downgraded})" if downgraded else "0",
-        "newly urgent or emergency": f"{len(gained)} (records {gained})" if gained else "0",
-        "all level changes": {f"{x} → {y}": n for (x, y), n in moves.items()},
-        "expected condition lost from the three shown": sum(1 for a, b in cond if a["condition"] in a["top3"] and b["condition"] not in b["top3"]),
-        "expected condition newly among the three shown": sum(1 for a, b in cond if a["condition"] not in a["top3"] and b["condition"] in b["top3"]),
-        "three shown: membership changed": sum(1 for a, b in cond if set(a["top3"]) != set(b["top3"])),
-        "three shown: same conditions, other order": sum(1 for a, b in cond if set(a["top3"]) == set(b["top3"]) and a["top3"] != b["top3"]),
-        "routine endings with no condition (before, after)": (
-            f"{sum(1 for a, _ in pairs if a['path'] == 'routine' and not a.get('top3'))}, "
-            f"{sum(1 for _, b in pairs if b['path'] == 'routine' and not b.get('top3'))}"),
-        "questions asked (before, after)": f"{sum(len(a['questions']) for a, _ in pairs)}, {sum(len(b['questions']) for _, b in pairs)}",
-        "details captured (before, after)": f"{sum(a.get('captured', 0) for a, _ in pairs)}, {sum(b.get('captured', 0) for _, b in pairs)}",
-        "details lost after a confirmation or correction (before, after)": (
-            f"{sum(a.get('lost_context', 0) for a, _ in pairs)}, {sum(b.get('lost_context', 0) for _, b in pairs)}"),
-        "check": "FAILED: an urgent or emergency outcome was lost" if lost else "passed: no urgent or emergency outcome lost",
-    }  # fmt: skip
-
-
-def paired_main(before_label: str, after_label: str, report: Path | None) -> int:
-    before = json.loads((OUT / f"{before_label}.json").read_text(encoding="utf-8"))
-    after = json.loads((OUT / f"{after_label}.json").read_text(encoding="utf-8"))
-    result = compare(before, after)
-    print(json.dumps(result, indent=1, ensure_ascii=False))
-    if report:
-        lines = [f"## Paired comparison: {before_label} → {after_label}", "", "| Measure | Value |", "|---|---|"]
-        for key, value in result.items():
-            shown = ", ".join(f"{k}: {v}" for k, v in value.items()) if isinstance(value, dict) else str(value)
-            lines.append(f"| {key} | {shown} |")
-        with report.open("a", encoding="utf-8") as out:
-            out.write("\n" + "\n".join(lines) + "\n")
-    return 1 if result["check"].startswith("FAILED") else 0
 
 
 if __name__ == "__main__":
