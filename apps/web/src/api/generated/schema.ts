@@ -464,6 +464,8 @@ export interface components {
             sources: {
                 record_id: string;
                 source_url?: string | null;
+                /** @description The source as a person reads it (milestone 5): never a file name. */
+                source_title?: string;
             }[];
         };
         Consent: {

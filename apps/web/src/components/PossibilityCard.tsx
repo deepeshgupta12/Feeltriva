@@ -1,8 +1,11 @@
-import { BookOpenText } from 'lucide-react';
+import { BookOpenText, ExternalLink } from 'lucide-react';
+
+import { safeExternalUrl } from '@/lib/format';
 
 import { observationLabel, type CandidateView } from '@/state/selectors';
 
 import { Button } from './ui/Button';
+import { LINK_CLASSES } from './ui/buttonStyles';
 import { SampleTag } from './ui/StatusBadge';
 import { useSampleContent } from '@/state/sample';
 
@@ -41,6 +44,9 @@ function DetailList({ title, items, emptyText }: { title: string; items: string[
 export function PossibilityCard({ view, onViewEvidence, stale = false, closest = false }: PossibilityCardProps) {
   const sample = useSampleContent();
   const { candidate } = view;
+  // Milestone 5: the description is the text of one cited source; that source, and only that one, is named as its own.
+  const described = view.evidence.find((item) => item.excerpt === candidate.explanation);
+  const url = described ? safeExternalUrl(described.source_url) : null;
   return (
     <article className="rounded-card border border-line bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -50,7 +56,25 @@ export function PossibilityCard({ view, onViewEvidence, stale = false, closest =
         {sample ? <SampleTag>Sample · not a real condition</SampleTag> : null}
       </div>
       <h3 className="mt-1.5 font-display text-xl font-bold text-ink">{candidate.name}</h3>
-      <p className="mt-2 text-ink-secondary">{candidate.explanation}</p>
+      <section className="mt-3" aria-labelledby={`about-${candidate.disease_id}`}>
+        <h4 id={`about-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">
+          About this condition
+        </h4>
+        <p className="mt-1 text-ink-secondary">{candidate.explanation}</p>
+        {described && url ? (
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm ${LINK_CLASSES}`}
+          >
+            <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+            <span>Source: {described.source_title} (opens in a new tab)</span>
+          </a>
+        ) : described ? (
+          <p className="mt-1 text-sm text-ink-secondary">Source: {described.source_title} (no link was supplied)</p>
+        ) : null}
+      </section>
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <DetailList title="Details that fit" items={view.fits.map(observationLabel)} emptyText="None listed." />

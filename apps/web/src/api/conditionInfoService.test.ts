@@ -63,6 +63,27 @@ describe('condition information from the service', () => {
     expect(JSON.stringify(info)).not.toMatch(/ICD|MONDO|SNOMED|HP:/);
   });
 
+  it('names a source as the service names it, never by a file (milestone 5)', () => {
+    const titled = {
+      ...served,
+      statements: [
+        {
+          statement_id: 'st_9',
+          statement_type: 'description',
+          text: 'A description.',
+          sources: [
+            {
+              record_id: 'rec_9',
+              source_url: 'https://en.wikipedia.org/wiki/Pretend_ache',
+              source_title: 'Wikipedia: Pretend ache',
+            },
+          ],
+        },
+      ],
+    };
+    expect(toConditionInfo(titled).sources.map((source) => source.source_title)).toEqual(['Wikipedia: Pretend ache']);
+  });
+
   it('asks the service with the visit’s token and no cookies, and reads its answer', async () => {
     const { api, fetchImpl } = service(new Response(JSON.stringify(served), { status: 200 }));
     const info = await api.getCondition('dis 1/x');

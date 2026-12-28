@@ -87,3 +87,15 @@ def test_the_classifier_columns_and_the_totals():
     assert "classifier stand-in: 3 labels, 2 conditions" in lines
     assert "    ordered without the classifier: 1" in lines
     assert "urgency: its symptoms can satisfy a rule 1, share signs only 0, no sign in common 2" in lines
+
+
+def test_what_a_person_reads_what_is_missing_and_what_review_remains():
+    """Milestone 5 (the owner's audit of 2026-12-28): the coverage table across every condition."""
+    rows = {r["Condition"]: r for r in audit(*_releases(), None, NOW)}
+    assert rows["E"]["Missing information"] == "no reviewed description"
+    assert rows["E"]["Remaining review"].startswith("a sourced description to be prepared")
+    assert rows["D"]["Remaining review"].startswith("links to at least 3 symptoms")
+    assert rows["A"]["Missing information"] == "" and "(E102)" in rows["A"]["Remaining review"]
+    assert all(r["Name shown"][:1].isupper() for r in rows.values())
+    lines = totals(list(rows.values()), None)
+    assert "description sources shown as a file name: 0" in lines and "remaining review:" in lines

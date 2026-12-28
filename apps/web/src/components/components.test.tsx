@@ -2,10 +2,11 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
-import type { ObservationRecord, Question } from '@/api/types';
+import type { Evidence, ObservationRecord, Question } from '@/api/types';
 
 import { FollowUpQuestion } from './FollowUpQuestion';
 import { ObservationChip } from './ObservationChip';
+import { PossibilityCard } from './PossibilityCard';
 import { SourceList } from './SourceList';
 
 function question(answer_schema: unknown): Question {
@@ -362,5 +363,62 @@ describe('SourceList', () => {
 
     render(<SourceList evidence={evidence} defaultOpen showInternalDetail />);
     expect(screen.getAllByText('kr-1')).toHaveLength(3);
+  });
+});
+
+// Milestone 5 (the owner's audit of 2026-12-28): a condition's description is shown apart from the person's details,
+// with the page it comes from, clickable.
+describe('PossibilityCard', () => {
+  const description: Evidence = {
+    evidence_id: 'st.1',
+    source_title: 'Wikipedia: Irritable bowel syndrome',
+    source_url: 'https://en.wikipedia.org/wiki/Irritable_bowel_syndrome',
+    excerpt: 'A description of the condition.',
+    knowledge_release: 'kr',
+  };
+  const linked: Evidence = {
+    ...description,
+    evidence_id: 'st.1.links',
+    source_title: 'How these details are linked',
+    source_url: null,
+    excerpt: 'Seen together.',
+  };
+  const view = (evidence: Evidence[]) => ({
+    candidate: {
+      disease_id: 'd',
+      name: 'Irritable bowel syndrome',
+      explanation: description.excerpt,
+      evidence_ids: evidence.map((e) => e.evidence_id),
+    },
+    evidence,
+    fits: [],
+    needsClarification: [],
+  });
+
+  it('shows the description under its own heading with a link to the page it comes from', () => {
+    render(<PossibilityCard view={view([description, linked]) as never} onViewEvidence={() => {}} />);
+    expect(screen.getByRole('heading', { name: 'About this condition' })).toBeInTheDocument();
+    const link = screen.getByRole('link', { name: /Wikipedia: Irritable bowel syndrome/ });
+    expect(link).toHaveAttribute('href', description.source_url);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.getByRole('heading', { name: 'Details that fit' })).toBeInTheDocument();
+  });
+
+  it('says so when the description came without a link, and names no other source as its own', () => {
+    render(
+      <PossibilityCard
+        view={view([{ ...description, source_url: null }, linked]) as never}
+        onViewEvidence={() => {}}
+      />,
+    );
+    expect(
+      screen.getByText(/Source: Wikipedia: Irritable bowel syndrome \(no link was supplied\)/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+  });
+
+  it('shows no source line when no cited source holds the description', () => {
+    render(<PossibilityCard view={view([linked]) as never} onViewEvidence={() => {}} />);
+    expect(screen.queryByText(/^Source:/)).not.toBeInTheDocument();
   });
 });

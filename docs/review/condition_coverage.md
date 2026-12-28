@@ -118,3 +118,32 @@ more accuracy until it is measured (E172 (6)).
 - The ranking test confirms every linked symptom. It does not try smaller sets (any 3 symptoms, for example).
 - Urgency overlap is about rules and linked symptoms only. It is not a measure of missed emergencies, which needs cases
   a clinician has reviewed.
+
+## What a person reads of each condition (milestone 5, 2026-12-28)
+
+Written from `uv run python -m feeltriva_api.coverage_audit` on the current releases; the columns "Name shown", "Description
+source shown", "Description citation", "Missing information" and "Remaining review" were added to the rows (outside Git). The
+stored names and sources are unchanged; what is shown comes from `feeltriva_api/condition_names.py`.
+
+| Of the 917 conditions | Count |
+|---|---|
+| Possible explanations (shown to a person) | 750 |
+| with a reviewed description | 750 |
+| with a description approved with its whole list at once (E102), not yet reviewed one by one | 750 |
+| with a source the person can open | 750 |
+| citing a specific page | 749 |
+| citing a disambiguation page instead ("dvt": "DVT (disambiguation)") | 1 |
+| whose source is shown as a file name | 0 (before: 750, BUG-079) |
+| whose name is shown with more than a capital first letter | 22 |
+| of them from the casing file, to be confirmed (GERD, HOCM, HPV, PACS) | 4 |
+| Not shown: no reviewed description (a sourced description to be prepared and reviewed) | 80 |
+| Not shown: fewer than 3 linked symptoms (links to be reviewed) | 87 |
+
+The names changed beyond the first letter, each by the title of the page it cites or by the casing file: ADHD, ARDS, BPH,
+BPPV, COVID-19, De Quervain disease, DVT, GERD, Hepatitis A, B, C, D and E, HIV/AIDS, HOCM, HPV, OSA, PACS, PVCs, Vitamin B12
+deficiency, Vitamin D deficiency, Von Willebrand disease. Every other name is shown with a capital first letter only. "PACS"
+cites "Long COVID", so it stands for post-acute COVID syndrome, not premature atrial contractions; nothing was expanded.
+
+Every source of a description is shown as the page it cites ("Wikipedia: Irritable bowel syndrome"); the text is the source
+data set's copy of that page, which names it as its source, and the page may have changed since. A source without a page of
+Wikipedia is shown by its own name, or by the address of its page, never by a file name.

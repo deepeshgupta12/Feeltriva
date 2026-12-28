@@ -300,7 +300,9 @@ def test_published_content_is_served_and_a_withdrawal_takes_effect_at_once(
     # are not in the release.
     shown = condition().json()["statements"]
     assert [s["statement_id"] for s in shown] == [seeded["st_ok"]]
-    assert shown[0]["sources"] == [{"record_id": seeded["rec"], "source_url": "https://example.org/s"}]
+    assert shown[0]["sources"] == [  # milestone 5: with the source as a person reads it
+        {"record_id": seeded["rec"], "source_url": "https://example.org/s", "source_title": "example.org"}
+    ]
     assert condition(seeded["dis_old"]).json()["disease_id"] == seeded["dis"]  # a merged label answers as the kept one
     assert _decide(client, reviewer, "statement", seeded["st_ok"], "retired", "Superseded.").status_code == 200
     assert condition().json()["statements"] == []  # withdrawal takes effect immediately, without a new release

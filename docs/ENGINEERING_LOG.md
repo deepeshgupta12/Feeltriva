@@ -11865,3 +11865,93 @@ to switch it on explicitly.
 
 **`detect_changes`.** MEDIUM: the engine's `_choose` and constants, `submit_observations`, the harness, the web components above;
 `PrivacyDetailsDialog` listed by line shift.
+
+### The owner's audit of 2026-12-28 on `b90f28d`: regression check, evaluation integrity, overlapping context, BUG-078 (E205)
+
+**Why.** The owner kept the product strategy (no review after five questions, at most ten) and asked for a regression check
+that fails on every downgrade of an urgent or emergency outcome, an evaluation whose inputs and population are verified case by
+case, no contradicting context between overlapping concepts of one expression, and the rest of BUG-078. The indexed commit
+before it is `b90f28d`.
+
+**Impact before editing.** `compare` and `_level` (the harness): LOW, no callers outside it. `_record`: **HIGH**, one direct
+caller (`_session_out`), which every session the service returns passes through (`GET /v1/sessions/{id}`, the submission of
+details, `update_session`, and the MCP tools `get_assessment_session` and `update_saved_session` through the service); the
+plan, followed: one optional argument, worked out once in `_session_out`, so every route and tool gets the same view;
+`tests/mcp` run with the suites. `_summary_text`: LOW. `buildSummaryModel`, `summaryToPlainText`, `InfoDialog`,
+`SummaryPreview`: LOW (JSX uses are not edges of the graph: `SiteFooter`, `StartPage`, `PrivacyPage`, `SummaryPage`).
+
+**Done.** Commits `08075a9` (the comparison, now `evaluations/consultation_pairs.py`, since the harness was 39 KB: it is
+32,754 bytes now, 14 below the limit, so its next change must split it), `86ad7e1` (overlapping context), `952343d` (BUG-078).
+See E205 for what each does.
+
+**Tests (first failing, then passing).** 14 comparison tests (each downgrade; an urgent record without a valid urgency counted
+once; records reversed still aligned; missing, duplicate, unexpected and both-shortened populations refused; classifier,
+mapping and code differences refused unless declared; a setting refused unless declared; cases that do not match their
+checksum); 2 API tests of overlapping context (either concept corrected: on answering and reopening, the other's "when" not
+shown, not copied, its "how" kept, the other symptom of the sentence keeping its words, the stored words kept, the assessment
+run, the summary naming "for three days" once); 9 live-mode web tests and 1 unit test of the copied summary. `ruff check .`
+clean; mypy no issues (146 files); web type check, lint and formatting clean, 280 tests; SQLite 949 passed, 137 skipped, 5
+expected failures; PostgreSQL and Cassandra 1,074 passed, 12 skipped, 5 expected failures (23 min 32 s); the 10 skipped were the
+identity provider's tests, run apart: 10 passed.
+
+**Measured on the runs already kept** (made before the service change, one code version): current → adaptive FAILED
+(emergency → routine 3, urgent → routine 2, each on its own line); current → guarded passed. Both declared their setting
+differences (`--allow config.REVIEW_AFTER`, and `config.REVIEW_GUARDED`).
+
+**Bugs found and resolved on the way.** (1) The failure count added a downgraded case twice when it was also an urgent record
+without a valid urgency: now distinct cases. (2) The live Terms test first checked the test service's own placeholder consent,
+and the live summary test kept the demo configuration (its banner): both test set-ups corrected. (3) **Found by the new tests:
+the live summary document and its copied text always said "Design demo · Sample information"**: fixed (E205 (4)). (4) **My
+own process fault:** I changed the service while the four frozen runs were going; the fourth had started 37 s before the
+change and could have measured either version. The runs were stopped and are made again on the final code; the code checksum
+(E205 (2)) now makes such a mix a refused comparison. (5) A `git stash` of an untracked file was run by mistake; it did nothing
+(checked).
+
+**`detect_changes`.** HIGH (the session path through `_record`, as analysed); line shifts only for `answeredQuestions`,
+`SummarySection`, `pairs` (summary model), `_share`, `SERVING`, `OUT` (harness), `release` and `loading` (a test). Indexed
+commit `952343d`.
+
+### Milestone 5, first part: conditions as a person reads them (E206)
+
+**Why.** The owner's audit of 2026-12-28: readable condition names, sourced descriptions with their provenance and clickable
+citations, descriptions apart from the person's details, no internal file names, missing descriptions handled, a coverage
+table across all conditions, desktop and phone. Recorded from the running app before any change: lowercase names, sources
+titled `archive(13).zip/*.txt` and `archive(16).zip/symptom_Description_820_verified_v5.csv` (BUG-079), the description filling
+the card with no heading or source, "How these details are linked to this condition" three times without naming it.
+
+**Impact before editing.** `_possible_explanations`: **CRITICAL** (its caller `_assemble` serves the bundle writer, the review
+workspace's preview, the contract writer, the conversation reference check and the coverage audit). Only `name` and
+`source_title` change; identifiers, links, rules and texts do not. Read for every use of a candidate's name: the tie-break of
+`BundleCandidateProvider.candidates` sorted by the name, which capitals would reorder ("ARDS" before "Acne"): it now sorts by
+the name in lowercase, which is the stored name, so the order is unchanged (a test pins it); `given_by_its_own_name` lowercases
+first. `get_condition_information`: LOW (the REST route and the MCP tool read it). `audit`: LOW. `PossibilityCard`,
+`toConditionInfo`: LOW (JSX).
+
+**Done.** `feeltriva_api/condition_names.py` (`shown_name`, `source_title`, `page_title`), `texts/condition_casing.json`
+(4 names, casing only); the bundle, the condition route and the web use them; the contract gains the optional `source_title` of
+a condition source (generated types updated); the result card's "About this condition" with its source link; five columns and
+the totals of the coverage audit. The serving bundle was written again: compared with the previous one, only `candidates.name`
+(casing only, all 750 checked) and `evidence.source_title` changed.
+
+**Measured** (the coverage audit on the current releases): 917 conditions; 750 shown, each with a reviewed description and a
+clickable source; 749 cite a specific page and 1 a disambiguation page ("dvt"); 0 sources shown as a file name (750 before); 22
+names with casing beyond the first letter, 4 of them from the casing file; 80 not shown for want of a description, 87 for
+fewer than 3 linked symptoms. Before-and-after screenshots in `docs/images/milestone5/`.
+
+**Tests.** 22 unit tests of names and sources (the cases above, the casing file casing-only, every condition of the real
+bundle capitalised and no source a file, the order unchanged); 1 coverage-audit test of the new columns; 3 tests of the card;
+1 web test of the source title of the condition page; expectations updated in `test_serving_bundle.py`, `test_serving_views.py`
+and `test_review.py` (the name and the added field: the intended change). `ruff check .` clean; mypy no issues (147 files);
+web type check, lint and formatting clean, 284 tests; SQLite 972 passed, 137 skipped, 5 expected failures; PostgreSQL,
+Cassandra and the identity provider 1,106 passed, 1 failed, 2 skipped, 5 expected failures (20 min 55 s): the failure was
+`test_review.py` expecting the route's sources without the added `source_title`; corrected and its files run again on
+PostgreSQL: 20 passed, 1 skipped.
+
+**Bugs found.** (1) BUG-093 (open, the owner's decision): the condition page joins every passage of the source filed as a
+description under "Overview" in no order (history, research, "the bar graph at right") and lists a source line per passage.
+(2) A guessed casing would have been wrong: "pacs" cites "Long COVID"; casing now comes from the cited title or the file.
+(3) Recorder faults, not product faults: a wait that ended at once photographed the condition page while it loaded; the
+phone context lost the sign-in (it lives in the tab's session storage), so the phone views use the same tab at phone size; a
+crop of the 16,036-pixel condition page took its middle. (4) Seen while recording (question relevance, left for that work as
+the owner asked): "not feeling like eating" after "loss of appetite", "being short of breath" after "shortness of breath",
+"itching in the vagina" asked of a person whose sex was not given.

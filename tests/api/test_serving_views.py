@@ -122,8 +122,9 @@ def test_the_views_hold_only_what_is_published_and_a_withdrawal_takes_effect_at_
     served = condition().json()
     assert [entry["statement_id"] for entry in served["statements"]] == [f"st_{tag}_{key}" for key in "abt"]
     assert served["statements"][0]["sources"] == [
-        {"record_id": f"rec_{tag}_1", "source_url": "https://example.org/sample"}
+        {"record_id": f"rec_{tag}_1", "source_url": "https://example.org/sample", "source_title": "example.org"}
     ]
+    assert served["name"] == f"Pretend ache {tag}"  # milestone 5: as a person reads it; the stored name is unchanged
     assert condition(alias).json()["disease_id"] == kept
     assert condition(f"dis_{tag}_other").status_code == 404  # a label that is not approved
 

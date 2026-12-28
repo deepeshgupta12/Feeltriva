@@ -61,7 +61,7 @@ interface ServedCondition {
     statement_id: string;
     statement_type: string;
     text: string;
-    sources: ReadonlyArray<{ record_id: string; source_url: string | null }>;
+    sources: ReadonlyArray<{ record_id: string; source_url: string | null; source_title?: string }>;
   }>;
 }
 
@@ -104,7 +104,7 @@ export function toConditionInfo(served: ServedCondition): ConditionInfo {
     for (const source of statement.sources) {
       sources.push({
         evidence_id: `${statement.statement_id}:${source.record_id}`,
-        source_title: sourceTitle(source.source_url),
+        source_title: source.source_title ?? sourceTitle(source.source_url),
         source_url: source.source_url,
         excerpt: statement.text,
         knowledge_release: '',

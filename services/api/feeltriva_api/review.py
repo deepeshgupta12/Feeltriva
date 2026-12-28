@@ -15,6 +15,7 @@ from typing import Any
 from sqlalchemy import func, select, text
 
 from .auth import Principal
+from .condition_names import shown_name, source_title
 from .db import Database
 from .errors import ApiError
 from .models import (
@@ -308,9 +309,12 @@ class KnowledgeService:
                 ),
                 {"id": condition.disease_id},
             ).all()
+            # Milestone 5: the name and the sources as a person reads them, by the description's cited page.
+            cited = next((s["source_url"] for row in statements if row.statement_type == "description"
+                          for s in row.sources if s.get("source_url")), None)  # fmt: skip
             return {
                 "disease_id": condition.disease_id,
-                "name": condition.name,
+                "name": shown_name(condition.name, cited),
                 "definition": condition.definition,
                 "statements": [
                     {
@@ -319,7 +323,11 @@ class KnowledgeService:
                         "text": row.text,
                         # every displayed claim has a source: the view holds no statement without one
                         "sources": [
-                            {"record_id": source["record_id"], "source_url": source["source_url"]}
+                            {
+                                "record_id": source["record_id"],
+                                "source_url": source["source_url"],
+                                "source_title": source_title(None, source["source_url"]),
+                            }
                             for source in row.sources
                         ],
                     }

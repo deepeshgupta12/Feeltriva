@@ -75,7 +75,7 @@ class BundleCandidateProvider:
                 -reliable[m.disease_id],
                 len(m.conflicting_features),
                 -sources[m.disease_id],
-                m.name,
+                m.name.lower(),  # milestone 5: names are shown with capitals; the order stays that of the stored names
             ),
         )
 

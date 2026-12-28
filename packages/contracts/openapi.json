@@ -2817,6 +2817,10 @@
                     "string",
                     "null"
                   ]
+                },
+                "source_title": {
+                  "type": "string",
+                  "description": "The source as a person reads it (milestone 5): never a file name."
                 }
               },
               "required": [

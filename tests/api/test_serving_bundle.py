@@ -497,9 +497,9 @@ def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_rel
     bundle, described_bundle = serving_bundle.assemble(db)
     assert bundle is not None, described_bundle["problems"]
     assert [(c.disease_id, c.name, c.condition_ast, c.status) for c in bundle.candidates] == [
-        ("dis_a", "dis_a condition", {"op": "at_least", "n": 3, "features": ["feat_coat", "feat_hat", "feat_scarf"]},
-         "approved"),
-        ("dis_b", "dis_b condition",
+        ("dis_a", "Dis_a condition", {"op": "at_least", "n": 3, "features": ["feat_coat", "feat_hat", "feat_scarf"]},
+         "approved"),  # milestone 5: shown with a capital; stored as "dis_a condition"
+        ("dis_b", "Dis_b condition",
          {"op": "at_least", "n": 3, "features": ["feat_coat", "feat_glove", "feat_hat", "feat_scarf"]}, "approved"),
     ]  # fmt: skip
     first = bundle.candidates[0]
@@ -514,6 +514,7 @@ def test_possible_explanations_come_from_the_reviewed_links_of_the_knowledge_rel
         "Invented src3",
         "https://example.org/d",
     )
+    assert cited["dis_a.links"].source_title == "How these details are linked to Dis_a condition"
     assert "not how common" in cited["dis_a.links"].excerpt and "listed as symptoms" in cited["dis_a.links"].excerpt
     assert bundle.candidates[1].link_sources["feat_coat"] == ["src3"]
     assert "listed as symptoms" in cited["dis_b.links"].excerpt

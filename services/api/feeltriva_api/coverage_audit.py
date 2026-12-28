@@ -29,6 +29,7 @@ from feeltriva_clinical.rules import Facts, evaluate, referenced_features
 from feeltriva_inference import BundleCandidateProvider
 
 from . import publishing
+from .condition_names import casing, page_title, shown_name
 from .conversations import StoredObservation
 from .models import PublishedKnowledge, PublishedMapping
 from .ordering_model import OrderingModel
@@ -76,6 +77,7 @@ def audit(
     candidates = {c.disease_id: c for c in bundle.candidates}
     shown_as = {f.feature_id: f.preferred_name for f in bundle.features}  # the everyday words, when it has them
     provider = BundleCandidateProvider(bundle, clinical_mode=True)
+    cited = {e.evidence_id: e for e in bundle.evidence}
     escalating = sorted((r for r in bundle.rules if r.action.type == "escalate"), key=lambda r: r.priority)
     rows = []
     for disease in mapping["diseases"]:
@@ -95,6 +97,7 @@ def audit(
             row["Why not"] = (
                 f"fewer than {MIN_DETAILS} linked symptoms" if did in described else "no reviewed description"
             )
+            row.update(_shown(shown_name(disease["preferred_name"], None), "", None, row["Why not"]))
             rows.append(row)
             continue
         links = candidate.condition_ast["features"]
@@ -136,8 +139,10 @@ def audit(
                 "All its symptoms said: possible explanations that match": str(len(matches)),
                 PLACE: place(matches),
                 PLACE_AFTER: place(ordered) if model is not None else NOT_CHECKED,
+                **_shown(candidate.name, getattr(cited.get(statement["statement_id"]), "source_title", ""), first.get("source_url"), "",
+                         disease["preferred_name"] in casing()),
             }
-        )
+        )  # fmt: skip
         rows.append(row)
     return sorted(rows, key=lambda r: (r["Possible explanation"] != "yes", r["Condition"]))
 
@@ -181,6 +186,15 @@ def totals(rows: list[dict[str, str]], model: OrderingModel | None) -> list[str]
         moved = sum(r[PLACE] != r[PLACE_AFTER]
                     for r in possible)  # fmt: skip
         lines.append(f"    the classifier changed the place of {moved}")
+    # Milestone 5: what a person reads, what is missing, what review remains.
+    lines.append(f"names shown with more than a capital first letter: "
+                 f"{sum(r['Name shown'][1:] != r['Condition'][1:] for r in possible)}")  # fmt: skip
+    lines.append(f"description sources shown as a file name: "
+                 f"{sum(bool(re.search(r'[.]zip|[.]csv|[.]txt', r['Description source shown'])) for r in possible)}")  # fmt: skip
+    lines.append("description citations of the possible explanations:")
+    lines += [f"    {kind}: {n}" for kind, n in sorted(Counter(r[CITATION] for r in possible).items())]
+    lines.append("remaining review:")
+    lines += [f"    {kind}: {n}" for kind, n in sorted(Counter(r["Remaining review"] for r in rows).items())]
     return lines
 
 
@@ -221,6 +235,34 @@ def main() -> int:
         print(line)
     print(f"written to {args.out}; nothing was changed and nothing was sent")
     return 0
+
+
+CITATION = "Description citation"
+
+
+def _shown(name: str, source: str, url: str | None, why_not: str, cased: bool = False) -> dict[str, str]:
+    """Milestone 5 (the owner's audit of 2026-12-28): what a person reads of a condition, what is missing, what review
+    remains."""
+    title = page_title(url)
+    if not url:
+        citation = "no link" if not why_not else ""
+    elif title and "(disambiguation)" in title:
+        citation = "a disambiguation page, not a specific page"
+    else:
+        citation = "a specific page"
+    missing = why_not or ("the citation is not a specific page" if citation != "a specific page" else "")
+    if why_not == "no reviewed description":
+        remaining = "a sourced description to be prepared and reviewed before it can be shown"
+    elif why_not:
+        remaining = f"links to at least {MIN_DETAILS} symptoms to be reviewed before it can be shown"
+    else:
+        remaining = "description approved with its whole list at once (E102), not yet reviewed one by one"
+        if cased:
+            remaining += "; the casing of its name (condition_casing.json) to be confirmed"
+        if missing:
+            remaining += "; a specific page to be cited"
+    return {"Name shown": name, "Description source shown": source, CITATION: citation,
+            "Missing information": missing, "Remaining review": remaining}  # fmt: skip
 
 
 if __name__ == "__main__":

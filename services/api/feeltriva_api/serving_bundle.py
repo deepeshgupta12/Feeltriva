@@ -38,6 +38,7 @@ from sqlalchemy import select
 
 from . import publishing
 from .auth import Principal
+from .condition_names import shown_name, source_title
 from .db import Database
 from .models import ChoiceWords, PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
 
@@ -340,10 +341,11 @@ def _possible_explanations(
         statement = opening[disease][1]
         first = statement["sources"][0]
         basis = f"{disease}.links"
+        name = shown_name(names[disease], first.get("source_url"))  # milestone 5: as a person reads it
         candidates.append(
             CandidateDef(
                 disease_id=disease,
-                name=names[disease],
+                name=name,
                 explanation=statement["text"],
                 condition_ast={"op": "at_least", "n": MIN_DETAILS, "features": sorted(features)},
                 evidence_ids=[statement["statement_id"], basis],
@@ -355,7 +357,7 @@ def _possible_explanations(
         evidence.append(
             EvidenceItem(
                 evidence_id=statement["statement_id"],
-                source_title=source_names.get(first["source_id"], "Reviewed source"),
+                source_title=source_title(source_names.get(first["source_id"]), first.get("source_url")),
                 source_url=first.get("source_url"),
                 excerpt=statement["text"],
                 status="approved",
@@ -364,7 +366,7 @@ def _possible_explanations(
         evidence.append(
             EvidenceItem(
                 evidence_id=basis,
-                source_title="How these details are linked to this condition",
+                source_title=f"How these details are linked to {name}",
                 excerpt=" ".join(text for text, kind in ((SEEN_TOGETHER, seen), (STATED, stated)) if disease in kind),
                 status="approved",
             )

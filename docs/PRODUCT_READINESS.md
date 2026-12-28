@@ -51,7 +51,9 @@
 | Data sources, and their approval | 14, all approved by the owner (rights decided by the owner, no licence verified by the assistant) | M | README, M2 row |
 | Review status (condition names / symptom names / texts approved) | 3,117 / 1,962 / 6,477 approved; 121 vocabulary matches and 387 name pairs waiting | M | review workspace overview, 2026-12-23 ([screenshot](images/walkthrough/23-review-overview.png)) |
 | Reviewed by a clinician | None of the groupings and matches; the doctor named by the owner approved lists (E102, E103) | M | review workspace, D-C2 |
-| Descriptions in plain language with a readable source | 0 of 750 (shown text is encyclopedia-style, source shown as a data file) | M | walkthrough case A |
+| Descriptions with a readable, clickable source | 750 of 750 since E206 ("Wikipedia: <page>", 749 specific pages, 1 disambiguation page); before: 0 (a data file's name) | M | `docs/review/condition_coverage.md` (milestone 5) |
+| Descriptions in plain language | 0 of 750 (the shown text is encyclopedia-style; the condition page joins every passage, BUG-093) | M | milestone 5 screenshots |
+| Condition names readable | 750 of 750 with a capital first letter; 22 with further casing from the cited title or the casing file (4 to be confirmed) | M | same |
 
 ## Classifier
 
