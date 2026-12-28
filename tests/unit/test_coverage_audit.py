@@ -99,3 +99,22 @@ def test_what_a_person_reads_what_is_missing_and_what_review_remains():
     assert all(r["Name shown"][:1].isupper() for r in rows.values())
     lines = totals(list(rows.values()), None)
     assert "description sources shown as a file name: 0" in lines and "remaining review:" in lines
+
+
+def test_how_specific_each_description_source_is():
+    """The owner's audit of 2026-12-28: 750 linked descriptions are not 750 condition-specific sources."""
+    from feeltriva_api.coverage_audit import SPECIFIC, _specificity
+
+    def row(name: str, page: str, other: str = "") -> dict[str, str]:
+        return {"Condition": name, "Possible explanation": "yes", "Description source": f"https://en.wikipedia.org/wiki/{page}",
+                "Other names": other, "Names in the sources": "", "Remaining review": "r"}  # fmt: skip
+
+    rows = [row("glaucoma", "Glaucoma"), row("acute glaucoma", "Glaucoma"), row("chronic constipation", "Constipation"),
+            row("dvt", "DVT_(disambiguation)"), row("reflux", "Gastroesophageal_reflux_disease", "gastroesophageal reflux disease"),
+            {"Condition": "none", "Possible explanation": "no", "Description source": "", "Remaining review": "r"}]  # fmt: skip
+    _specificity(rows)
+    assert [r[SPECIFIC] for r in rows] == [
+        "a page shared with other conditions (2 cite it)", "a page shared with other conditions (2 cite it)",
+        "a broader page", "a disambiguation page", "condition-specific", ""]  # fmt: skip
+    assert rows[2]["Remaining review"].endswith("whether the source is specific to this condition")
+    assert rows[4]["Remaining review"] == "r"

@@ -144,6 +144,7 @@ def audit(
             }
         )  # fmt: skip
         rows.append(row)
+    _specificity(rows)
     return sorted(rows, key=lambda r: (r["Possible explanation"] != "yes", r["Condition"]))
 
 
@@ -193,6 +194,12 @@ def totals(rows: list[dict[str, str]], model: OrderingModel | None) -> list[str]
                  f"{sum(bool(re.search(r'[.]zip|[.]csv|[.]txt', r['Description source shown'])) for r in possible)}")  # fmt: skip
     lines.append("description citations of the possible explanations:")
     lines += [f"    {kind}: {n}" for kind, n in sorted(Counter(r[CITATION] for r in possible).items())]
+    lines.append("description sources by specificity (by words only, to be reviewed):")
+    lines += [f"    {kind}: {n}" for kind, n in sorted(Counter(r[SPECIFIC].split(" (")[0] for r in possible).items())]
+    shared = {r["Description source"] for r in possible if r[SPECIFIC].startswith("a page shared")}
+    lines.append(
+        f"    pages shared: {len(shared)}, distinct pages cited: {len({r['Description source'] for r in possible})}"
+    )
     lines.append("remaining review:")
     lines += [f"    {kind}: {n}" for kind, n in sorted(Counter(r["Remaining review"] for r in rows).items())]
     return lines
@@ -263,6 +270,36 @@ def _shown(name: str, source: str, url: str | None, why_not: str, cased: bool = 
             remaining += "; a specific page to be cited"
     return {"Name shown": name, "Description source shown": source, CITATION: citation,
             "Missing information": missing, "Remaining review": remaining}  # fmt: skip
+
+
+SPECIFIC = "Description source specificity"
+
+
+def _specificity(rows: list[dict[str, str]]) -> None:
+    """The owner's audit of 2026-12-28: a page cited for a description is condition-specific when no other condition cites
+    it and its title is one of the condition's names; otherwise it is a broader page, a page shared with other conditions,
+    or a disambiguation page. Decided by words only: every case but the first is to be reviewed, and the first is not
+    reviewed either."""
+    possible = [r for r in rows if r["Possible explanation"] == "yes"]
+    cited = Counter(r["Description source"] for r in possible)
+    for r in rows:
+        if r["Possible explanation"] != "yes":
+            r[SPECIFIC] = ""
+            continue
+        url = r["Description source"]
+        title = (page_title(url) or "").lower()
+        names = {r["Condition"].lower(), *(n.lower() for n in r["Other names"].split(" | ") if n)}
+        names |= {n.split(": ", 1)[-1].lower() for n in r["Names in the sources"].split(" | ") if n}
+        if "(disambiguation)" in title:
+            r[SPECIFIC] = "a disambiguation page"
+        elif cited[url] > 1:
+            r[SPECIFIC] = f"a page shared with other conditions ({cited[url]} cite it)"
+        elif title in names:
+            r[SPECIFIC] = "condition-specific"
+        else:
+            r[SPECIFIC] = "a broader page"
+        if r[SPECIFIC] != "condition-specific":
+            r["Remaining review"] += "; whether the source is specific to this condition"
 
 
 if __name__ == "__main__":

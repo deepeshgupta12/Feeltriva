@@ -147,3 +147,65 @@ cites "Long COVID", so it stands for post-acute COVID syndrome, not premature at
 Every source of a description is shown as the page it cites ("Wikipedia: Irritable bowel syndrome"); the text is the source
 data set's copy of that page, which names it as its source, and the page may have changed since. A source without a page of
 Wikipedia is shown by its own name, or by the address of its page, never by a file name.
+
+## How specific each description's source is (the owner's audit of 2026-12-28, second)
+
+750 linked descriptions are not 750 condition-specific sources. Sorted by words only (a page's title against the condition's
+names), so every row but the first is to be reviewed, and none is clinically reviewed:
+
+| Of the 750 shown conditions | Count |
+|---|---|
+| with a source the person can open (URL availability) | 750 |
+| citing a page no other condition cites, whose title is one of its names (condition-specific by words) | 397 |
+| citing a page no other condition cites, under another title (a broader page, e.g. "Chronic constipation": "Constipation") | 253 |
+| citing a page shared with other conditions (40 pages) | 99 |
+| of them showing exactly the same description as another condition | 88 (35 texts) |
+| citing a disambiguation page ("dvt": "DVT (disambiguation)", flagged; a specific page to be cited) | 1 |
+| Distinct pages cited | 691 |
+| Missing: no reviewed description (not shown) | 80 |
+| Clinically reviewed descriptions | 0 (all approved with their whole list at once, E102) |
+
+The pages shared by more than one condition:
+
+| Page cited | Conditions citing it |
+|---|---|
+| Wound | 12: Open wound of the abdomen, Open wound of the arm, Open wound of the back, Open wound of the ear, Open wound of the eye, Open wound of the finger, Open wound of the foot, Open wound of the hand, Open wound of the lip, Open wound of the mouth, Open wound of the neck, Open wound of the nose |
+| Joint dislocation | 4: Dislocation of the ankle, Dislocation of the finger, Dislocation of the foot, Dislocation of the wrist |
+| Atherosclerosis | 3: Atherosclerosis, Central atherosclerosis, Coronary atherosclerosis |
+| Conjunctivitis | 3: Conjunctivitis, Conjunctivitis due to bacteria, Conjunctivitis due to virus |
+| Glaucoma | 3: Acute glaucoma, Chronic glaucoma, Glaucoma |
+| Miscarriage | 3: Missed abortion, Spontaneous abortion, Threatened pregnancy |
+| Otitis media | 3: Acute otitis media, Chronic otitis media, Otitis media |
+| Peripheral neuropathy | 3: Mononeuritis, Neuropathy due to drugs, Peripheral nerve disorder |
+| Sinusitis | 3: Acute sinusitis, Chronic rhinosinusitis, Sinusitis |
+| Anemia | 2: Anemia, Anemia due to malignancy |
+| Anovulation | 2: Idiopathic absence of menstruation, Idiopathic infrequent menstruation |
+| Aphthous stomatitis | 2: Aphthous ulcer, Oral mucosal lesion |
+| Benign paroxysmal positional vertigo | 2: BPPV, Vertigo paroxysmal positional vertigo |
+| Brain tumor | 2: Brain cancer, Brain tumor |
+| Carbon monoxide poisoning | 2: Carbon monoxide poisoning, Poisoning due to gas |
+| Cervical cancer | 2: Cervical cancer, Cervical disorder |
+| Chalazion | 2: Chalazion, Cyst of the eyelid |
+| Chronic kidney disease | 2: Anemia due to chronic kidney disease, Chronic kidney disease |
+| Chronic pain | 2: Chronic knee pain, Chronic pain disorder |
+| Colorectal cancer | 2: Colorectal cancer, Intestinal cancer |
+| Coronary artery disease | 2: Coronary artery disease, Ischemic heart disease |
+| Dermatophytosis | 2: Fungal infection of the hair, Fungal infection of the skin |
+| Facial trauma | 2: Fracture of the facial bones, Injury to the face |
+| Foreign body | 2: Foreign body in the ear, Foreign body in the eye |
+| Gastroenteritis | 2: Infectious gastroenteritis, Noninfectious gastroenteritis |
+| Heavy menstrual bleeding | 2: Idiopathic excessive menstruation, Idiopathic irregular menstrual cycle |
+| Human leg | 2: Fracture of the leg, Injury to the leg |
+| Hypertension | 2: High blood pressure, Hypertension |
+| Ménière's disease | 2: Ear disorder, Meniere disease |
+| Mallet finger | 2: Finger disorder, Injury to the finger |
+| Nasal septum deviation | 2: Deviated nasal septum, Nose disorder |
+| Osteoarthritis | 2: Arthritis of the hip, Osteoarthritis |
+| Periodontal disease | 2: Gum disease, Pyorrhea |
+| Peritonsillar abscess | 2: Abscess of the pharynx, Peritonsillar abscess |
+| Sickle cell disease | 2: Sickle cell anemia, Sickle cell crisis |
+| Skin condition | 2: Skin condition, Skin disorder |
+| Spondylosis | 2: Cervical spondylosis, Spondylosis |
+| Temporomandibular joint dysfunction | 2: Jaw disorder, Temporomandibular joint disorder |
+| Urinary tract infection | 2: Cystitis, Urinary tract infection |
+| Uveitis | 2: Iridocyclitis, Uveitis |
