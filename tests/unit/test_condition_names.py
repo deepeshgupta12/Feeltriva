@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 
 import pytest
-from feeltriva_api.condition_names import CASING, casing, shown_name, source_title
+from feeltriva_api.condition_names import CASING, casing, expansion_pending, shown_name, source_title
 
 WIKI = "https://en.wikipedia.org/wiki/"
 SERVING = Path(__file__).resolve().parents[2] / "data" / "derived" / "serving_bundle.json"
@@ -43,6 +43,8 @@ def test_the_casing_file_changes_casing_only():
     entries = json.loads(CASING.read_text(encoding="utf-8"))["names"]
     assert entries and all(entry["shown"].lower() == name and entry["why"] for name, entry in entries.items())
     assert casing() == {name: entry["shown"] for name, entry in entries.items()}
+    # E207: approved for display formatting only; an expansion is prepared and stays pending, never shown.
+    assert expansion_pending("pacs") and not expansion_pending("gerd") and shown_name("pacs", None) == "PACS"
 
 
 @pytest.mark.parametrize(

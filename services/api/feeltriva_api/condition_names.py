@@ -63,3 +63,9 @@ def source_title(stored_name: str | None, cited_url: str | None) -> str:
     if stored_name and not re.search(r"\.(zip|csv|txt|json|xlsx?)\b|/", stored_name, re.I):
         return stored_name
     return urlparse(cited_url or "").netloc.removeprefix("www.") or "The source data set"
+
+
+def expansion_pending(name: str) -> bool:
+    """Whether a plain-language expansion of the stored name is prepared and waiting for review (never shown until then)."""
+    entries = json.loads(CASING.read_text(encoding="utf-8"))["names"]
+    return entries.get(name, {}).get("expansion", {}).get("status") == "pending"

@@ -29,7 +29,7 @@ from feeltriva_clinical.rules import Facts, evaluate, referenced_features
 from feeltriva_inference import BundleCandidateProvider
 
 from . import publishing
-from .condition_names import casing, page_title, shown_name
+from .condition_names import expansion_pending, page_title, shown_name
 from .conversations import StoredObservation
 from .models import PublishedKnowledge, PublishedMapping
 from .ordering_model import OrderingModel
@@ -140,7 +140,7 @@ def audit(
                 PLACE: place(matches),
                 PLACE_AFTER: place(ordered) if model is not None else NOT_CHECKED,
                 **_shown(candidate.name, getattr(cited.get(statement["statement_id"]), "source_title", ""), first.get("source_url"), "",
-                         disease["preferred_name"] in casing()),
+                         expansion_pending(disease["preferred_name"])),
             }
         )  # fmt: skip
         rows.append(row)
@@ -258,7 +258,7 @@ def _shown(name: str, source: str, url: str | None, why_not: str, cased: bool = 
     else:
         remaining = "description approved with its whole list at once (E102), not yet reviewed one by one"
         if cased:
-            remaining += "; the casing of its name (condition_casing.json) to be confirmed"
+            remaining += "; a plain-language expansion of its name prepared, pending review"
         if missing:
             remaining += "; a specific page to be cited"
     return {"Name shown": name, "Description source shown": source, CITATION: citation,

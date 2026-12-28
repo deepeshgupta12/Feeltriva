@@ -1,11 +1,7 @@
-import { ArrowRight } from 'lucide-react';
-import { Link } from 'react-router';
-
 import type { CandidateView } from '@/state/selectors';
 
 import { SourceList } from './SourceList';
 import { Sheet } from './ui/Sheet';
-import { LINK_CLASSES } from './ui/buttonStyles';
 import { SampleTag } from './ui/StatusBadge';
 import { useSampleContent } from '@/state/sample';
 
@@ -32,14 +28,9 @@ export function EvidenceDrawer({ view, onClose, showInternalDetail = false }: Ev
       {view ? (
         <div className="space-y-4">
           {sample ? <SampleTag>Design demo · Sample information</SampleTag> : null}
+          {/* BUG-093 (the owner's decision of 2026-12-28): no link to a condition page that would repeat the card's
+              "About this condition". */}
           <SourceList evidence={view.evidence} showInternalDetail={showInternalDetail} defaultOpen />
-          <Link
-            to={`/conditions/${encodeURIComponent(view.candidate.disease_id)}`}
-            className={`inline-flex min-h-11 items-center gap-1.5 ${LINK_CLASSES}`}
-          >
-            Read reviewed information about {view.candidate.name}
-            <ArrowRight aria-hidden="true" className="size-4 shrink-0" />
-          </Link>
         </div>
       ) : null}
     </Sheet>

@@ -8,6 +8,7 @@ and is still approved (the serving views, M2.9).
 
 from __future__ import annotations
 
+import math
 import uuid
 from datetime import UTC, datetime
 from typing import Any
@@ -309,18 +310,24 @@ class KnowledgeService:
                 ),
                 {"id": condition.disease_id},
             ).all()
-            # Milestone 5: the name and the sources as a person reads them, by the description's cited page.
-            cited = next((s["source_url"] for row in statements if row.statement_type == "description"
-                          for s in row.sources if s.get("source_url")), None)  # fmt: skip
+            # BUG-093 (the owner's decision of 2026-12-28, option A): the opening description alone (its passage starts
+            # first in its source, as the serving bundle chooses it), with each of its sources once; the other passages
+            # stay in the release for reviewers. Milestone 5: the name and the sources as a person reads them.
+            described = [row for row in statements if row.statement_type == "description"]
+            opening = min(described, default=None, key=lambda row: (
+                min((s["char_start"] for s in row.sources if s.get("char_start") is not None), default=math.inf),
+                row.statement_id))  # fmt: skip
+            sources = list({s["source_url"] or s["record_id"]: s for s in opening.sources}.values()) if opening else []
+            cited = next((s["source_url"] for s in sources if s.get("source_url")), None)
             return {
                 "disease_id": condition.disease_id,
                 "name": shown_name(condition.name, cited),
                 "definition": condition.definition,
                 "statements": [
                     {
-                        "statement_id": row.statement_id,
-                        "statement_type": row.statement_type,
-                        "text": row.text,
+                        "statement_id": opening.statement_id,
+                        "statement_type": opening.statement_type,
+                        "text": opening.text,
                         # every displayed claim has a source: the view holds no statement without one
                         "sources": [
                             {
@@ -328,11 +335,12 @@ class KnowledgeService:
                                 "source_url": source["source_url"],
                                 "source_title": source_title(None, source["source_url"]),
                             }
-                            for source in row.sources
+                            for source in sources
                         ],
                     }
-                    for row in statements
-                ],
+                ]
+                if opening
+                else [],
             }
 
 

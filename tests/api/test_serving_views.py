@@ -104,6 +104,12 @@ def test_the_views_hold_only_what_is_published_and_a_withdrawal_takes_effect_at_
     # The knowledge release published: of eight statements three are shown, of six evidence rows two. The pending
     # ones, the expired one, the one without a source, the one of the source that is not approved, and what
     # stands under the label that is not approved are in no view.
+    with owner_db.transaction(None, role="migration") as tx:  # BUG-093: the passage of b starts first in its source
+        for key, start in (("a", 900), ("b", 0)):
+            tx.execute(
+                text("UPDATE statement_sources SET text_span = CAST(:span AS jsonb) WHERE statement_id = :s"),
+                {"span": f'{{"char_start": {start}}}', "s": f"st_{tag}_{key}"},
+            )
     assert _publish(client, reviewer, tag).status_code == 200
     published = {"catalog": ["kept"], "statements": ["a", "b", "t"], "care": ["t"], "edges": ["1", "2"]}
     assert _shown(db, tag) == published
@@ -116,11 +122,13 @@ def test_the_views_hold_only_what_is_published_and_a_withdrawal_takes_effect_at_
     # The statement of the merged label stands under the label kept; it carries the source record it rests on.
     assert (statement["disease_id"], statement["knowledge_release"]) == (kept, f"know-{tag}.r1")
     assert statement["sources"] == [
-        {"record_id": f"rec_{tag}_1", "source_id": f"src_{tag}_ok", "source_url": "https://example.org/sample"}
-    ]
-    # The condition route reads these views: the same three statements, under either label.
+        {"record_id": f"rec_{tag}_1", "source_id": f"src_{tag}_ok", "source_url": "https://example.org/sample",
+         "char_start": 0}
+    ]  # fmt: skip
+    # The condition route reads these views, under either label. BUG-093 (option A): of the three statements it gives the
+    # opening description alone (b: its passage starts first), its sources once each.
     served = condition().json()
-    assert [entry["statement_id"] for entry in served["statements"]] == [f"st_{tag}_{key}" for key in "abt"]
+    assert [entry["statement_id"] for entry in served["statements"]] == [f"st_{tag}_b"]
     assert served["statements"][0]["sources"] == [
         {"record_id": f"rec_{tag}_1", "source_url": "https://example.org/sample", "source_title": "example.org"}
     ]

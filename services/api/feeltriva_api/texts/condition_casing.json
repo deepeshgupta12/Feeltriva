@@ -1,10 +1,15 @@
 {
-  "version": "condition-casing-1",
+  "version": "condition-casing-2",
   "about": "Milestone 5 (2026-12-28): the casing of condition names that the title of the cited page does not settle. Casing only: every entry has the stored name's letters, in the same order; nothing is expanded, renamed or merged. Each entry says why.",
+  "approval": "Approved by the owner on 2026-12-28 for display formatting only (E207); clinical equivalence and the source of each name are not approved by it.",
   "names": {
     "gerd": {"shown": "GERD", "why": "an abbreviation; its cited page is 'Gastroesophageal reflux disease'"},
     "hocm": {"shown": "HOCM", "why": "an abbreviation; its cited page is 'Hypertrophic cardiomyopathy'"},
     "hpv": {"shown": "HPV", "why": "an abbreviation; its cited page is 'Human papillomavirus infection'"},
-    "pacs": {"shown": "PACS", "why": "an abbreviation; its cited page is 'Long COVID', so post-acute COVID syndrome, not premature atrial contractions"}
+    "pacs": {
+      "shown": "PACS",
+      "why": "an abbreviation; its cited page is 'Long COVID', so post-acute COVID syndrome, not premature atrial contractions",
+      "expansion": {"text": "post-acute COVID-19 syndrome (long COVID)", "status": "pending", "note": "prepared for review because the abbreviation can be ambiguous (the owner, 2026-12-28); not shown until reviewed"}
+    }
   }
 }
