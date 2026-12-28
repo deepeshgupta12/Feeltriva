@@ -160,3 +160,14 @@ def test_a_run_whose_code_changed_while_it_ran_is_not_kept(monkeypatch):
         consultation_pairs.same_code("started")
     monkeypatch.setattr(consultation_pairs, "code_sha256", lambda: "started")
     assert consultation_pairs.same_code("started") == "started"
+
+
+def test_a_different_bundle_is_refused_unless_declared_but_other_cases_never():
+    before, after = _run(["emergency", "urgent", "routine"]), _run(["emergency", "urgent", "routine"])
+    after["frozen"]["bundle_sha256"] = "another bundle"
+    with pytest.raises(SystemExit):
+        compare(before, after)
+    assert compare(before, after, allow={"bundle_sha256"})["declared differences"] == ["bundle_sha256"]
+    after["frozen"]["cases_sha256"] = "other cases"
+    with pytest.raises(SystemExit):
+        compare(before, after, allow={"bundle_sha256", "cases_sha256"})

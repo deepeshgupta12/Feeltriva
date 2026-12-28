@@ -97,12 +97,14 @@ def compare(
 ) -> dict[str, Any]:
     """The owner's audits of 2026-12-28: two runs compared case by case on the same frozen inputs. Any loss or downgrade of
     an urgent or emergency outcome, or an urgent handoff without a valid urgency, fails the check until it is investigated.
-    Inputs that differ are refused unless the difference is declared in `allow` ("classifier_sha256", "mapping_sha256",
-    "code_sha256", "config.<SETTING>")."""
+    Inputs that differ are refused unless the difference is declared in `allow` ("bundle_sha256", "classifier_sha256",
+    "mapping_sha256", "code_sha256", "config.<SETTING>"); other cases are always refused."""
     fb, fa = _frozen(before, "before"), _frozen(after, "after")
-    if fb["bundle_sha256"] != fa["bundle_sha256"] or fb["cases_sha256"] != fa["cases_sha256"]:
-        raise SystemExit("the two runs are not on the same bundle and cases (checksums differ): no paired comparison")
-    differ = [k for k in ("classifier_sha256", "mapping_sha256", "code_sha256") if fb.get(k) != fa.get(k)]
+    if fb["cases_sha256"] != fa["cases_sha256"]:
+        raise SystemExit("the two runs are not on the same cases (checksums differ): no paired comparison")
+    differ = [
+        k for k in ("bundle_sha256", "classifier_sha256", "mapping_sha256", "code_sha256") if fb.get(k) != fa.get(k)
+    ]
     differ += [
         f"config.{k}"
         for k in sorted(set(fb["config"]) | set(fa["config"]))

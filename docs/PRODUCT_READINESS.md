@@ -52,7 +52,9 @@
 | Review status (condition names / symptom names / texts approved) | 3,117 / 1,962 / 6,477 approved; 121 vocabulary matches and 387 name pairs waiting | M | review workspace overview, 2026-12-23 ([screenshot](images/walkthrough/23-review-overview.png)) |
 | Reviewed by a clinician | None of the groupings and matches; the doctor named by the owner approved lists (E102, E103) | M | review workspace, D-C2 |
 | Descriptions with a readable, clickable source | 750 of 750 since E206 ("Wikipedia: <page>", 749 specific pages, 1 disambiguation page); before: 0 (a data file's name) | M | `docs/review/condition_coverage.md` (milestone 5) |
-| Descriptions in plain language | 0 of 750 (the shown text is encyclopedia-style; the condition page joins every passage, BUG-093) | M | milestone 5 screenshots |
+| Descriptions in plain language | 0 of 750 (the shown text is encyclopedia-style); the condition page shows the opening description only (BUG-093 fixed, E207) | M | milestone 5 screenshots |
+| Description sources specific to the condition (by words, unreviewed) | 397 of 750; 253 a broader page, 99 a page shared with other conditions (88 showing another's description), 1 a disambiguation page | M | `docs/review/condition_coverage.md` |
+| Descriptions prepared from MedlinePlus, pending review | 307 (269 shown, 11 of the 80 without one, 27 of the 87 with too few links) | M | E207 |
 | Condition names readable | 750 of 750 with a capital first letter; 22 with further casing from the cited title or the casing file (4 to be confirmed) | M | same |
 
 ## Classifier

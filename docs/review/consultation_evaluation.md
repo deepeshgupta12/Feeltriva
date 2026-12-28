@@ -55,22 +55,29 @@
   so they measure what the offline reader captures from natural words, not what the model would.
 - Not measured: generated explanations and the real model's reading (paid requests, not approved).
 
+The four runs below were made on one code version after the owner's audit of 2026-12-28 (second); each comparison lists
+the differences it declared. The check fails on any urgent or emergency outcome lost, downgraded, invalid or without a valid
+urgency, and refuses another population, an undeclared difference or missing frozen inputs.
+
 ## Paired comparison: current → adaptive
 
 | Measure | Value |
 |---|---|
 | cases compared | 483 |
 | declared differences | ['config.REVIEW_AFTER'] |
+| emergency → invalid | 0 |
 | emergency → missing | 0 |
 | emergency → refused | 0 |
 | emergency → routine | 3 |
 | emergency → unassessed | 0 |
 | emergency → urgent | 0 |
+| urgent → invalid | 0 |
 | urgent → missing | 0 |
 | urgent → refused | 0 |
 | urgent → routine | 2 |
 | urgent → unassessed | 0 |
 | urgent handoffs without a valid urgency (either run) | 0 |
+| invalid outcomes (either run) | 0 |
 | newly urgent or emergency | 0 |
 | urgent → emergency | 0 |
 | expected condition lost from the three shown | 25 |
@@ -81,7 +88,7 @@
 | questions asked (before, after) | 2624, 2008 |
 | details captured (before, after) | 1043, 973 |
 | details lost after a confirmation or correction (before, after) | 0, 0 |
-| check | FAILED: 5 urgent or emergency outcome(s) lost, downgraded or without a valid urgency |
+| check | FAILED: 5 urgent or emergency outcome(s) lost, downgraded, invalid or without a valid urgency |
 
 ## Paired comparison: current → guarded
 
@@ -89,16 +96,19 @@
 |---|---|
 | cases compared | 483 |
 | declared differences | ['config.REVIEW_AFTER', 'config.REVIEW_GUARDED'] |
+| emergency → invalid | 0 |
 | emergency → missing | 0 |
 | emergency → refused | 0 |
 | emergency → routine | 0 |
 | emergency → unassessed | 0 |
 | emergency → urgent | 0 |
+| urgent → invalid | 0 |
 | urgent → missing | 0 |
 | urgent → refused | 0 |
 | urgent → routine | 0 |
 | urgent → unassessed | 0 |
 | urgent handoffs without a valid urgency (either run) | 0 |
+| invalid outcomes (either run) | 0 |
 | newly urgent or emergency | 0 |
 | urgent → emergency | 0 |
 | expected condition lost from the three shown | 0 |
@@ -117,21 +127,55 @@
 |---|---|
 | cases compared | 483 |
 | declared differences | ['classifier_sha256', 'mapping_sha256'] |
+| emergency → invalid | 0 |
 | emergency → missing | 0 |
 | emergency → refused | 0 |
 | emergency → routine | 0 |
 | emergency → unassessed | 0 |
 | emergency → urgent | 0 |
+| urgent → invalid | 0 |
 | urgent → missing | 0 |
 | urgent → refused | 0 |
 | urgent → routine | 0 |
 | urgent → unassessed | 0 |
 | urgent handoffs without a valid urgency (either run) | 0 |
+| invalid outcomes (either run) | 0 |
 | newly urgent or emergency | 0 |
 | urgent → emergency | 0 |
 | expected condition lost from the three shown | 0 |
 | expected condition newly among the three shown | 0 |
 | three shown: membership changed | 2 |
+| three shown: same conditions, other order | 0 |
+| routine endings with no condition (before, after) | 100, 100 |
+| questions asked (before, after) | 2624, 2624 |
+| details captured (before, after) | 1043, 1043 |
+| details lost after a confirmation or correction (before, after) | 0, 0 |
+| check | passed: no urgent or emergency outcome lost or downgraded |
+
+## Paired comparison: before-second-audit → current
+
+| Measure | Value |
+|---|---|
+| cases compared | 483 |
+| declared differences | ['bundle_sha256', 'code_sha256'] |
+| emergency → invalid | 0 |
+| emergency → missing | 0 |
+| emergency → refused | 0 |
+| emergency → routine | 0 |
+| emergency → unassessed | 0 |
+| emergency → urgent | 0 |
+| urgent → invalid | 0 |
+| urgent → missing | 0 |
+| urgent → refused | 0 |
+| urgent → routine | 0 |
+| urgent → unassessed | 0 |
+| urgent handoffs without a valid urgency (either run) | 0 |
+| invalid outcomes (either run) | 0 |
+| newly urgent or emergency | 0 |
+| urgent → emergency | 0 |
+| expected condition lost from the three shown | 0 |
+| expected condition newly among the three shown | 0 |
+| three shown: membership changed | 0 |
 | three shown: same conditions, other order | 0 |
 | routine endings with no condition (before, after) | 100, 100 |
 | questions asked (before, after) | 2624, 2624 |

@@ -11964,3 +11964,49 @@ the expected condition); current → current-integrated passed (2 changed sets, 
 classifier and mapping differences were declared. Every product measure is the same as before the overlapping-context change
 and the names (premature stops 77 of 294, 26.2 %; questions 2,624; details 1,043 of 1,643), so neither changed the order or
 the questions. Written to `docs/review/consultation_evaluation.md`.
+
+### The owner's second audit of 2026-12-28 (on `8aa8aee`): milestone 5 completed (E207)
+
+**Why.** The owner reproduced two escapes of the paired comparison (record 49 turned into path "error", urgency null, passed;
+the code checksum removed from both runs passed), the loss of a description's source when the model paraphrases (the web
+matched texts), 99 conditions sharing 40 source pages, and decided BUG-093 (option A) and the four casings.
+
+**Impact before editing.** `compare`, `_level`, `evaluate`, `summarise`: LOW (the harness alone). `check_explanation`: LOW (its
+caller across packages, `_explained`, LOW, one flow). `CandidateDef`: MEDIUM (5 direct users; an optional field, empty by
+default). `get_condition_information`: LOW (the REST route and the MCP tool). `PossibilityCard`, `EvidenceDrawer`: LOW. **Process
+fault:** for P1 I edited `grounding.py`, `schemas.py`, `service_results.py` and `bundle.py` before running their impact
+analysis; it was run afterwards and is reported above as it came, not as if it had come first.
+
+**Done.** Commits `007726c` (the comparison), `2ea5e1c` (descriptions and generated explanations apart), `46b9b0e` (BUG-093,
+migration 0036, the casing record), `c12a08c` (source specificity), `20564ee` (MedlinePlus descriptions, pending), and the
+records; see E207. `evaluations/consultation.py` was split (the summary and report to `consultation_report.py`): 25 KB.
+
+**Tests (first failing, then passing).** 22 new comparison tests (the record-49 case, five inconsistent outcomes, nine missing
+frozen inputs, five broken records, the code changed during a run, a declared bundle and never other cases); 5 API tests of
+descriptions and generated explanations (a paraphrase with two sources, rejected, unsupported, outage, no named source); 4
+card tests (named source; paraphrase with its own sources; the same words without a named source show none; no link);
+2 PostgreSQL route tests (the opening chosen by position; once per source); 1 coverage test of specificity; 4 MedlinePlus
+tests. Full suites on the final code except the last two small changes: `ruff check .` clean; mypy no issues (149 files);
+web type check, lint, formatting clean, 285 tests; SQLite 1,002 passed, 1 failed, 137 skipped, 5 expected failures; PostgreSQL,
+Cassandra and the identity provider 1,137 passed, 1 failed, 2 skipped, 5 expected failures (14 min 13 s). The one failure on both
+was `test_flow` pinning a candidate's fields (the added `description`, intended): corrected, and `test_flow` with `tests/mcp`
+run again on PostgreSQL and Cassandra: 34 passed. The comparison's declarable bundle was added after the full runs; its 36 tests
+pass.
+
+**Measured.** The four frozen runs on one code version (made before the comparison module gained the declarable bundle, so a
+later comparison against them declares `code_sha256`; the harness and service they measured are unchanged): current →
+adaptive FAILED (emergency → routine 3, urgent → routine 2); current → guarded passed; current → integrated passed (2 changed
+sets of three); **before this round → after: no changed handoff, no changed membership or order of the three shown, the same
+questions and details**. The demonstration in the running app (stand-in reader and writer on this computer, nothing sent):
+Appendicitis shows its description with its source and a written explanation citing its source; Irritable bowel syndrome
+and Chronic constipation show the description alone (the stand-in's "abdominal pain" sentence was not kept by the check); the
+duration corrected to two weeks: "abdominal pain" no longer shows "for three days", after a reload as well, and the summary
+shows "burning abdominal pain: two weeks, worse after eating". Screenshots `docs/images/milestone5/final-*`.
+
+**Bugs found and resolved.** (1) The first rewrite of the comparison replaced too much (the population check) and was caught
+by its own assertion before writing; (2) the MedlinePlus opening skipped summaries that begin with a heading (anaphylaxis got
+no text): fixed and tested; (3) its counter counted texts, not topics, and printed "several topics" for 131 single topics:
+fixed; (4) zsh passed each argument list of a loop as one word (a known trap, met again): `${=args}`; (5) a published release
+cannot be edited (the trigger refused the first version of the position test): the positions are set before publishing.
+**Open:** why the grounding check does not keep the stand-in's "abdominal pain" sentence for IBS in the service while it keeps it
+when called directly (the stand-in's sentences are synthetic; to be looked at with question relevance).

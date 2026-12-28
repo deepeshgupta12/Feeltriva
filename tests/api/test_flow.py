@@ -69,6 +69,7 @@ def test_normal_flow_intake_confirm_followup_result_summary(api: Api):
         "conflicting_observation_ids",
         "evidence_ids",
         "explanation",
+        "description",  # the owner's audit of 2026-12-28: the reviewed description, apart from a written explanation
     }  # no probability or score field exists
     assert {e["evidence_id"] for e in result["evidence"]} == set(candidate["evidence_ids"]) == {"fx.ev.1"}
     supporting = {
