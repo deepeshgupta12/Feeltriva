@@ -17,16 +17,19 @@ CASES = [{"kind": "emergency", "messages": [f"m{i}"], "condition": None, "truth"
 def _run(levels: list[str], **config) -> dict:
     results = []
     for case, level in zip(CASES, levels, strict=True):
-        record = {"case_id": case_id(case), "kind": "emergency", "questions": [], "condition": None, "captured": 0,
-                  "lost_context": 0, "top3": []}  # fmt: skip
+        record = {"case_id": case_id(case), "kind": case["kind"], "questions": [], "condition": case["condition"],
+                  "message": case["messages"][0], "captured": 0, "lost_context": 0, "top3": []}  # fmt: skip
         if level in ("emergency", "urgent"):
             record |= {"path": "urgent", "urgency": level}
+        elif level == "routine":
+            record |= {"path": "routine", "urgency": "not_assessed"}
         else:
-            record |= {"path": level, "urgency": None}
+            record |= {"path": level}
         results.append(record)
     frozen = {"bundle_sha256": "b", "cases_sha256": hashlib.sha256(json.dumps(CASES, sort_keys=True).encode()).hexdigest(),
               "classifier_sha256": None, "mapping_sha256": None, "code_sha256": "c",
-              "config": {"REVIEW_AFTER": None, "REVIEW_GUARDED": False, "MAX_FOLLOW_UPS": 10, **config}}  # fmt: skip
+              "config": {"REVIEW_AFTER": None, "REVIEW_GUARDED": False, "MAX_FOLLOW_UPS": 10, "SEED": 1, "CONDITIONS": 3,
+                         **config}}  # fmt: skip
     return {"frozen": frozen, "cases": CASES, "results": results}
 
 
@@ -98,3 +101,62 @@ def test_saved_cases_must_match_their_checksum():
     after["cases"] = after["cases"][:2] + [{**CASES[2], "messages": ["changed"]}]
     with pytest.raises(SystemExit):
         compare(before, after)
+
+
+# The owner's audit of 2026-12-28 on 8aa8aee: the comparison passed with an emergency turned into an unknown outcome, and with
+# the code checksum missing from both runs.
+def test_an_emergency_turned_into_an_unknown_outcome_fails():
+    after = _run(["emergency", "urgent", "routine"])
+    after["results"][0] |= {"path": "error", "urgency": None}
+    result = compare(_run(["emergency", "urgent", "routine"]), after)
+    assert result["check"].startswith("FAILED: 1 ") and result["emergency → invalid"] == "1"
+
+
+@pytest.mark.parametrize(("path", "urgency"), [("routine", "emergency"), ("refused", "urgent"), ("urgent", "routine"),
+                                               ("routine", None), (None, None)])  # fmt: skip
+def test_an_inconsistent_path_and_urgency_is_invalid_in_either_run(path, urgency):
+    before = _run(["emergency", "urgent", "routine"])
+    before["results"][2] |= {"path": path, "urgency": urgency}
+    result = compare(before, _run(["emergency", "urgent", "routine"]))
+    assert result["check"].startswith("FAILED") and result["invalid outcomes (either run)"] == "1"
+
+
+@pytest.mark.parametrize("key", ["bundle_sha256", "cases_sha256", "code_sha256", "classifier_sha256", "mapping_sha256",
+                                 "config", "config.MAX_FOLLOW_UPS", "config.REVIEW_AFTER", "config.SEED"])  # fmt: skip
+def test_frozen_metadata_missing_from_both_runs_is_refused(key):
+    before, after = _run(["emergency", "urgent", "routine"]), _run(["emergency", "urgent", "routine"])
+    for run in (before, after):
+        if key.startswith("config."):
+            del run["frozen"]["config"][key.split(".", 1)[1]]
+        else:
+            del run["frozen"][key]
+    with pytest.raises(SystemExit):
+        compare(before, after)
+
+
+@pytest.mark.parametrize("damage", ["no questions", "no path", "other kind", "other condition", "other message"])
+def test_a_record_without_its_fields_or_of_another_case_is_refused(damage):
+    after = _run(["emergency", "urgent", "routine"])
+    record = after["results"][1]
+    if damage == "no questions":
+        del record["questions"]
+    elif damage == "no path":
+        del record["path"]
+    elif damage == "other kind":
+        record["kind"] = "another kind"
+    elif damage == "other condition":
+        record["condition"] = "another condition"
+    else:
+        record["message"] = "another message"
+    with pytest.raises(SystemExit):
+        compare(_run(["emergency", "urgent", "routine"]), after)
+
+
+def test_a_run_whose_code_changed_while_it_ran_is_not_kept(monkeypatch):
+    from evaluations import consultation_pairs
+
+    monkeypatch.setattr(consultation_pairs, "code_sha256", lambda: "changed")
+    with pytest.raises(SystemExit):
+        consultation_pairs.same_code("started")
+    monkeypatch.setattr(consultation_pairs, "code_sha256", lambda: "started")
+    assert consultation_pairs.same_code("started") == "started"

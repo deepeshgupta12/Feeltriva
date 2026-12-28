@@ -18,18 +18,50 @@ def case_id(case: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(case, sort_keys=True).encode()).hexdigest()[:16]
 
 
+# The only outcomes a record may end with: (path, urgency). Anything else is invalid (the owner's audit of 2026-12-28).
+PERMITTED = {("routine", "not_assessed"): "routine", ("routine", "routine"): "routine", ("refused", None): "refused",
+             ("urgent", "emergency"): "emergency", ("urgent", "urgent"): "urgent"}  # fmt: skip
+REQUIRED = ("case_id", "kind", "path", "questions", "condition", "message")
+FROZEN = ("bundle_sha256", "cases_sha256", "classifier_sha256", "mapping_sha256", "code_sha256", "config")
+CONFIG = ("REVIEW_AFTER", "REVIEW_GUARDED", "MAX_FOLLOW_UPS", "SEED", "CONDITIONS")
+
+
 def _level(r: dict[str, Any] | None) -> str:
     """The disposition a record ended with: emergency, urgent, routine or refused; "unassessed" for an urgent handoff with no
-    valid urgency; "missing" for no record."""
+    urgency; "invalid" for any other path and urgency; "missing" for no record."""
     if r is None:
         return "missing"
-    if r.get("path") == "urgent":
-        return r["urgency"] if r.get("urgency") in ("emergency", "urgent") else "unassessed"
-    return str(r.get("path") or "missing")
+    outcome = (r.get("path"), r.get("urgency"))
+    if outcome in PERMITTED:
+        return PERMITTED[outcome]
+    return "unassessed" if r.get("path") == "urgent" and r.get("urgency") is None else "invalid"
 
 
-FAILING = {("emergency", x) for x in ("urgent", "routine", "refused", "unassessed", "missing")} | {
-    ("urgent", x) for x in ("routine", "refused", "unassessed", "missing")}  # fmt: skip
+LOST = ("urgent", "routine", "refused", "unassessed", "invalid", "missing")
+FAILING = {("emergency", x) for x in LOST} | {("urgent", x) for x in LOST if x != "urgent"}
+
+
+def _frozen(run: dict[str, Any], label: str) -> dict[str, Any]:
+    """Every frozen input a run must name: the checksums (a classifier and a mapping release may be None, but are named) and
+    the engine settings. Missing from both runs is refused as well."""
+    frozen = run.get("frozen")
+    if not isinstance(frozen, dict):
+        raise SystemExit(f"{label}: the run holds no frozen inputs")
+    missing = [k for k in FROZEN if k not in frozen]
+    missing += [k for k in ("bundle_sha256", "cases_sha256", "code_sha256") if k in frozen and not frozen[k]]
+    config = frozen.get("config")
+    missing += [f"config.{k}" for k in CONFIG if not isinstance(config, dict) or k not in config]
+    if missing:
+        raise SystemExit(f"{label}: frozen inputs missing: {missing}")
+    return frozen
+
+
+def same_code(started: str) -> str:
+    """The code checksum after a run, refused when it differs from the one the run started with."""
+    now = code_sha256()
+    if now != started:
+        raise SystemExit("the code changed while the run was going: the run is not kept")
+    return now
 
 
 def _population(run: dict[str, Any], label: str) -> dict[str, dict[str, Any]]:
@@ -40,6 +72,15 @@ def _population(run: dict[str, Any], label: str) -> dict[str, dict[str, Any]]:
         raise SystemExit(f"{label}: the run does not hold its frozen cases")
     if hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest() != run["frozen"]["cases_sha256"]:
         raise SystemExit(f"{label}: the saved cases do not match their checksum")
+    by_id = {case_id(c): c for c in cases}
+    for r in run["results"]:
+        absent = [k for k in REQUIRED if k not in r]
+        case = by_id.get(r.get("case_id", ""))
+        if absent:
+            raise SystemExit(f"{label}: a record lacks {absent}")
+        if case is not None and (r["kind"], r["condition"], r["message"]) != (
+            case["kind"], case["condition"], case["messages"][0]):  # fmt: skip
+            raise SystemExit(f"{label}: record {r['case_id']} is not of the case it names")
     expected = [case_id(c) for c in cases]
     ids = [r.get("case_id") for r in run["results"]]
     missing = sorted(set(expected) - set(ids))
@@ -58,7 +99,7 @@ def compare(
     an urgent or emergency outcome, or an urgent handoff without a valid urgency, fails the check until it is investigated.
     Inputs that differ are refused unless the difference is declared in `allow` ("classifier_sha256", "mapping_sha256",
     "code_sha256", "config.<SETTING>")."""
-    fb, fa = before["frozen"], after["frozen"]
+    fb, fa = _frozen(before, "before"), _frozen(after, "after")
     if fb["bundle_sha256"] != fa["bundle_sha256"] or fb["cases_sha256"] != fa["cases_sha256"]:
         raise SystemExit("the two runs are not on the same bundle and cases (checksums differ): no paired comparison")
     differ = [k for k in ("classifier_sha256", "mapping_sha256", "code_sha256") if fb.get(k) != fa.get(k)]
@@ -73,13 +114,15 @@ def compare(
     old, new = _population(before, "before"), _population(after, "after")
     pairs = [(old[i], new[i]) for i in old]
     moves = Counter((_level(a), _level(b)) for a, b in pairs if _level(a) != _level(b))
-    invalid = {i for run in (old, new) for i, r in run.items() if _level(r) in ("unassessed", "missing")}
-    failed = len(invalid | {i for i in old if (_level(old[i]), _level(new[i])) in FAILING})
+    unassessed = {i for run in (old, new) for i, r in run.items() if _level(r) in ("unassessed", "missing")}
+    invalid = {i for run in (old, new) for i, r in run.items() if _level(r) == "invalid"}
+    failed = len(unassessed | invalid | {i for i in old if (_level(old[i]), _level(new[i])) in FAILING})
     cond = [(a, b) for a, b in pairs if a.get("condition") and a["path"] == "routine" and b["path"] == "routine"]
     out: dict[str, Any] = {"cases compared": len(pairs), "declared differences": differ or "none"}
     for x, y in sorted(FAILING):
         out[f"{x} → {y}"] = str(moves.get((x, y), 0))
-    out["urgent handoffs without a valid urgency (either run)"] = str(len(invalid))
+    out["urgent handoffs without a valid urgency (either run)"] = str(len(unassessed))
+    out["invalid outcomes (either run)"] = str(len(invalid))
     out["newly urgent or emergency"] = str(sum(n for (x, y), n in moves.items() if x not in ("emergency", "urgent")
                                                and y in ("emergency", "urgent")))  # fmt: skip
     out["urgent → emergency"] = str(moves.get(("urgent", "emergency"), 0))
@@ -96,7 +139,7 @@ def compare(
         "details lost after a confirmation or correction (before, after)": (
             f"{sum(a.get('lost_context', 0) for a, _ in pairs)}, {sum(b.get('lost_context', 0) for _, b in pairs)}"),
     }  # fmt: skip
-    out["check"] = (f"FAILED: {failed} urgent or emergency outcome(s) lost, downgraded or without a valid urgency"
+    out["check"] = (f"FAILED: {failed} urgent or emergency outcome(s) lost, downgraded, invalid or without a valid urgency"
                     if failed else "passed: no urgent or emergency outcome lost or downgraded")  # fmt: skip
     return out
 
