@@ -57,6 +57,9 @@ class GroundingCheck:
     kept: int
     withheld: int
     rejected: str | None  # why the whole explanation was refused
+    evidence_ids: tuple[
+        str, ...
+    ] = ()  # the evidence the kept sentences cite, in order (the owner's audit of 2026-12-28)
 
 
 def _pattern(name: str) -> re.Pattern[str]:
@@ -92,6 +95,7 @@ def check_explanation(
 ) -> GroundingCheck:
     symptoms, shown, others = [_plain(s) for s in symptoms], list(shown_conditions), list(other_conditions)
     kept: list[str] = []
+    cited_ids: list[str] = []
     withheld = 0
     for sentence in result.sentences:
         text = sentence.text.lower().replace("’", "'")
@@ -117,9 +121,10 @@ def check_explanation(
             withheld += 1
             continue
         kept.append(sentence.text.strip())
+        cited_ids += [i for i in sentence.evidence_ids if i not in cited_ids]
     if not kept:
         return GroundingCheck(None, 0, withheld, "no sentence is supported by its evidence")
-    return GroundingCheck(" ".join(kept), len(kept), withheld, None)
+    return GroundingCheck(" ".join(kept), len(kept), withheld, None, tuple(cited_ids))
 
 
 # M5.8 (E152): the reply to a message. It says back what was found and asks the person to check it; it gives no

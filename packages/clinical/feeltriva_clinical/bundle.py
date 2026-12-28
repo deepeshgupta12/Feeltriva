@@ -84,6 +84,9 @@ class CandidateDef(_Strict):
     # E160: the linked details a "no" counts against this condition for (linked by a source other than archives 11 and
     # 14). None: every linked detail counts, as for candidates written by a reviewer.
     counts_against: list[str] | None = None
+    # The owner's audit of 2026-12-28: the evidence item that is the source of `explanation` (the reviewed description), named
+    # outright so that nothing is attributed by comparing texts. None: no source is named for it.
+    description_evidence_id: str | None = None
 
 
 class EvidenceItem(_Strict):

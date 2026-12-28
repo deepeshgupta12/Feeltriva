@@ -1,5 +1,6 @@
 import { BookOpenText, ExternalLink } from 'lucide-react';
 
+import type { Evidence } from '@/api/types';
 import { safeExternalUrl } from '@/lib/format';
 
 import { observationLabel, type CandidateView } from '@/state/selectors';
@@ -44,9 +45,12 @@ function DetailList({ title, items, emptyText }: { title: string; items: string[
 export function PossibilityCard({ view, onViewEvidence, stale = false, closest = false }: PossibilityCardProps) {
   const sample = useSampleContent();
   const { candidate } = view;
-  // Milestone 5: the description is the text of one cited source; that source, and only that one, is named as its own.
-  const described = view.evidence.find((item) => item.excerpt === candidate.explanation);
-  const url = described ? safeExternalUrl(described.source_url) : null;
+  // The owner's audits of 2026-12-28: the reviewed description, and an explanation written by the model, each with the
+  // sources the service names for it. A source is never inferred by comparing texts.
+  const byId = (id: string) => view.evidence.find((item) => item.evidence_id === id);
+  const generated = candidate.generated_explanation;
+  const description = candidate.description ?? (generated ? undefined : candidate.explanation);
+  const described = candidate.description_evidence_id ? byId(candidate.description_evidence_id) : undefined;
   return (
     <article className="rounded-card border border-line bg-surface p-5 sm:p-6">
       <div className="flex flex-wrap items-center gap-2">
@@ -56,25 +60,34 @@ export function PossibilityCard({ view, onViewEvidence, stale = false, closest =
         {sample ? <SampleTag>Sample · not a real condition</SampleTag> : null}
       </div>
       <h3 className="mt-1.5 font-display text-xl font-bold text-ink">{candidate.name}</h3>
-      <section className="mt-3" aria-labelledby={`about-${candidate.disease_id}`}>
-        <h4 id={`about-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">
-          About this condition
-        </h4>
-        <p className="mt-1 text-ink-secondary">{candidate.explanation}</p>
-        {described && url ? (
-          <a
-            href={url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm ${LINK_CLASSES}`}
-          >
-            <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
-            <span>Source: {described.source_title} (opens in a new tab)</span>
-          </a>
-        ) : described ? (
-          <p className="mt-1 text-sm text-ink-secondary">Source: {described.source_title} (no link was supplied)</p>
-        ) : null}
-      </section>
+      {description ? (
+        <section className="mt-3" aria-labelledby={`about-${candidate.disease_id}`}>
+          <h4 id={`about-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">
+            About this condition
+          </h4>
+          <p className="mt-1 text-ink-secondary">{description}</p>
+          {described ? (
+            <SourceLine item={described} />
+          ) : (
+            <p className="mt-1 text-sm text-ink-secondary">No source was named for this description.</p>
+          )}
+        </section>
+      ) : null}
+      {generated ? (
+        <section className="mt-3" aria-labelledby={`why-${candidate.disease_id}`}>
+          <h4 id={`why-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">
+            Why this might match
+          </h4>
+          <p className="mt-1 text-ink-secondary">{generated.text}</p>
+          <p className="mt-1 text-sm text-ink-secondary">
+            Written automatically from the sources below and checked against them; not reviewed by a clinician.
+          </p>
+          {generated.evidence_ids.map((id) => {
+            const item = byId(id);
+            return item ? <SourceLine key={id} item={item} /> : null;
+          })}
+        </section>
+      ) : null}
 
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <DetailList title="Details that fit" items={view.fits.map(observationLabel)} emptyText="None listed." />
@@ -98,5 +111,22 @@ export function PossibilityCard({ view, onViewEvidence, stale = false, closest =
         </Button>
       </div>
     </article>
+  );
+}
+
+function SourceLine({ item }: { item: Evidence }) {
+  const url = safeExternalUrl(item.source_url);
+  return url ? (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={`mt-1 flex min-h-11 items-center gap-1.5 text-sm ${LINK_CLASSES}`}
+    >
+      <ExternalLink aria-hidden="true" className="size-4 shrink-0" />
+      <span>Source: {item.source_title} (opens in a new tab)</span>
+    </a>
+  ) : (
+    <p className="mt-1 text-sm text-ink-secondary">Source: {item.source_title} (no link was supplied)</p>
   );
 }

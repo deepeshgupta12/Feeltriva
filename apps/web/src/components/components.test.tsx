@@ -366,8 +366,8 @@ describe('SourceList', () => {
   });
 });
 
-// Milestone 5 (the owner's audit of 2026-12-28): a condition's description is shown apart from the person's details,
-// with the page it comes from, clickable.
+// Milestone 5 (the owner's audits of 2026-12-28): a condition's description is shown apart from the person's details and
+// from an explanation written by the model, each with the sources the service names for it, never found by comparing texts.
 describe('PossibilityCard', () => {
   const description: Evidence = {
     evidence_id: 'st.1',
@@ -379,46 +379,74 @@ describe('PossibilityCard', () => {
   const linked: Evidence = {
     ...description,
     evidence_id: 'st.1.links',
-    source_title: 'How these details are linked',
+    source_title: 'How these details are linked to Irritable bowel syndrome',
     source_url: null,
     excerpt: 'Seen together.',
   };
-  const view = (evidence: Evidence[]) => ({
-    candidate: {
-      disease_id: 'd',
-      name: 'Irritable bowel syndrome',
-      explanation: description.excerpt,
-      evidence_ids: evidence.map((e) => e.evidence_id),
-    },
-    evidence,
-    fits: [],
-    needsClarification: [],
-  });
+  const card = (candidate: Record<string, unknown>, evidence: Evidence[] = [description, linked]) =>
+    render(
+      <PossibilityCard
+        view={
+          {
+            candidate: {
+              disease_id: 'd',
+              name: 'Irritable bowel syndrome',
+              evidence_ids: ['st.1', 'st.1.links'],
+              ...candidate,
+            },
+            evidence,
+            fits: [],
+            needsClarification: [],
+          } as never
+        }
+        onViewEvidence={() => {}}
+      />,
+    );
 
-  it('shows the description under its own heading with a link to the page it comes from', () => {
-    render(<PossibilityCard view={view([description, linked]) as never} onViewEvidence={() => {}} />);
+  it('shows the reviewed description with the source the service names for it', () => {
+    card({ explanation: description.excerpt, description: description.excerpt, description_evidence_id: 'st.1' });
     expect(screen.getByRole('heading', { name: 'About this condition' })).toBeInTheDocument();
     const link = screen.getByRole('link', { name: /Wikipedia: Irritable bowel syndrome/ });
     expect(link).toHaveAttribute('href', description.source_url);
     expect(link).toHaveAttribute('target', '_blank');
+    expect(screen.queryByRole('heading', { name: 'Why this might match' })).not.toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Details that fit' })).toBeInTheDocument();
   });
 
-  it('says so when the description came without a link, and names no other source as its own', () => {
-    render(
-      <PossibilityCard
-        view={view([{ ...description, source_url: null }, linked]) as never}
-        onViewEvidence={() => {}}
-      />,
-    );
+  it('keeps the description and its source when the model wrote an explanation in other words', () => {
+    card({
+      explanation: 'Your burning pain is among its listed symptoms.',
+      description: description.excerpt,
+      description_evidence_id: 'st.1',
+      generated_explanation: {
+        text: 'Your burning pain is among its listed symptoms.',
+        evidence_ids: ['st.1', 'st.1.links'],
+      },
+    });
+    const about = screen.getByRole('region', { name: 'About this condition' });
+    expect(within(about).getByText(description.excerpt)).toBeInTheDocument();
+    expect(within(about).getByRole('link', { name: /Wikipedia: Irritable bowel syndrome/ })).toBeInTheDocument();
+    const why = screen.getByRole('region', { name: 'Why this might match' });
+    expect(within(why).getByText('Your burning pain is among its listed symptoms.')).toBeInTheDocument();
+    expect(within(why).getByText(/written automatically from the sources below/i)).toBeInTheDocument();
+    expect(within(why).getByRole('link', { name: /Wikipedia: Irritable bowel syndrome/ })).toBeInTheDocument();
+    expect(
+      within(why).getByText(/How these details are linked to Irritable bowel syndrome \(no link was supplied\)/),
+    ).toBeInTheDocument();
+  });
+
+  it('never takes a source for its text: the same words without a named source show no source', () => {
+    card({ explanation: description.excerpt, description: description.excerpt });
+    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    expect(screen.getByText('No source was named for this description.')).toBeInTheDocument();
+  });
+
+  it('says so when the named source came without a link, or was not supplied', () => {
+    card({ explanation: 'x', description: 'x', description_evidence_id: 'st.1' }, [
+      { ...description, source_url: null },
+    ]);
     expect(
       screen.getByText(/Source: Wikipedia: Irritable bowel syndrome \(no link was supplied\)/),
     ).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
-  });
-
-  it('shows no source line when no cited source holds the description', () => {
-    render(<PossibilityCard view={view([linked]) as never} onViewEvidence={() => {}} />);
-    expect(screen.queryByText(/^Source:/)).not.toBeInTheDocument();
   });
 });

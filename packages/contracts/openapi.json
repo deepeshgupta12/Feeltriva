@@ -2368,6 +2368,17 @@
           },
           "explanation": {
             "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "The reviewed description of the condition."
+          },
+          "description_evidence_id": {
+            "type": "string",
+            "description": "The evidence item that is the description's source."
+          },
+          "generated_explanation": {
+            "$ref": "#/components/schemas/GeneratedExplanation"
           }
         },
         "required": [
@@ -3176,6 +3187,26 @@
         "required": [
           "status",
           "deleted"
+        ]
+      },
+      "GeneratedExplanation": {
+        "type": "object",
+        "additionalProperties": false,
+        "description": "An explanation written by the model from the cited evidence and checked (the owner's audit of 2026-12-28).",
+        "properties": {
+          "text": {
+            "type": "string"
+          },
+          "evidence_ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "text",
+          "evidence_ids"
         ]
       }
     },

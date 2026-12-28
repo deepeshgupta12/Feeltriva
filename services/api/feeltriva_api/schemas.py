@@ -116,6 +116,11 @@ class SessionOut(_Strict):
     title: str | None = None
 
 
+class GeneratedExplanation(_Strict):
+    text: str
+    evidence_ids: list[str]
+
+
 class Candidate(_Strict):
     disease_id: str
     name: str
@@ -123,6 +128,11 @@ class Candidate(_Strict):
     conflicting_observation_ids: list[uuid.UUID]
     evidence_ids: list[str]
     explanation: str
+    # The owner's audit of 2026-12-28: the reviewed description and the evidence that is its source, and an explanation
+    # written by the model with the evidence it cites, given apart (`explanation` is the one or the other, as before).
+    description: str | None = None
+    description_evidence_id: str | None = None
+    generated_explanation: GeneratedExplanation | None = None
 
 
 class NextAction(_Strict):

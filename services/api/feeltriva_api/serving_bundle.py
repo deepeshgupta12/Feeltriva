@@ -351,6 +351,7 @@ def _possible_explanations(
                 evidence_ids=[statement["statement_id"], basis],
                 link_sources={feature: sorted(sources) for feature, sources in sorted(features.items())},
                 counts_against=sorted(feature for feature, sources in features.items() if sources - not_against),
+                description_evidence_id=statement["statement_id"],
                 status="approved",
             )
         )

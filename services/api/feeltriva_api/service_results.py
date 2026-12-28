@@ -102,6 +102,7 @@ class ResultOperations(ScreeningOperations):
                 except Exception as exc:  # provider outage: abstain, never guess
                     raise ProviderFailure() from exc
                 withheld = 0
+                described = {c.disease_id: c.description_evidence_id for c in self._bundle.candidates}
                 for match in matches:
                     if not all(e in found for e in match.evidence_ids):
                         withheld += 1  # no evidence, no claim
@@ -113,6 +114,8 @@ class ResultOperations(ScreeningOperations):
                             disease_id=match.disease_id,
                             name=match.name,
                             explanation=match.explanation,
+                            description=match.explanation,
+                            description_evidence_id=described.get(match.disease_id),
                             evidence_ids=list(match.evidence_ids),
                             supporting_observation_ids=[
                                 o.observation_id
@@ -443,9 +446,11 @@ class ResultOperations(ScreeningOperations):
         with ThreadPoolExecutor(max_workers=len(candidates)) as pool:
             checks = list(pool.map(write, candidates))
         kept = [
-            c.model_copy(update={"explanation": check.text}) if check is not None and check.text else c
+            c.model_copy(update={"explanation": check.text, "generated_explanation": sc.GeneratedExplanation(
+                text=check.text, evidence_ids=list(check.evidence_ids))})
+            if check is not None and check.text else c
             for c, check in zip(candidates, checks, strict=True)
-        ]
+        ]  # fmt: skip
         return kept, {
             "explanations_written": sum(1 for check in checks if check is not None and check.text),
             "explanations_reviewed_text": sum(1 for check in checks if check is None or not check.text),

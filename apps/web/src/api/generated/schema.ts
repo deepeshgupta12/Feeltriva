@@ -355,6 +355,11 @@ export interface components {
             conflicting_observation_ids: string[];
             evidence_ids: string[];
             explanation: string;
+            /** @description The reviewed description of the condition. */
+            description?: string;
+            /** @description The evidence item that is the description's source. */
+            description_evidence_id?: string;
+            generated_explanation?: components["schemas"]["GeneratedExplanation"];
         };
         Question: {
             question_id: string;
@@ -557,6 +562,11 @@ export interface components {
             /** @enum {string} */
             status: "deletion_scheduled";
             deleted: number;
+        };
+        /** @description An explanation written by the model from the cited evidence and checked (the owner's audit of 2026-12-28). */
+        GeneratedExplanation: {
+            text: string;
+            evidence_ids: string[];
         };
     };
     responses: never;
