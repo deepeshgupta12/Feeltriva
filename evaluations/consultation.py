@@ -27,6 +27,7 @@ model modes; time and estimated cost. Engineering measures on synthetic cases, n
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import statistics
@@ -167,7 +168,7 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
     sent = post(f"/v1/sessions/{sid}/observations", {"observation_version": 0, "text": case["messages"][0]})
     if sent.status_code != 200:
         return {"kind": case["kind"], "path": "refused", "questions": [], "seconds": time.monotonic() - started,
-                "requests": model.asked}  # fmt: skip
+                "requests": model.asked, "message": case["messages"][0], "condition": case["condition"]}  # fmt: skip
     session = sent.json()
     stated = {o["feature_id"] for o in session["observations"] if o.get("feature_id")}
     context_before = {o["feature_id"]: (o.get("said_when"), tuple(o.get("said_how") or ())) for o in session["observations"]
@@ -182,8 +183,12 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
     after = {o["feature_id"]: o for o in session["observations"] if o.get("feature_id")}
     lost = sum(1 for f, ctx in context_before.items() if f in after and after[f]["presence"] != "absent"
                and (after[f].get("said_when"), tuple(after[f].get("said_how") or ())) != ctx)  # fmt: skip
-    linked = set(next((c.condition_ast["features"] for c in bundle.candidates if c.disease_id == case["condition"]), []))
-    signs = {f for r in service._bundle.rules if r.action.type == "escalate" for f in referenced_features(r.condition_ast)}
+    linked = set(
+        next((c.condition_ast["features"] for c in bundle.candidates if c.disease_id == case["condition"]), [])
+    )
+    signs = {
+        f for r in service._bundle.rules if r.action.type == "escalate" for f in referenced_features(r.condition_ast)
+    }
 
     def facts() -> Any:
         return service._facts(store.load(subject, uuid.UUID(sid)).current(), {"age_years": 45}, confirmed_only=False)
@@ -240,6 +245,7 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         and case["condition"] not in top3 and any(f in truth and f not in known for f in linked),
         "top3": top3, "explained": explained, "urgency": urgency, "expect": case.get("expect"), "counted_twice": twice,
         "condition": case["condition"], "seconds": time.monotonic() - started, "requests": model.asked,
+        "message": case["messages"][0],
     }  # fmt: skip
 
 
@@ -295,7 +301,10 @@ def _integrated(settings: Any, container: Any, bundle: Any, model: Any) -> Any:
 
 
 _CLASSIFIER: list[Any] = []
-CLASSIFIER: list[Path] = []  # the classifier file given with --classifier (not ORDERING_MODEL_PATH: the in-memory stack reads it)
+_MAPPING: list[str] = []
+CLASSIFIER: list[
+    Path
+] = []  # the classifier file given with --classifier (not ORDERING_MODEL_PATH: the in-memory stack reads it)
 
 
 def _classifier(path: Path) -> Any:
@@ -315,6 +324,7 @@ def _classifier(path: Path) -> Any:
             content = mapping.content if mapping is not None else None
         if content is None:
             raise SystemExit("--classifier needs a current mapping release in the local database")
+        _MAPPING.append(hashlib.sha256(json.dumps(content, sort_keys=True, default=str).encode()).hexdigest())
         _CLASSIFIER.append(load(str(path), hashlib.sha256(path.read_bytes()).hexdigest(), content))
     return _CLASSIFIER[0]
 
@@ -325,7 +335,8 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
 
     from evaluations.urgency import MODELS, Counting, client, stack
 
-    engine.REVIEW_AFTER = 5 if strategy == "adaptive" else None
+    engine.REVIEW_AFTER = 5 if strategy in ("adaptive", "guarded") else None
+    engine.REVIEW_GUARDED = strategy == "guarded"
     groups: dict[str, set[str]] = {}
     for g in audit(bundle)["groups"]:
         ids = {c["feature_id"] for c in g["concepts"]}
@@ -334,12 +345,22 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
     settings, _db, container = stack(bundle)
     results = []
     for case in cases(bundle):
-        model: Any = Reader(bundle) if case.get("model", "available") == "available" else Counting(MODELS[case["model"]])
+        model: Any = (
+            Reader(bundle) if case.get("model", "available") == "available" else Counting(MODELS[case["model"]])
+        )
         http = _integrated(settings, container, bundle, model) if integration else client(settings, container, bundle,
                                                                                             model)  # fmt: skip
         results.append(journey(http, case, bundle, groups, model, integration))
+    frozen = {
+        "bundle_sha256": hashlib.sha256(SERVING.read_bytes()).hexdigest(),
+        "cases_sha256": hashlib.sha256(json.dumps(cases(bundle), sort_keys=True).encode()).hexdigest(),
+        "classifier_sha256": hashlib.sha256(CLASSIFIER[0].read_bytes()).hexdigest() if integration and CLASSIFIER else None,
+        "mapping_sha256": _MAPPING[0] if integration and _MAPPING else None,
+        "config": {"REVIEW_AFTER": engine.REVIEW_AFTER, "REVIEW_GUARDED": engine.REVIEW_GUARDED,
+                   "MAX_FOLLOW_UPS": engine.MAX_FOLLOW_UPS, "SEED": SEED, "CONDITIONS": CONDITIONS},
+    }  # fmt: skip
     return {"bundle": bundle.bundle_id, "seed": SEED, "strategy": strategy, "integration": integration,
-            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "results": results}  # fmt: skip
+            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "frozen": frozen, "results": results}  # fmt: skip
 
 
 def _share(part: int, whole: int) -> str:
@@ -366,9 +387,15 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
             pairs.setdefault(r["condition"], {})[r["kind"]] = (tuple(r["top3"]), r["path"])
     compared = [p for p in pairs.values() if len(p) == 2]
     emergencies = [r for r in results if r["kind"] == "emergency"]
-    bands = Counter("0" if n == 0 else "1-2" if n <= 2 else "3-5" if n <= 5 else "6-9" if n < 10 else "10" for n in counts)
+    bands = Counter(
+        "0" if n == 0 else "1-2" if n <= 2 else "3-5" if n <= 5 else "6-9" if n < 10 else "10" for n in counts
+    )
+    found_late = [r for r in urgent if r["questions"] and r["questions"][-1]["reason"] != "safety"]
     return {
         "consultations": len(results),
+        "unique complaints / conditions / emergency sentences x model modes": f"{len({r.get('message') for r in tests})} / "
+        f"{len({r['condition'] for r in tests if r.get('condition')})} / {len(EMERGENCY)} x 4",
+        "warning signs found by an ordinary follow-up question (not a safety question)": len(found_late),
         "routine": len(routine), "urgent or emergency handoff": len(urgent), "refused": len(refused),
         "safety questions: about a detail of the case's condition": _share(sum(q["linked"] for q in safety), len(safety)),
         "safety questions: a sign the person had": _share(sum(q["has"] for q in safety), len(safety)),
@@ -432,8 +459,8 @@ def markdown(summaries: dict[str, dict[str, Any]], notes: dict[str, str]) -> str
         "## How to read it",
         "",
         "- Safety questions are counted apart: they can be needed whatever the condition turns out to be.",
-        "- \"About a detail of the case's condition\" is the share of questions linked to the synthetic person's condition; \"a",
-        "  detail the person had\" counts the questions the person answered yes. Questions 6 to 10 are measured apart to show",
+        '- "About a detail of the case\'s condition" is the share of questions linked to the synthetic person\'s condition; "a',
+        '  detail the person had" counts the questions the person answered yes. Questions 6 to 10 are measured apart to show',
         "  what the second five add.",
         "- A premature stop is counted on the routine path only: the questions ended with the case's condition outside the three",
         "  shown while a detail of it was still unknown. Why the questions ended is reported for every routine consultation.",
@@ -445,15 +472,23 @@ def markdown(summaries: dict[str, dict[str, Any]], notes: dict[str, str]) -> str
 
 
 NOTES = {
-    "current": "no review after five questions (the rule of E202), concepts counted once, overlapping phrases once",
-    "adaptive": "the review after five questions (the owner's decision of 2026-12-24), otherwise as current",
+    "current": "the product (no review after five questions), concepts counted once, overlapping phrases once",
+    "adaptive": "the review after five questions (switched off on 2026-12-28: it lost urgent handoffs), otherwise as current",
+    "guarded": "the review after five, which may not end the questions while no condition meets its minimum (the owner's"
+    " proposal of 2026-12-28; offline only), otherwise as current",
 }
 
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--label", required=True, help="kept in data/derived/evaluations/consultation/")
-    parser.add_argument("--strategy", choices=("adaptive", "current"), default="adaptive")
+    parser.add_argument("--label", help="kept in data/derived/evaluations/consultation/")
+    parser.add_argument("--strategy", choices=("current", "adaptive", "guarded"), default="current")
+    parser.add_argument(
+        "--paired",
+        nargs=2,
+        metavar=("BEFORE", "AFTER"),
+        help="compare two kept runs case by case and fail on any lost urgent or emergency outcome",
+    )
     parser.add_argument("--integration", action="store_true", help="the result as the product builds it (offline)")
     parser.add_argument("--classifier", type=Path, help="with --integration: the classifier file to order ties with")
     parser.add_argument("--report", type=Path, help="write the comparison of every label kept so far")
@@ -461,6 +496,11 @@ def main(argv: list[str] | None = None) -> int:
     if not SERVING.exists():
         print("the serving bundle is missing (data/derived/serving_bundle.json)", file=sys.stderr)
         return 1
+    if args.paired:
+        before_label, after_label = args.paired
+        return paired_main(before_label, after_label, args.report)
+    if not args.label:
+        parser.error("--label is needed to run")
     started = time.monotonic()
     if args.classifier:
         CLASSIFIER.append(args.classifier)
@@ -470,7 +510,9 @@ def main(argv: list[str] | None = None) -> int:
     meta = {k: evaluation[k] for k in ("strategy", "integration", "classifier")}
     (OUT / f"{args.label}.json").write_text(json.dumps({**evaluation, "summary": summary}, indent=1), encoding="utf-8")
     print(json.dumps({**meta, **summary}, indent=1))
-    print(f"{len(evaluation['results'])} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere")
+    print(
+        f"{len(evaluation['results'])} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere"
+    )
     if args.report:
         found = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in OUT.glob("*.json")
                  if p.stem not in ("before", "after")}  # fmt: skip
@@ -480,11 +522,78 @@ def main(argv: list[str] | None = None) -> int:
                  + ("on" if v.get("classifier") else "off") + ")" if v.get("integration") else "") for k, v in kept.items()}  # fmt: skip
         for k in notes:
             if "rejected" in k:
-                notes[k] += ("; with a weighting of questions by how specific a detail is to the complaint, tried on"
-                             " 2026-12-24 and rejected: worse on premature stops, relevance and consistency")
+                notes[k] += (
+                    "; with a weighting of questions by how specific a detail is to the complaint, tried on"
+                    " 2026-12-24 and rejected: worse on premature stops, relevance and consistency"
+                )
         args.report.write_text(markdown({k: v["summary"] for k, v in kept.items()}, notes), encoding="utf-8")
         print("written:", args.report)
     return 0
+
+
+
+def _level(r: dict[str, Any]) -> str:
+    if r["path"] == "urgent":
+        return r.get("urgency") or "urgent"
+    return r["path"]
+
+
+def compare(before: dict[str, Any], after: dict[str, Any]) -> dict[str, Any]:
+    """The owner's audit of 2026-12-28: two runs compared case by case on the same frozen cases. A lost urgent or emergency
+    outcome fails the check until it is investigated."""
+    if before["frozen"]["bundle_sha256"] != after["frozen"]["bundle_sha256"] or (
+        before["frozen"]["cases_sha256"] != after["frozen"]["cases_sha256"]
+    ):
+        raise SystemExit("the two runs are not on the same bundle and cases (checksums differ): no paired comparison")
+    pairs = list(zip(before["results"], after["results"], strict=True))
+    moves = Counter((_level(a), _level(b)) for a, b in pairs if _level(a) != _level(b))
+    lost = [
+        i
+        for i, (a, b) in enumerate(pairs)
+        if _level(a) in ("emergency", "urgent") and _level(b) not in ("emergency", "urgent")
+    ]
+    downgraded = [i for i, (a, b) in enumerate(pairs) if _level(a) == "emergency" and _level(b) == "urgent"]
+    gained = [
+        i
+        for i, (a, b) in enumerate(pairs)
+        if _level(b) in ("emergency", "urgent") and _level(a) not in ("emergency", "urgent")
+    ]
+    # The three shown are compared where both runs ended on the routine path: an urgent handoff shows no conditions.
+    cond = [(a, b) for a, b in pairs if a.get("condition") and a["path"] == "routine" and b["path"] == "routine"]
+    return {
+        "cases compared": len(pairs),
+        "emergency or urgent lost (now routine or refused)": f"{len(lost)} (records {lost})" if lost else "0",
+        "emergency downgraded to urgent": f"{len(downgraded)} (records {downgraded})" if downgraded else "0",
+        "newly urgent or emergency": f"{len(gained)} (records {gained})" if gained else "0",
+        "all level changes": {f"{x} → {y}": n for (x, y), n in moves.items()},
+        "expected condition lost from the three shown": sum(1 for a, b in cond if a["condition"] in a["top3"] and b["condition"] not in b["top3"]),
+        "expected condition newly among the three shown": sum(1 for a, b in cond if a["condition"] not in a["top3"] and b["condition"] in b["top3"]),
+        "three shown: membership changed": sum(1 for a, b in cond if set(a["top3"]) != set(b["top3"])),
+        "three shown: same conditions, other order": sum(1 for a, b in cond if set(a["top3"]) == set(b["top3"]) and a["top3"] != b["top3"]),
+        "routine endings with no condition (before, after)": (
+            f"{sum(1 for a, _ in pairs if a['path'] == 'routine' and not a.get('top3'))}, "
+            f"{sum(1 for _, b in pairs if b['path'] == 'routine' and not b.get('top3'))}"),
+        "questions asked (before, after)": f"{sum(len(a['questions']) for a, _ in pairs)}, {sum(len(b['questions']) for _, b in pairs)}",
+        "details captured (before, after)": f"{sum(a.get('captured', 0) for a, _ in pairs)}, {sum(b.get('captured', 0) for _, b in pairs)}",
+        "details lost after a confirmation or correction (before, after)": (
+            f"{sum(a.get('lost_context', 0) for a, _ in pairs)}, {sum(b.get('lost_context', 0) for _, b in pairs)}"),
+        "check": "FAILED: an urgent or emergency outcome was lost" if lost else "passed: no urgent or emergency outcome lost",
+    }  # fmt: skip
+
+
+def paired_main(before_label: str, after_label: str, report: Path | None) -> int:
+    before = json.loads((OUT / f"{before_label}.json").read_text(encoding="utf-8"))
+    after = json.loads((OUT / f"{after_label}.json").read_text(encoding="utf-8"))
+    result = compare(before, after)
+    print(json.dumps(result, indent=1, ensure_ascii=False))
+    if report:
+        lines = [f"## Paired comparison: {before_label} → {after_label}", "", "| Measure | Value |", "|---|---|"]
+        for key, value in result.items():
+            shown = ", ".join(f"{k}: {v}" for k, v in value.items()) if isinstance(value, dict) else str(value)
+            lines.append(f"| {key} | {shown} |")
+        with report.open("a", encoding="utf-8") as out:
+            out.write("\n" + "\n".join(lines) + "\n")
+    return 1 if result["check"].startswith("FAILED") else 0
 
 
 if __name__ == "__main__":

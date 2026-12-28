@@ -423,7 +423,7 @@ function ConversationBody({
             tone="urgent"
             title="This needs urgent attention"
             announce="alert"
-            eyebrow={<StatusBadge tone="urgent">Urgent-state preview</StatusBadge>}
+            eyebrow={<StatusBadge tone="urgent">{sample ? 'Urgent-state preview' : 'Urgent'}</StatusBadge>}
             actions={
               <Button onClick={onRetryAssessment} loading={assessing} loadingLabel="Loading…">
                 Try again
@@ -447,7 +447,7 @@ function ConversationBody({
         announce="alert"
         eyebrow={
           <>
-            <StatusBadge tone="urgent">Urgent-state preview</StatusBadge>
+            <StatusBadge tone="urgent">{sample ? 'Urgent-state preview' : 'Urgent'}</StatusBadge>
             {sample ? <SampleTag>Sample action text</SampleTag> : null}
           </>
         }

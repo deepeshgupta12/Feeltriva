@@ -51,3 +51,32 @@ def test_confirming_keeps_when_and_how_and_a_correction_to_absent_drops_them(con
                                "confirmed": True, "supersedes": alpha["observation_id"]}]).json()  # fmt: skip
     (gone,) = [o for o in corrected["observations"] if o["feature_id"] == "fx.signal_alpha"]
     assert gone["presence"] == "absent" and "said_when" not in gone and "said_how" not in gone
+
+
+import pytest  # noqa: E402
+
+FIELDS = [("duration", "two weeks", "said_when"), ("onset", "last Monday", "said_when"), ("severity", "7 of 10", "said_how"),
+          ("triggers", "lying down", "said_how"), ("relieving_factors", "antacids", "said_how"),
+          ("location", "upper belly", "said_how"), ("pattern", "comes and goes", "said_how")]  # fmt: skip
+
+
+@pytest.mark.parametrize(("field", "value", "replaced"), FIELDS)
+def test_an_explicit_correction_replaces_the_words_read_from_the_complaint(container, settings, api: Api, field, value,
+                                                                           replaced):  # fmt: skip
+    """The owner's audit of 2026-12-28: after "for three days" was corrected to two weeks, the summary said both. What the
+    person states explicitly now takes the place of what was read from their words (kept in the record's history, not shown);
+    the words of the other kind stay."""
+    caller = Api(_served(container, settings, load_fixture_bundle(), Tells()), subject=api.subject)
+    sid = caller.start({"age_years": 30}).json()["session_id"]
+    body = caller.confirm_all(caller.text(sid, 0, "For three days I've had a burning alpha, worse after eating.").json())
+    (alpha,) = [o for o in body["observations"] if o["feature_id"] == "fx.signal_alpha"]
+    edited = caller.observe(sid, body["observation_version"], [{"feature_id": "fx.signal_alpha", "presence": "present",
+                            "confirmed": True, "supersedes": alpha["observation_id"], field: value}]).json()  # fmt: skip
+    (now,) = [o for o in edited["observations"] if o["feature_id"] == "fx.signal_alpha"]
+    assert now[field] == value and replaced not in now
+    other = "said_how" if replaced == "said_when" else "said_when"
+    assert other in now  # the other kind of words still applies
+    text = caller.summary(sid, edited["observation_version"]).json()["summary_text"]
+    assert value in text and ('"for three days"' not in text if replaced == "said_when" else '"burning"' not in text)
+    reopened = next(o for o in caller.get(sid).json()["observations"] if o["feature_id"] == "fx.signal_alpha")
+    assert replaced not in reopened

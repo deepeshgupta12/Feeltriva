@@ -116,9 +116,13 @@ def next_question(bundle: ReleaseBundle, facts: Facts, asked: int = 0) -> Questi
 
 
 MAX_FOLLOW_UPS = 10  # E154: at most this many follow-ups a conversation (a limit on the person's burden)
-# The owner's decision of 2026-12-24: after this many, only a safety question, a question that follows a detail given, or one
-# whose "yes" would change the first condition shown (or fill a free place among the shown) is asked. None: no review.
-REVIEW_AFTER: int | None = 5
+# A review after this many questions (the owner's decision of 2026-12-24), switched off on 2026-12-28 after the owner's audit:
+# it lost five urgent handoffs that ordinary follow-up questions found at questions 6 to 10. None: no review (the product).
+# Kept for offline evaluation only (`evaluations.consultation --strategy adaptive`).
+REVIEW_AFTER: int | None = None
+# The owner's proposal of 2026-12-28 (offline evaluation only): with the review, the questions may not end only because no
+# condition meets its minimum yet; they go on as before the review. Off in the product (the review itself is off).
+REVIEW_GUARDED = False
 SHOWN = 3  # possible explanations shown at most
 
 
@@ -177,7 +181,12 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
         return None, "nothing said is linked to a condition"
     if REVIEW_AFTER is not None and asked >= REVIEW_AFTER:
         late = _material(linked, facts, groups, askable, top_only=True)
-        return (late, "change what is shown") if late else (None, "review after five: nothing useful left")
+        if late is not None:
+            return late, "change what is shown"
+        met = any(_standing(c, f, facts, groups)[0] >= c.condition_ast["n"] for c, f in linked)
+        if not REVIEW_GUARDED or met:
+            return None, "review after five: nothing useful left"
+        # Guarded: nothing meets its minimum yet, so the questions go on as before the review.
     best = max(_standing(c, features, facts, groups) for c, features in linked)
     if best[0] == 0:
         return None, "nothing said is linked to a condition"

@@ -19,6 +19,7 @@ import { LINK_CLASSES } from '@/components/ui/buttonStyles';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { INTENDED_USE_STATEMENT } from '@/components/UncertaintyPanel';
 import { usePageMeta } from '@/state/hooks';
+import { useServices } from '@/state/services';
 
 /** Static illustration for the hero card. It is not produced by, or sent to, any service. */
 const EXAMPLE_INPUT = 'I’ve had a headache since yesterday and I feel more tired than usual.';
@@ -125,6 +126,8 @@ function Step({
 export function LandingPage() {
   usePageMeta('Understand your symptoms. Know your next step.');
   const { hash } = useLocation();
+  // BUG-078 (milestone 5): the live service says what is true of it, not what the design demo says of itself.
+  const live = useServices().config.serviceMode === 'http';
 
   // In-page links ("How it works", "About your data") arrive as a hash on this route.
   useEffect(() => {
@@ -154,7 +157,7 @@ export function LandingPage() {
           </p>
           <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
             <ButtonLink to="/start" icon={<MessageCircle aria-hidden="true" className="size-5 shrink-0" />}>
-              Try a sample assessment
+              {live ? 'Start a symptom check' : 'Try a sample assessment'}
             </ButtonLink>
             <Link
               to={{ pathname: '/', hash: '#how-it-works' }}
@@ -165,8 +168,9 @@ export function LandingPage() {
             </Link>
           </div>
           <p className="mt-5 max-w-xl text-[0.9375rem] text-ink-secondary">
-            This is a design demo with sample scenarios. Please try the sample rather than entering private health
-            information into a shared preview.
+            {live
+              ? 'This is a test version. It has not been clinically validated and does not replace a health professional. In an emergency, call 112.'
+              : 'This is a design demo with sample scenarios. Please try the sample rather than entering private health information into a shared preview.'}
           </p>
         </div>
         <ExampleConversation />
@@ -248,10 +252,22 @@ export function LandingPage() {
             About your data
           </h2>
           <ul className="mt-4 max-w-3xl list-disc space-y-2 pl-5 text-ink-secondary">
-            <li>This demo keeps sample sessions in your browser’s memory only. Reloading the page clears them.</li>
-            <li>No account is created, and health details are not written to browser storage.</li>
-            <li>Nothing is emailed or shared automatically. You choose whether to print or copy a summary.</li>
-            <li>Using your information to improve the service is a separate choice that is off by default.</li>
+            {(live
+              ? [
+                  'A conversation is kept for 30 days and then deleted; you can delete it sooner from Privacy.',
+                  'You sign in with your own account. Health details are not written to browser storage.',
+                  'Nothing is emailed or shared automatically. You choose whether to print or copy a summary.',
+                  'A copy of your conversation without what could identify you is used to improve Feeltriva, as the terms you agree to say.',
+                ]
+              : [
+                  'This demo keeps sample sessions in your browser’s memory only. Reloading the page clears them.',
+                  'No account is created, and health details are not written to browser storage.',
+                  'Nothing is emailed or shared automatically. You choose whether to print or copy a summary.',
+                  'Using your information to improve the service is a separate choice that is off by default.',
+                ]
+            ).map((line) => (
+              <li key={line}>{line}</li>
+            ))}
           </ul>
           <p className="mt-4">
             <Link to="/settings/privacy" className={LINK_CLASSES}>

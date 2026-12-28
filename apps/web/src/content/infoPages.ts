@@ -9,6 +9,8 @@ export interface InfoPage {
   id: InfoPageId;
   title: string;
   paragraphs: readonly string[];
+  /** BUG-078 (milestone 5): what the live service shows instead, where the demo's words would not be true. */
+  liveParagraphs?: readonly string[];
 }
 
 export const INFO_PAGES: readonly InfoPage[] = [
@@ -18,6 +20,11 @@ export const INFO_PAGES: readonly InfoPage[] = [
     paragraphs: [
       'Feeltriva is a symptom-assessment and care-navigation product in development. It helps people describe symptoms, review what was understood, answer follow-up questions and prepare a summary for a consultation.',
       'This is a design demo. It uses sample scenarios only, does not assess real symptoms and has not been clinically validated.',
+      'Feeltriva does not confirm a diagnosis. A health professional may need to examine you or arrange tests.',
+    ],
+    liveParagraphs: [
+      'Feeltriva is a symptom-assessment and care-navigation product in development. It helps people describe symptoms, review what was understood, answer follow-up questions and prepare a summary for a consultation.',
+      'This is a test version. It has not been clinically validated. In an emergency, call 112.',
       'Feeltriva does not confirm a diagnosis. A health professional may need to examine you or arrange tests.',
     ],
   },
@@ -44,6 +51,10 @@ export const INFO_PAGES: readonly InfoPage[] = [
     paragraphs: [
       'Contact details have not been published yet.',
       'This demo cannot receive messages, and it is not monitored. It cannot respond to health concerns.',
+    ],
+    liveParagraphs: [
+      'Contact details have not been published yet.',
+      'Feeltriva cannot receive messages here, and they are not monitored. It cannot respond to health concerns: in an emergency, call 112.',
     ],
   },
 ];

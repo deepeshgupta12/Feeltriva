@@ -11822,3 +11822,46 @@ with a NameError; removed). A mypy type error on the kept-modifiers tuple.
 
 **`detect_changes`.** CRITICAL by count (98 symbols, 17 flows) in the 17 intended files; `validate_ast` and `_record` listed by
 line shift below the inserted code.
+
+### P0 of the owner's audit of 2026-12-28: the review after five switched off; corrections precedence; paired comparison; BUG-078 (E204)
+
+**Why.** The owner compared the 483 records case by case: the review after five questions lost five urgent handoffs (records
+49, 162, 186, 214, 398; three emergencies), each ending routine at question five; the report of 2026-12-24 had said none was lost
+"because safety questions continue", which was wrong: safety questions protect only rules already opened, and these signs were
+found by ordinary follow-up questions. Also: a corrected duration was shown beside the extracted one; the evaluation lacked
+paired comparisons and frozen inputs; milestone 5 to go alongside. The indexed commit before it is `08ee98f`.
+
+**Impact before editing.** `REVIEW_AFTER` (engine constant, used only in `_choose`); `submit_observations` (LOW, read before);
+the web components `DeletionReceiptPanel`, `SiteFooter`, `LandingPage`, `Results`, `Conversation` and `PrivacyPage`: LOW.
+
+**Done.** `REVIEW_AFTER = None` in the product; the mechanism kept for offline evaluation; `REVIEW_GUARDED` (the owner's proposal:
+the review may not end the questions while no condition meets its minimum), offline only. The five cases pinned as API tests
+(`tests/api/test_late_urgent_handoffs.py`: each failed under the review, each passes now). An explicit onset or duration replaces
+the extracted "when", and an explicit severity, pattern, triggers, relieving factors or location replaces the extracted "how", on
+the current record (the history keeps them). The evaluation: `--strategy current|adaptive|guarded`, frozen checksums (bundle,
+cases, classifier, mapping release, settings) in every run, `--paired BEFORE AFTER` comparing case by case and failing (exit 1)
+on any lost urgent or emergency outcome; unique complaints and conditions counted apart from model-mode repetitions; warning
+signs found by ordinary questions counted. BUG-078: live mode says nothing of a demo: the landing page (its button, its note and
+"About your data" in the words of the approved terms and privacy details), the footer ("Test version"), About and Contact (live
+wording), Terms (the approved terms from the service), the deletion receipt (the approved privacy details' sentence on backups),
+the urgent badge ("Urgent"), the export line.
+
+**Measured** (paired against the product, the same frozen 483 cases): adaptive: 5 urgent or emergency outcomes lost (FAILED), 25
+expected conditions lost from the three shown and none gained, endings with no condition 100 → 136, questions 2,624 → 2,008
+(−23.5 %), details 1,043 → 973; guarded: 0 lost (passed), no expected condition lost, questions 2,508, details 1,034; integrated
+(the product's result path, classifier on): 0 lost, the three shown differ in 2 routine cases with the expected condition kept
+in both. These match the owner's independent figures.
+
+**Tests.** Five pinned handoffs; seven correction-precedence cases (`test_complaint_words.py`); the review off in the product and
+the guarded review (`test_stopping_rule.py`); four live-wording tests (`routes.test.tsx`). `ruff check .` clean; mypy no issues
+(145 files); web type check and lint clean, 274 tests passed; SQLite suite 933 passed, 137 skipped, 5 expected failures;
+PostgreSQL, Cassandra and the identity provider 1,068 passed, 2 skipped, 5 expected failures (14 min 9 s).
+
+**Bugs found and resolved on the way.** The paired comparison was appended after the module's `if __name__ == "__main__"` block,
+so `--paired` raised a NameError: the guard moved to the end. The comparison first counted urgent handoffs (which rightly show no
+conditions) as expected conditions lost: the three shown are now compared where both runs ended routine. A zsh loop passed two
+labels as one argument (the background comparisons failed; run again by hand). The engine's review constant needed its unit test
+to switch it on explicitly.
+
+**`detect_changes`.** MEDIUM: the engine's `_choose` and constants, `submit_observations`, the harness, the web components above;
+`PrivacyDetailsDialog` listed by line shift.

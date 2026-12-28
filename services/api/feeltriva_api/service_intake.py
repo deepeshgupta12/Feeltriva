@@ -228,7 +228,12 @@ class IntakeOperations(ScreeningOperations):
                         # the person still has it. Corrected to "not there", the description no longer applies.
                         kept: tuple[str, ...] = ("span", "experiencer", "extractor")
                         if given.presence != "absent":
-                            kept += ("said_when", "said_how")
+                            # The owner's audit of 2026-12-28: what the person now states explicitly takes the place of the
+                            # words read from the complaint (they stay in the history of the record replaced).
+                            if not (given.onset or given.duration):
+                                kept += ("said_when",)
+                            if not any(getattr(given, name) for name in ("severity", *ATTRIBUTES)):
+                                kept += ("said_how",)
                         modifiers = {**{k: target.modifiers[k] for k in kept if k in (target.modifiers or {})}, **modifiers}
                     new_rows.append(
                         StoredObservation(

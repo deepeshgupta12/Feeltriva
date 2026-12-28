@@ -1,3 +1,4 @@
+import type { Consent } from '@/api/types';
 import { INFO_PAGES, type InfoPageId } from '@/content/infoPages';
 import { fetchPrivacy } from '@/api/privacy';
 import { useAsync } from '@/lib/useAsync';
@@ -15,11 +16,17 @@ interface InfoDialogProps {
 /** Draft About / Privacy / Terms / Contact content, clearly marked as draft. In the live service the privacy page is
  * the text the owner approved (E2E1d), read from the service. */
 export function InfoDialog({ page, onClose }: InfoDialogProps) {
-  const { config } = useServices();
-  if (page === 'privacy' && config.serviceMode === 'http') {
+  const { config, assessment } = useServices();
+  const live = config.serviceMode === 'http';
+  if (page === 'privacy' && live) {
     return <PrivacyDetailsDialog apiBaseUrl={config.apiBaseUrl} onClose={onClose} />;
   }
+  if (page === 'terms' && live) {
+    // BUG-078 (milestone 5): the live service has approved terms; they are shown, not the demo's placeholder.
+    return <TermsDialog load={() => assessment.getConsent()} onClose={onClose} />;
+  }
   const content = INFO_PAGES.find((item) => item.id === page);
+  const paragraphs = live && content?.liveParagraphs ? content.liveParagraphs : content?.paragraphs;
   return (
     <Dialog
       open={content !== undefined}
@@ -32,7 +39,7 @@ export function InfoDialog({ page, onClose }: InfoDialogProps) {
     >
       <StatusBadge tone="attention">Draft</StatusBadge>
       <div className="mt-3 space-y-3 text-ink-secondary">
-        {content?.paragraphs.map((paragraph) => (
+        {paragraphs?.map((paragraph) => (
           <p key={paragraph}>{paragraph}</p>
         ))}
       </div>
@@ -76,6 +83,41 @@ function PrivacyDetailsDialog({ apiBaseUrl, onClose }: { apiBaseUrl: string; onC
                   </p>
                 ),
               )}
+            </section>
+          ))}
+        </div>
+      ) : null}
+    </Dialog>
+  );
+}
+
+function TermsDialog({ load, onClose }: { load: () => Promise<Consent>; onClose: () => void }) {
+  const { state } = useAsync('terms:live', load);
+  const terms = state.status === 'loaded' ? state.data : null;
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+      title={terms?.title ?? 'Terms'}
+      description="The terms you agree to before a check starts."
+      footer={<Button onClick={onClose}>Close</Button>}
+    >
+      {state.status === 'loading' ? <p role="status">Loading the terms…</p> : null}
+      {state.status !== 'loading' && !terms ? (
+        <p role="alert">The terms could not be loaded. Please try again later.</p>
+      ) : null}
+      {terms ? (
+        <div className="space-y-4 text-ink-secondary">
+          {terms.sections.map((section) => (
+            <section key={section.heading}>
+              <h3 className="font-semibold text-ink">{section.heading}</h3>
+              {section.paragraphs.map((paragraph) => (
+                <p key={paragraph} className="mt-1">
+                  {paragraph}
+                </p>
+              ))}
             </section>
           ))}
         </div>

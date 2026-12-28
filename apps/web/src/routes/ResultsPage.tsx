@@ -377,7 +377,7 @@ function ResultBody({
             headingLevel="h3"
             eyebrow={
               <>
-                <StatusBadge tone="urgent">Urgent-state preview</StatusBadge>
+                <StatusBadge tone="urgent">{sample ? 'Urgent-state preview' : 'Urgent'}</StatusBadge>
                 <StatusBadge tone={urgency.tone}>{urgency.label}</StatusBadge>
                 {sample ? <SampleTag>Sample action text</SampleTag> : null}
               </>

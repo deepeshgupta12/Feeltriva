@@ -1060,3 +1060,56 @@ describe('sample labels only on sample content (M5.8d)', () => {
     await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(SAMPLE_LABEL));
   });
 });
+
+describe('no demonstration wording in live mode (BUG-078, milestone 5)', () => {
+  const DEMO_WORDING =
+    /design demo|Urgent-state preview|still a draft|demo shows a preview|No account is created|This demo|sample scenarios/i;
+
+  function live() {
+    const service = new MockAssessmentService({ latencyMs: 0 });
+    const services = createAppServices({ ...TEST_CONFIG, serviceMode: 'http' }, { assessment: service, mock: null });
+    return { service, services: services as ReturnType<typeof createTestServices> };
+  }
+
+  it('says nothing of a demo on the landing page, its footer and its information pages', async () => {
+    const { services } = live();
+    const { user } = renderApp('/', services);
+    await screen.findByRole('heading', { name: 'About your data' });
+    expect(document.body.textContent).not.toMatch(DEMO_WORDING);
+    await user.click(within(screen.getByRole('navigation', { name: 'Footer' })).getByRole('button', { name: 'About' }));
+    expect((await screen.findByRole('dialog')).textContent).not.toMatch(DEMO_WORDING);
+  });
+
+  it('says nothing of a demo on the privacy page', async () => {
+    renderApp('/settings/privacy', live().services);
+    await screen.findByRole('heading', { name: 'Privacy' });
+    expect(document.body.textContent).not.toMatch(DEMO_WORDING);
+  });
+
+  it('shows an urgent conversation without calling it a preview', async () => {
+    const { services, route } = await seedScenario('urgent');
+    const backend = new Proxy(services.mock, {
+      get(target, key) {
+        if (key === 'getRelease') return () => Promise.resolve({ sample: false });
+        const value = Reflect.get(target, key) as unknown;
+        return typeof value === 'function' ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      },
+    });
+    renderApp(route, { ...services, mock: null, assessment: backend } as never);
+    await screen.findByText(/This needs urgent attention/);
+    await waitFor(() => expect(screen.getByRole('main').textContent).not.toMatch(DEMO_WORDING));
+  });
+
+  it('gives a deletion receipt in the words of the approved privacy details', async () => {
+    const { service, services } = live();
+    const kept = await service.startSession({ consent_version: DEMO_CONSENT.version, saved: true });
+    await service.updateSession(kept.session_id, { title: 'A kept check' });
+    const { user } = renderApp('/history', services);
+    await user.click(await screen.findByRole('button', { name: /Delete: A kept check/ }));
+    await user.click(within(await screen.findByRole('alertdialog')).getByRole('button', { name: /Delete/ }));
+    expect(
+      await screen.findByText(/Copies of conversations in our backups are deleted when they are 30 days old/),
+    ).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(DEMO_WORDING);
+  });
+});

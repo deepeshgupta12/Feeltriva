@@ -217,7 +217,11 @@ export function PrivacyPage() {
         </SettingsSection>
 
         <SettingsSection id="export-heading" title="Export your information">
-          <p>Preview what an export would contain. The demo shows a preview only; it does not create or send a file.</p>
+          <p>
+            {mock
+              ? 'Preview what an export would contain. The demo shows a preview only; it does not create or send a file.'
+              : 'Preview what an export of this visit would contain. An export file is not available yet; nothing is downloaded or sent.'}
+          </p>
           <Button
             variant="secondary"
             size="sm"

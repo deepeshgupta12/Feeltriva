@@ -89,10 +89,16 @@ def test_a_concept_shown_like_one_already_recorded_is_not_asked_about():
     assert asked is not None and asked.feature_id == "x"
 
 
-def test_after_five_questions_only_safety_a_detail_question_or_a_change_at_the_top_continues():
-    """The owner's decision of 2026-12-24: the limit stays at ten, with a review after five. After five, the step that asks
-    the detail most tied leaders share stops; a safety question still comes first."""
-    from feeltriva_clinical.engine import REVIEW_AFTER, stop_reason
+def test_the_review_after_five_is_off_in_the_product_and_does_what_it_says_when_evaluated(monkeypatch):
+    """The review after five questions (the owner's decision of 2026-12-24) was switched off on 2026-12-28: it lost five
+    urgent handoffs found by ordinary questions 6 to 10. It stays for offline evaluation, where it does what it says: the step
+    that asks the detail most tied leaders share stops; a safety question still comes first."""
+    from feeltriva_clinical import engine
+    from feeltriva_clinical.engine import stop_reason
+
+    assert engine.REVIEW_AFTER is None  # the product: no review
+    monkeypatch.setattr(engine, "REVIEW_AFTER", 5)
+    REVIEW_AFTER = 5
 
     # Many conditions tied on "a" alone, each lacking its minimum: the "shared detail" step would go on asking.
     conditions = [_condition(f"C{i}", "a", f"x{i}", "s", n=3) for i in range(8)]
@@ -107,3 +113,19 @@ def test_after_five_questions_only_safety_a_detail_question_or_a_change_at_the_t
         action=RuleAction(type="escalate", urgency="emergency", text="Invented."), status="approved")  # fmt: skip
     with_rule = Bundle(conditions, bundle.questions, rules=[rule])
     assert next_question(with_rule, facts, asked=REVIEW_AFTER + 2).feature_id == "x1"  # type: ignore[arg-type,union-attr]
+
+
+def test_the_guarded_review_does_not_end_while_no_condition_meets_its_minimum(monkeypatch):
+    """The owner's proposal of 2026-12-28, for offline evaluation only: the review after five may not end the questions only
+    because no condition meets its minimum yet; the questions then go on as before the review."""
+    from feeltriva_clinical import engine
+
+    conditions = [_condition(f"C{i}", "a", f"x{i}", "s", n=3) for i in range(8)]
+    bundle = Bundle(conditions, [_ask("s"), *(_ask(f"x{i}") for i in range(8))])
+    facts = Facts({"a": "present"})
+    monkeypatch.setattr(engine, "REVIEW_AFTER", 5)
+    assert next_question(bundle, facts, asked=5) is None  # the plain review ends here: nothing meets its minimum
+    monkeypatch.setattr(engine, "REVIEW_GUARDED", True)
+    assert next_question(bundle, facts, asked=5) is not None  # the guarded one goes on
+    met = Facts({"a": "present", "s": "present", "x0": "present"})  # C0 meets its minimum: the review may end
+    assert engine.stop_reason(bundle, met, 5) in ("review after five: nothing useful left", "not stopped")

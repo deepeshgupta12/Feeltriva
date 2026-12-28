@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import type { DeletionReceipt } from '@/api/types';
+import { useServices } from '@/state/services';
 
 import { StatusPanel } from './StatusPanel';
 
@@ -15,6 +16,7 @@ interface DeletionReceiptPanelProps {
  * described as queued, never as complete, and no promise is made about backups.
  */
 export function DeletionReceiptPanel({ receipt, actions, headingLevel = 'h2' }: DeletionReceiptPanelProps) {
+  const { config } = useServices();
   const completed = receipt.status === 'deleted';
   return (
     <StatusPanel
@@ -33,8 +35,10 @@ export function DeletionReceiptPanel({ receipt, actions, headingLevel = 'h2' }: 
         Receipt: <code className="font-semibold text-ink">{receipt.receipt_id}</code>
       </p>
       <p className="text-sm">
-        Copies in backups may be kept for a limited period under the retention policy, which is still a draft. The
-        details have been removed from this device’s memory.
+        {config.serviceMode === 'http'
+          ? 'Copies of conversations in our backups are deleted when they are 30 days old.'
+          : 'Copies in backups may be kept for a limited period under the retention policy, which is still a draft.'}{' '}
+        The details have been removed from this device’s memory.
       </p>
     </StatusPanel>
   );
