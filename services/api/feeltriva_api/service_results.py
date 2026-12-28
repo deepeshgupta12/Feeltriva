@@ -27,7 +27,7 @@ from .conversations import (
     StoredSession,
 )
 from .errors import ApiError, not_found, stale_version
-from .service_core import ATTRIBUTES, CONTEXT, ProviderFailure
+from .service_core import ATTRIBUTES, CONTEXT, ProviderFailure, overshadowed
 from .service_screening import ScreeningOperations
 
 Seal = Callable[[dict[str, Any]], Replay]
@@ -301,6 +301,8 @@ class ResultOperations(ScreeningOperations):
         latest: StoredAssessment | None,
         incomplete: bool = False,
     ) -> str:
+        unshown = overshadowed(current)
+
         def describe(o: StoredObservation) -> str:
             feature = self._bundle.feature(o.feature_id) if o.feature_id else None
             name = feature.preferred_name if feature else "Unmatched detail"
@@ -308,7 +310,7 @@ class ResultOperations(ScreeningOperations):
             parts = [name]
             if phrase:
                 parts.append(f'(in your words: "{phrase}")')
-            mods = o.modifiers or {}
+            mods = {k: v for k, v in (o.modifiers or {}).items() if k not in unshown.get(o.observation_id, ())}
             parts += [f"{k}: {mods[k]}" for k in ("onset", "duration", "severity") if mods.get(k)]
             parts += [f"{k.replace('_', ' ')}: {mods[k]}" for k in ATTRIBUTES if mods.get(k)]
             if mods.get("said_when"):  # milestone 4C: in the person's own words

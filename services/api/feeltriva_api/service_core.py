@@ -188,7 +188,7 @@ class ServiceCore:
             same_expression(current),
         )
 
-    def _record(self, o: StoredObservation) -> sc.ObservationRecord:
+    def _record(self, o: StoredObservation, unshown: frozenset[str] = frozenset()) -> sc.ObservationRecord:
         mods = o.modifiers or {}
         item = self._bundle.feature(o.feature_id) if o.feature_id else None
         return sc.ObservationRecord(
@@ -201,8 +201,8 @@ class ServiceCore:
             **{name: mods.get(name) for name in ATTRIBUTES},
             display_name=item.preferred_name if item else None,
             value_label=self._in_words(o),
-            said_when=mods.get("said_when"),
-            said_how=mods.get("said_how"),
+            said_when=None if "said_when" in unshown else mods.get("said_when"),
+            said_how=None if "said_how" in unshown else mods.get("said_how"),
             confirmed=o.confirmed,
             supersedes=o.supersedes,
             observation_id=o.observation_id,
@@ -221,13 +221,14 @@ class ServiceCore:
 
     def _session_out(self, session: StoredSession, current: list[StoredObservation]) -> dict[str, Any]:
         demographics = sc.Demographics(**session.demographics) if session.demographics else None
+        unshown = overshadowed(current)
         return sc.dump(
             sc.SessionOut(
                 session_id=session.session_id,
                 observation_version=session.observation_version,
                 state=session.state,
                 expires_at=aware(session.expires_at),
-                observations=[self._record(o) for o in current],
+                observations=[self._record(o, unshown.get(o.observation_id, frozenset())) for o in current],
                 demographics=demographics,
                 # What the person agreed to when the session was started, and when (M3.16).
                 consent_version=session.consent_version,
@@ -310,4 +311,33 @@ def same_expression(current: list[StoredObservation]) -> dict[str, str]:
                   if f != feature and m == message and s <= start and end <= e and (e - s) > (end - start)]  # fmt: skip
         if around:
             out[feature] = max(around)[1]
+    return out
+
+
+def overshadowed(current: list[StoredObservation]) -> dict[Any, frozenset[str]]:
+    """The owner's audit of 2026-12-28: the words read for a concept ("for three days", "worse after eating") that are not
+    shown because another concept read from overlapping words of the same message now states that explicitly (a duration
+    or onset, a severity or an attribute the person gave). By observation; the words stay stored, nothing is copied from
+    one concept to another and nothing is merged. Concepts from words that do not overlap keep their own."""
+
+    def where(o: StoredObservation) -> tuple[Any, int, int] | None:
+        span = (o.modifiers or {}).get("span")
+        ok = o.message_id and isinstance(span, list) and len(span) == 2
+        return (o.message_id, int(span[0]), int(span[1])) if ok and span else None
+
+    out: dict[Any, frozenset[str]] = {}
+    for o in current:
+        here = where(o)
+        hidden: set[str] = set()
+        for other in current:
+            there = where(other) if other is not o and other.presence == "present" else None
+            if here is None or there is None or there[0] != here[0] or not (there[1] < here[2] and here[1] < there[2]):
+                continue
+            mods = other.modifiers or {}
+            if mods.get("onset") or mods.get("duration"):
+                hidden.add("said_when")
+            if any(mods.get(name) for name in ("severity", *ATTRIBUTES)):
+                hidden.add("said_how")
+        if hidden:
+            out[o.observation_id] = frozenset(hidden)
     return out
