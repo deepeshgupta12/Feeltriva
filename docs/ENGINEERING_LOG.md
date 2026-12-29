@@ -12195,6 +12195,9 @@ lacked the `kind` its reading measure reads: the full suites caught it; fixed. (
 twice (it would never match): fixed before any figure was kept. (6) The local stand-in does not read "pain in the lower
 belly": the demonstration used "lower abdominal pain" (a limit of the stand-in, not of the product's reader).
 
+**Commits.** `6803191` (the MedlinePlus review), `ec7a695` (handoffs pinned, sensitivity groups), `f4a4036` (intimate
+questions, relevance measures, demonstration), `8fef595` (records).
+
 **Not done.** The owner's `test_feeltriva_e209.py` was not on this machine (tests written for each scenario instead); fewer
 premature stops and better capture were not reached (they need better reading; the real model unmeasured); the two word lists
 and the yellow-eyes pair wait for a reviewer.
