@@ -74,3 +74,49 @@ def test_the_review_sheet_is_written_outside_the_database(tmp_path):
 def test_a_summary_that_opens_with_a_heading_still_gives_its_first_paragraph(tmp_path):
     proposals = {p["Condition ID"]: p for p in prepare(ROWS, _file(tmp_path))}
     assert proposals["dis_a"]["Proposed description"] == "An invented opening under a heading."
+
+
+LISTED = """<?xml version="1.0"?><health-topics date="2026-12-19">
+<health-topic title="Invented Pain" url="https://medlineplus.gov/inventedpain.html" language="English">
+<full-summary>&lt;p&gt;Invented pain can cause:&lt;/p&gt;&lt;ul&gt;&lt;li&gt;An invented ache&lt;/li&gt;&lt;li&gt;An invented sting&lt;/li&gt;&lt;/ul&gt;&lt;p&gt;Invented pain is a made-up condition.&lt;/p&gt;</full-summary>
+</health-topic></health-topics>"""
+
+
+def _listed(tmp_path: Path) -> Path:
+    path = tmp_path / "mplus_topics_compressed_2026-12-19.zip"
+    with zipfile.ZipFile(path, "w") as z:
+        z.writestr("mplus_topics.xml", LISTED)
+    return path
+
+
+def test_the_review_chooses_a_text_only_from_the_file_and_everything_stays_pending(tmp_path):
+    """E208: the owner's review of 2026-12-29 merged into the sheet. A later passage it points to is used only when that
+    block of the file says the same words; an opening that ends in a colon is given its list; a held row gets no text;
+    every row stays pending. Nothing is reworded."""
+    from feeltriva_ingestion.medlineplus_descriptions import apply_review
+
+    path = _listed(tmp_path)
+    rows = [{"Condition ID": "dis_p", "Condition": "invented pain", "Other names": "", "Names in the sources": "",
+             "Possible explanation": "yes", "Why not": ""}]  # fmt: skip
+    (proposal,) = prepare(rows, path)
+    assert proposal["Proposed description"] == "Invented pain can cause:"
+
+    def reviewed(**review):
+        base = {"code": "M1", "condition_id": "dis_p", "action": "Edit", "topic_fit": "Direct", "reason": "Why.",
+                "flags": ["Missing list"], "next_block": None, "passage_to_check": ""}  # fmt: skip
+        (row,) = apply_review([dict(proposal)], [base | review], path)
+        return row
+
+    edit = reviewed()
+    assert edit["Text for review"] == "Invented pain can cause:\n- An invented ache\n- An invented sting"
+    assert edit["Status"] == "pending" and edit["Review action"] == "Edit" and edit["Review code"] == "M1"
+    later = reviewed(
+        action="Reselect", flags=[], next_block=4, passage_to_check="Invented pain is a made-up condition."
+    )
+    assert (
+        later["Text for review"] == "Invented pain is a made-up condition." and "block 4" in later["Text: how chosen"]
+    )
+    wrong = reviewed(action="Reselect", flags=[], next_block=4, passage_to_check="Words the file does not hold.")
+    assert wrong["Text for review"] == edit["Text for review"] and "differs" in wrong["Text: how chosen"]
+    held = reviewed(action="Hold", flags=[])
+    assert held["Text for review"] == "" and held["Status"] == "pending"

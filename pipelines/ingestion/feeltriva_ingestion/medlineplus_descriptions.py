@@ -7,7 +7,7 @@ One topic: the opening paragraph of its summary is proposed, with the topic, its
 MedlinePlus's attribution. Several topics: no text is chosen; the topics are listed for the reviewer. None: no row. Every
 row is pending: whether the match is right and whether the text is fit to show a person are a reviewer's to say.
 
-    uv run python -m feeltriva_ingestion.medlineplus_descriptions [--audit PATH] [--out PATH]
+    uv run python -m feeltriva_ingestion.medlineplus_descriptions [--audit PATH] [--out PATH] [--review PATH]
 
 The rows hold MedlinePlus's text and are written outside Git (`data/derived/medlineplus/descriptions/`).
 """
@@ -17,11 +17,12 @@ from __future__ import annotations
 import argparse
 import csv
 import hashlib
+import json
 from collections import Counter
 from pathlib import Path
 from typing import Any
 
-from .medlineplus_evidence import ATTRIBUTION, CACHE, Topic, names_of, read_topics
+from .medlineplus_evidence import ATTRIBUTION, CACHE, Sentence, Topic, names_of, read_topics
 
 AUDIT = CACHE.parents[0] / "coverage_audit" / "conditions.csv"
 OUT = CACHE / "descriptions" / "proposals.csv"
@@ -72,12 +73,17 @@ def main() -> int:
         "--audit", type=Path, default=AUDIT, help="the coverage audit's rows (feeltriva_api.coverage_audit)"
     )
     parser.add_argument("--out", type=Path, default=OUT)
+    parser.add_argument("--review", type=Path, help="the owner's source review (JSON) to merge into the sheet (E208)")
     args = parser.parse_args()
     files = sorted(CACHE.glob("mplus_topics_compressed_*.zip"))
     if not files or not args.audit.exists():
         raise SystemExit("needs the MedlinePlus file in data/derived/medlineplus/ and the coverage audit's rows")
     conditions = list(csv.DictReader(args.audit.open(encoding="utf-8-sig")))
     rows = prepare(conditions, files[-1])
+    if args.review:
+        rows = apply_review(rows, json.loads(args.review.read_text(encoding="utf-8"))["rows"], files[-1])
+        print("review merged:", dict(Counter(r.get("Review action", "not reviewed") for r in rows)),
+              "how chosen:", dict(Counter(r.get("Text: how chosen", "").split(":")[0] for r in rows)))  # fmt: skip
     write(rows, args.out)
     count = Counter((r["Why not shown"] or "shown now", " | " not in r["Topic"]) for r in rows)
     print(f"{files[-1].name}: {len(rows)} of {len(conditions)} conditions match a topic by one of their names")
@@ -87,6 +93,62 @@ def main() -> int:
         )
     print(f"written to {args.out}: every row pending; nothing approved, stored, served or sent")
     return 0
+
+
+def _blocks(topic: Topic) -> dict[int, list[Sentence]]:
+    """The summary's paragraphs and list items by number (from 1, headings not counted), as the owner's review counts them."""
+    blocks: dict[int, list[Sentence]] = {}
+    for sentence in topic.sentences:
+        blocks.setdefault(sentence.paragraph, []).append(sentence)
+    return blocks
+
+
+def _with_list(blocks: dict[int, list[Sentence]], number: int) -> str:
+    """A block in the file's words; when it ends in a colon, followed by the list it leads into."""
+    text = " ".join(s.text for s in blocks[number])
+    if text.endswith(":"):
+        items = [n for n in blocks if n > number and blocks[n][0].lead == blocks[number][-1].text]
+        text += "".join("\n- " + " ".join(s.text for s in blocks[n]) for n in items)
+    return text
+
+
+def apply_review(rows: list[dict[str, str]], review: list[dict[str, Any]], path: Path) -> list[dict[str, str]]:
+    """E208: the owner's AI-assisted source review of 2026-12-29 merged into the sheet, each row still pending. The text
+    put to the reviewer is the file's own words: a later passage the review points to, when that block of the file says
+    the same words; otherwise the opening, given the list it leads into when it ends in a colon; none for a held row."""
+    _, topics = read_topics(path)
+    by_title = {t.title: t for t in topics}
+    of = {r["condition_id"]: r for r in review if r["code"].startswith("M")}
+    out = []
+    for row in rows:
+        found, topic = of.get(row["Condition ID"]), by_title.get(row["Topic"])
+        if found is None or topic is None:
+            out.append(row)
+            continue
+        blocks = _blocks(topic)
+        opening = (
+            min(n for n, b in blocks.items() if not b[0].section)
+            if any(not b[0].section for b in blocks.values())
+            else min(blocks)
+        )
+        text, how = _with_list(blocks, opening), "the opening, in the file's words"
+        pointer = found.get("next_block")
+        if found["action"] == "Hold":
+            text, how = "", "held by the review: no text until its question is settled"
+        elif pointer:
+            words = " ".join(" ".join(s.text for s in blocks.get(pointer, [])).split())
+            if words and words == " ".join(found["passage_to_check"].split()):
+                text, how = (
+                    _with_list(blocks, pointer),
+                    f"block {pointer} the review points to, the same words as the file",
+                )
+            else:
+                how = f"the opening: block {pointer} the review points to differs from the file"
+        out.append({**row, "Review code": found["code"], "Review action": found["action"],
+                    "Topic fit": found["topic_fit"], "Review reason": found["reason"],
+                    "Review flags": " | ".join(found["flags"]), "Text for review": text, "Text: how chosen": how,
+                    "Status": "pending"})  # fmt: skip
+    return out
 
 
 if __name__ == "__main__":
