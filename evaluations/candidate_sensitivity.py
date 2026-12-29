@@ -93,8 +93,21 @@ def report(result: dict[str, Any], bundle: Any) -> str:
     names = {c.disease_id: c.name for c in bundle.candidates}
     deps = result["dependencies"]
     depending = sorted({d["case_id"] for d in deps})
-    own = sum(d["removed"] == d["case_condition"] for d in deps)
-    fragile = sorted(c for c in depending if sum(d["case_id"] == c for d in deps) >= 3)
+    pairs = {c: [d for d in deps if d["case_id"] == c] for c in depending}
+    fragile = sorted(c for c, ds in pairs.items() if len(ds) >= 3)
+    single = [ds[0] for c, ds in pairs.items() if c not in fragile]
+    own = sum(d["removed"] == d["case_condition"] for d in single)
+    others = sorted(
+        f"{names.get(d['removed'], d['removed'])} (the person has {names.get(d['case_condition'], d['case_condition'])})"
+        for d in single
+        if d["removed"] != d["case_condition"]
+    )
+    many = "; ".join(
+        f"{c}: any one of {len(pairs[c])}, the person's own condition among them"
+        if any(d["removed"] == d["case_condition"] for d in pairs[c])
+        else f"{c}: any one of {len(pairs[c])}, the person's own condition not among them"
+        for c in fragile
+    )
     lines = [
         "# Urgent outcomes that depend on one condition (E209)",
         "",
@@ -107,12 +120,14 @@ def report(result: dict[str, Any], bundle: Any) -> str:
         f"taken out ({len(deps)} condition and consultation pairs).** Taking a condition off what is shown no longer "
         "changes the questions (E209); these dependencies are on the conditions' links, which choose the questions.",
         "",
-        f"Two kinds, to be read apart. In {own} pairs the condition taken out is the synthetic person's own condition: the "
-        "warning sign is one of its details, and once the bundle no longer knows that condition nothing else asks for "
-        f"the sign after what was said. In {len(fragile)} consultation(s) ({', '.join(fragile) or 'none'}) taking out "
-        "any one of three or more other conditions loses the outcome: the sign is asked because it is the detail most of "
-        "the leading conditions share, so with one of them gone another detail is chosen at that step and the sign is "
-        "never asked. That is a fragility of the order of the questions, not a link of the sign to those conditions.",
+        f"Three kinds, read apart (corrected after the owner's audit of `cc8b383`). (1) {own} consultation(s) depend on one "
+        "condition only, the synthetic person's own: the warning sign is one of its details, and once the bundle no "
+        "longer knows that condition nothing else asks for the sign after what was said. (2) "
+        f"{len(others)} consultation(s) depend on one condition only, not the person's own: {', '.join(others) or 'none'}. "
+        f"(3) {len(fragile)} consultation(s) lose the outcome when any one of several conditions is taken out ({many or 'none'}): "
+        "the sign is asked because it is the detail most of the leading conditions share, so with one of them gone another "
+        "detail is chosen at that step and the sign is never asked. That is a fragility of the order of the questions, "
+        "not a link of the sign to each of those conditions.",
         "",
         "| Consultation | What the person said | Outcome | Without | The person's own condition | Becomes | "
         "Warning sign found by |",

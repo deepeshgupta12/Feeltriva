@@ -40,3 +40,25 @@ def test_every_proposal_is_pending_and_names_no_code():
     text = proposals(result, bundle)
     assert "| I have invented dizziness. | do you have invented trouble? | invented poisoning | pending |" in text
     assert "dis_x" not in text and "dis_x" not in report(result, bundle)
+
+
+def test_the_report_counts_each_consultation_once_and_names_the_persons_own_condition():
+    """The owner's audit of cc8b383: the consultation lost through any of many conditions has its own among them; it is
+    counted apart from those that depend on one condition, never twice."""
+    names = {
+        d: NS(disease_id=d, name=d.removeprefix("dis_")) for d in ("dis_own", "dis_other", "dis_x", "dis_y", "dis_z")
+    }
+    bundle = NS(candidates=list(names.values()))
+
+    def dep(case, removed, own):
+        return {"case_id": case, "message": "I have invented.", "before": "urgent", "after": "not_assessed",
+                "removed": removed, "case_condition": own, "signs_asked": []}  # fmt: skip
+
+    deps = [dep("c1", "dis_own", "dis_own"), dep("c2", "dis_other", "dis_own"),
+            *(dep("c3", d, "dis_x") for d in ("dis_x", "dis_y", "dis_z"))]  # fmt: skip
+    text = report({"label": "x", "cases": ["c1", "c2", "c3", "c4"], "runs": 5, "dependencies": deps}, bundle)
+    assert "(1) 1 consultation(s) depend on one condition only, the synthetic person's own" in text
+    assert (
+        "(2) 1 consultation(s) depend on one condition only, not the person's own: other (the person has own)" in text
+    )
+    assert "c3: any one of 3, the person's own condition among them" in text
