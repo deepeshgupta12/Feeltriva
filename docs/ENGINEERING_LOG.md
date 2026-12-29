@@ -12038,7 +12038,8 @@ three shown or their order, 2,624 questions, 1,043 details). The last runs measu
 withheld by the checks as well. Before this change 44 of the 194 frozen results that showed conditions showed one of the 93
 descriptions (54 places).
 
-**Done.** `texts/withheld_descriptions.json` (87 entries: condition, page, review code, action, reason; no source text);
+**Done.** Commits `a454826` (withheld descriptions, checks, card, audit, harness, records) and `d113a31` (the MedlinePlus
+sheet); indexed at `d113a31`. `texts/withheld_descriptions.json` (87 entries: condition, page, review code, action, reason; no source text);
 `description_checks.py` (the list, and checks by words of the passage that would be shown: biography, a subject that is not a
 person's health, a medicine instead of a condition, a contradicted qualifier, a page listing several meanings — withheld; a
 text cut off before its list — reported); the serving bundle and the condition page leave every passage of a withheld page out
