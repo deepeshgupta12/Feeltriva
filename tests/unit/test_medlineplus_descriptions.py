@@ -5,10 +5,12 @@ the database; nothing is sent. Invented topics only."""
 from __future__ import annotations
 
 import csv
+import os
 import zipfile
 from pathlib import Path
 
-from feeltriva_ingestion.medlineplus_descriptions import prepare, write
+import pytest
+from feeltriva_ingestion.medlineplus_descriptions import keep_history, prepare, write
 
 XML = """<?xml version="1.0"?><health-topics date="2026-12-19">
 <health-topic title="Glaucoma" url="https://medlineplus.gov/glaucoma.html" language="English">
@@ -120,3 +122,43 @@ def test_the_review_chooses_a_text_only_from_the_file_and_everything_stays_pendi
     assert wrong["Text for review"] == edit["Text for review"] and "differs" in wrong["Text: how chosen"]
     held = reviewed(action="Hold", flags=[])
     assert held["Text for review"] == "" and held["Status"] == "pending"
+
+
+# The owner's audit of 006e065 (P1): a sheet already there, enriched by the review or filled in by a person, is never
+# written over without a word; a new version keeps the old one in history, read-only.
+
+
+def _sheet(tmp_path, **extra):
+    out = tmp_path / "descriptions" / "proposals.csv"
+    write([{"Condition ID": "dis_g", "Reviewer": "", **extra}], out)
+    return out
+
+
+def test_a_sheet_already_there_is_not_written_over_without_a_new_version(tmp_path):
+    out = _sheet(tmp_path)
+    before = out.read_bytes()
+    with pytest.raises(SystemExit, match="--new-version"):
+        keep_history(out, None, merging=False)
+    assert out.read_bytes() == before
+
+
+def test_a_sheet_with_the_review_merged_is_not_replaced_by_one_without_it(tmp_path):
+    out = _sheet(tmp_path, **{"Review action": "Edit"})
+    with pytest.raises(SystemExit, match="--review"):
+        keep_history(out, "v2", merging=False)
+    assert keep_history(out, "v2", merging=True) is not None
+
+
+def test_a_new_version_keeps_the_old_sheet_in_history_read_only_and_refuses_a_label_twice(tmp_path):
+    out = _sheet(tmp_path, **{"Reviewer": "a reviewer"})
+    before = out.read_bytes()
+    kept = keep_history(out, "2026-12-29", merging=False)
+    assert kept == out.parent / "history" / "proposals.2026-12-29.csv" and kept.read_bytes() == before
+    assert not os.access(kept, os.W_OK) and not out.exists()
+    _sheet(tmp_path)
+    with pytest.raises(SystemExit, match="already in history"):
+        keep_history(out, "2026-12-29", merging=False)
+
+
+def test_the_first_sheet_needs_no_version(tmp_path):
+    assert keep_history(tmp_path / "proposals.csv", None, merging=False) is None

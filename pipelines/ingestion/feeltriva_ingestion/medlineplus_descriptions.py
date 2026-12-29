@@ -8,6 +8,7 @@ MedlinePlus's attribution. Several topics: no text is chosen; the topics are lis
 row is pending: whether the match is right and whether the text is fit to show a person are a reviewer's to say.
 
     uv run python -m feeltriva_ingestion.medlineplus_descriptions [--audit PATH] [--out PATH] [--review PATH]
+        [--new-version LABEL]
 
 The rows hold MedlinePlus's text and are written outside Git (`data/derived/medlineplus/descriptions/`).
 """
@@ -74,6 +75,7 @@ def main() -> int:
     )
     parser.add_argument("--out", type=Path, default=OUT)
     parser.add_argument("--review", type=Path, help="the owner's source review (JSON) to merge into the sheet (E208)")
+    parser.add_argument("--new-version", metavar="LABEL", help="write over a sheet already there, kept in history/")
     args = parser.parse_args()
     files = sorted(CACHE.glob("mplus_topics_compressed_*.zip"))
     if not files or not args.audit.exists():
@@ -84,7 +86,10 @@ def main() -> int:
         rows = apply_review(rows, json.loads(args.review.read_text(encoding="utf-8"))["rows"], files[-1])
         print("review merged:", dict(Counter(r.get("Review action", "not reviewed") for r in rows)),
               "how chosen:", dict(Counter(r.get("Text: how chosen", "").split(":")[0] for r in rows)))  # fmt: skip
+    kept = keep_history(args.out, args.new_version, merging=args.review is not None)
     write(rows, args.out)
+    if kept:
+        print(f"the previous sheet is kept, read-only, at {kept}")
     count = Counter((r["Why not shown"] or "shown now", " | " not in r["Topic"]) for r in rows)
     print(f"{files[-1].name}: {len(rows)} of {len(conditions)} conditions match a topic by one of their names")
     for group, n in sorted(Counter(r.get("Why not") or "shown now" for r in conditions).items()):
@@ -149,6 +154,29 @@ def apply_review(rows: list[dict[str, str]], review: list[dict[str, Any]], path:
                     "Review flags": " | ".join(found["flags"]), "Text for review": text, "Text: how chosen": how,
                     "Status": "pending"})  # fmt: skip
     return out
+
+
+def keep_history(out: Path, version: str | None, merging: bool) -> Path | None:
+    """The owner's audit of 006e065: a sheet already there is written over only for a new version named outright, and is
+    then kept, read-only, in history/ beside it; a sheet holding the merged review is not replaced by one without it. The
+    path the old sheet was kept at, or None when there was none."""
+    if not out.exists():
+        return None
+    if version is None:
+        raise SystemExit(f"{out} is already there (a person's work may be in it): give --new-version LABEL to write a new "
+                         "one; the old one is kept in history/")  # fmt: skip
+    with out.open(encoding="utf-8-sig") as f:
+        if "Review action" in (csv.DictReader(f).fieldnames or []) and not merging:
+            raise SystemExit(
+                f"{out} holds the merged source review: write the new version with --review, or it is lost"
+            )
+    kept = out.parent / "history" / f"{out.stem}.{version}{out.suffix}"
+    if kept.exists():
+        raise SystemExit(f"{kept.name} is already in history: choose another --new-version")
+    kept.parent.mkdir(exist_ok=True)
+    out.rename(kept)
+    kept.chmod(0o444)
+    return kept
 
 
 if __name__ == "__main__":
