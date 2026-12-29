@@ -5,12 +5,13 @@ the database; nothing is sent. Invented topics only."""
 from __future__ import annotations
 
 import csv
+import hashlib
 import os
 import zipfile
 from pathlib import Path
 
 import pytest
-from feeltriva_ingestion.medlineplus_descriptions import keep_history, prepare, write
+from feeltriva_ingestion.medlineplus_descriptions import check_review, keep_history, prepare, replace_sheet, write
 
 XML = """<?xml version="1.0"?><health-topics date="2026-12-19">
 <health-topic title="Glaucoma" url="https://medlineplus.gov/glaucoma.html" language="English">
@@ -154,11 +155,95 @@ def test_a_new_version_keeps_the_old_sheet_in_history_read_only_and_refuses_a_la
     before = out.read_bytes()
     kept = keep_history(out, "2026-12-29", merging=False)
     assert kept == out.parent / "history" / "proposals.2026-12-29.csv" and kept.read_bytes() == before
-    assert not os.access(kept, os.W_OK) and not out.exists()
-    _sheet(tmp_path)
+    assert not os.access(kept, os.W_OK) and out.read_bytes() == before  # copied: the active sheet is never missing
+    assert (kept.parent / (kept.name + ".sha256")).read_text().split()[0] == hashlib.sha256(before).hexdigest()
     with pytest.raises(SystemExit, match="already in history"):
         keep_history(out, "2026-12-29", merging=False)
 
 
 def test_the_first_sheet_needs_no_version(tmp_path):
     assert keep_history(tmp_path / "proposals.csv", None, merging=False) is None
+
+
+# The owner's audit of cc8b383 (P0): a review is checked whole before any file is changed, and the sheet is replaced in one
+# step from a complete, checked file. Invented rows only.
+
+SHEET = [{"Condition ID": f"dis_{n}", "Topic": f"Topic {n}", "Topic page": f"https://example.org/{n}"} for n in "abc"]
+
+
+def _review(*actions):
+    return [{"code": f"M00{i}", "condition_id": f"dis_{n}", "source": f"Topic {n}", "url": f"https://example.org/{n}",
+             "action": a} for i, (n, a) in enumerate(zip("abc", actions, strict=False), 1)]  # fmt: skip
+
+
+def _decided(*actions):
+    return [{**row, "Review action": a} for row, a in zip(SHEET, actions, strict=True)]
+
+
+def test_a_whole_review_that_keeps_every_decision_passes():
+    check_review(SHEET, _review("Edit", "Hold", "Candidate"), _decided("Edit", "Hold", "Candidate"))
+
+
+@pytest.mark.parametrize(
+    ("review", "found"),
+    [
+        ([], "no MedlinePlus rows"),
+        (_review("Edit", "Hold")[1:], "no decision for: dis_a"),  # the first row missing
+        (_review("Edit", "Candidate", "Candidate"), None),  # the Hold changed by the reviewer: allowed
+        ([*_review("Edit", "Hold", "Candidate"), {**_review("Reselect")[0]}], "twice: dis_a"),
+        ([{**_review("Edit")[0], "condition_id": "dis_x"}, *_review("Edit", "Hold", "Candidate")[1:]], "not on the sheet: dis_x"),
+        ([{**_review("Edit")[0], "url": "https://example.org/other"}, *_review("Edit", "Hold", "Candidate")[1:]],
+         "another topic than the sheet: dis_a"),
+        ([{**_review("Edit")[0], "code": "M1"}, *_review("Edit", "Hold", "Candidate")[1:]], "not a MedlinePlus code: M1"),
+        ([{**_review("Edit")[0], "action": "Approve"}, *_review("Edit", "Hold", "Candidate")[1:]], "unknown action: Approve"),
+    ],
+)  # fmt: skip
+def test_an_empty_incomplete_duplicate_or_mismatched_review_is_refused(review, found):
+    previous = _decided("Edit", "Hold", "Candidate")
+    if found is None:
+        check_review(SHEET, review, previous)
+        return
+    with pytest.raises(SystemExit, match=found):
+        check_review(SHEET, review, previous)
+
+
+def test_a_review_without_the_holds_of_the_sheet_is_refused():
+    review = [r for r in _review("Edit", "Hold", "Candidate") if r["action"] != "Hold"]
+    with pytest.raises(SystemExit, match="no decision for: dis_b"):
+        check_review(SHEET, review, _decided("Edit", "Hold", "Candidate"))
+
+
+def test_the_sheet_is_replaced_in_one_step_and_the_old_one_kept_with_its_checksum(tmp_path):
+    out = tmp_path / "descriptions" / "proposals.csv"
+    write(SHEET, out)  # a sheet without the review
+    before = out.read_bytes()
+    rows = [dict(SHEET[0]), *_decided("Edit", "Hold", "Candidate")[1:]]  # the first row without review columns
+    kept = replace_sheet(rows, out, "v2", merging=False, reviewed=False)
+    assert kept is not None and kept.read_bytes() == before
+    assert (kept.parent / (kept.name + ".sha256")).read_text().split()[0] == hashlib.sha256(before).hexdigest()
+    written = list(csv.DictReader(out.open(encoding="utf-8-sig")))
+    assert [r["Condition ID"] for r in written] == ["dis_a", "dis_b", "dis_c"] and "Review action" in written[0]
+    assert sorted(p.name for p in out.parent.iterdir()) == ["history", "proposals.csv"]  # no temporary file left
+
+
+def test_an_interrupted_write_leaves_the_active_sheet_and_history_as_they_were(tmp_path, monkeypatch):
+    out = tmp_path / "descriptions" / "proposals.csv"
+    write(_decided("Edit", "Hold", "Candidate"), out)
+    before = out.read_bytes()
+
+    def broken(self, rows):
+        raise OSError("the disk is full (invented)")
+
+    monkeypatch.setattr(csv.DictWriter, "writerows", broken)
+    with pytest.raises(OSError):
+        replace_sheet(_decided("Edit", "Hold", "Candidate"), out, "v2", merging=True, reviewed=True)
+    assert out.read_bytes() == before
+    assert sorted(p.name for p in out.parent.iterdir()) == ["proposals.csv"]
+
+
+def test_a_merged_sheet_missing_a_decision_is_not_put_in_place(tmp_path):
+    out = tmp_path / "descriptions" / "proposals.csv"
+    rows = [dict(SHEET[0]), *_decided("Edit", "Hold", "Candidate")[1:]]
+    with pytest.raises(SystemExit, match="without a review decision: dis_a"):
+        replace_sheet(rows, out, None, merging=True, reviewed=True)
+    assert not out.exists()
