@@ -171,3 +171,17 @@ def test_a_different_bundle_is_refused_unless_declared_but_other_cases_never():
     after["frozen"]["cases_sha256"] = "other cases"
     with pytest.raises(SystemExit):
         compare(before, after, allow={"bundle_sha256", "cases_sha256"})
+
+
+def test_the_cases_of_a_kept_run_are_run_again_only_when_they_match_their_checksum(tmp_path):
+    """E208: a bundle with fewer conditions would draw other cases; the cases saved in a kept run are run again instead,
+    so that the comparison stays on the same frozen population. Saved cases that do not match their checksum are refused."""
+    from evaluations.consultation_pairs import kept_cases
+
+    run = copy.deepcopy(_run(["routine", "urgent", "emergency"]))  # CASES is shared with the other tests
+    (tmp_path / "kept.json").write_text(json.dumps(run), encoding="utf-8")
+    assert kept_cases(tmp_path, "kept") == run["cases"]
+    run["cases"][0]["messages"] = ["Something else."]
+    (tmp_path / "kept.json").write_text(json.dumps(run), encoding="utf-8")
+    with pytest.raises(SystemExit, match="checksum"):
+        kept_cases(tmp_path, "kept")

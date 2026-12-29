@@ -9,6 +9,7 @@ from __future__ import annotations
 import uuid
 
 import pytest
+from feeltriva_api import description_checks
 from feeltriva_api.models import Statement, StatementSource
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
@@ -74,7 +75,7 @@ def _shown(db, tag: str) -> dict[str, list[str]]:
 
 
 def test_the_views_hold_only_what_is_published_and_a_withdrawal_takes_effect_at_once(
-    client, api: Api, reviewer: Api, tag, db, owner_db
+    client, api: Api, reviewer: Api, tag, db, owner_db, monkeypatch
 ):
     kept, alias = f"dis_{tag}_kept", f"dis_{tag}_alias"
     nothing = {"catalog": [], "statements": [], "care": [], "edges": []}
@@ -135,6 +136,13 @@ def test_the_views_hold_only_what_is_published_and_a_withdrawal_takes_effect_at_
     assert served["name"] == f"Pretend ache {tag}"  # milestone 5: as a person reads it; the stored name is unchanged
     assert condition(alias).json()["disease_id"] == kept
     assert condition(f"dis_{tag}_other").status_code == 404  # a label that is not approved
+    # E208: a page withheld for this condition is shown by none of its passages (a and b both cite it).
+    with monkeypatch.context() as patched:
+        patched.setattr(
+            description_checks, "withheld_sources", lambda: {kept: frozenset({"https://example.org/sample"})}
+        )
+        assert condition().json()["statements"] == []
+    assert [entry["statement_id"] for entry in condition().json()["statements"]] == [f"st_{tag}_b"]
 
     # Each withdrawal takes effect at once, without a new release, and is undone by restoring the approval.
     decide("statement", f"st_{tag}_a", "retired")

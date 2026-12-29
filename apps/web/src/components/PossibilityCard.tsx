@@ -72,7 +72,15 @@ export function PossibilityCard({ view, onViewEvidence, stale = false, closest =
             <p className="mt-1 text-sm text-ink-secondary">No source was named for this description.</p>
           )}
         </section>
-      ) : null}
+      ) : (
+        // E208: a description withheld after the owner's source review is sent as none.
+        <section className="mt-3" aria-labelledby={`about-${candidate.disease_id}`}>
+          <h4 id={`about-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">
+            About this condition
+          </h4>
+          <p className="mt-1 text-ink-secondary">No reliable description of this condition is available yet.</p>
+        </section>
+      )}
       {generated ? (
         <section className="mt-3" aria-labelledby={`why-${candidate.disease_id}`}>
           <h4 id={`why-${candidate.disease_id}`} className="font-display text-base font-bold text-ink">

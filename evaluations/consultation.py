@@ -36,7 +36,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from evaluations.consultation_pairs import case_id, code_sha256, paired_main, same_code
+from evaluations.consultation_pairs import case_id, code_sha256, kept_cases, paired_main, same_code
 from evaluations.consultation_report import markdown, summarise
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -330,7 +330,9 @@ def _classifier(path: Path) -> Any:
     return _CLASSIFIER[0]
 
 
-def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
+def evaluate(
+    bundle: Any, strategy: str, integration: bool, frozen_cases: list[dict[str, Any]] | None = None
+) -> dict[str, Any]:
     from feeltriva_api.concept_audit import audit
     from feeltriva_clinical import engine
 
@@ -346,7 +348,10 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
     settings, _db, container = stack(bundle)
     started = code_sha256()  # the owner's audit of 2026-12-28: a run whose code changes while it runs is not kept
     results = []
-    for case in cases(bundle):
+    population = (
+        frozen_cases if frozen_cases is not None else cases(bundle)
+    )  # E208: --cases-from runs a kept run's cases
+    for case in population:
         model: Any = (
             Reader(bundle) if case.get("model", "available") == "available" else Counting(MODELS[case["model"]])
         )
@@ -355,7 +360,7 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
         results.append({**journey(http, case, bundle, groups, model, integration), "case_id": case_id(case)})
     frozen = {
         "bundle_sha256": hashlib.sha256(SERVING.read_bytes()).hexdigest(),
-        "cases_sha256": hashlib.sha256(json.dumps(cases(bundle), sort_keys=True).encode()).hexdigest(),
+        "cases_sha256": hashlib.sha256(json.dumps(population, sort_keys=True).encode()).hexdigest(),
         "classifier_sha256": hashlib.sha256(CLASSIFIER[0].read_bytes()).hexdigest() if integration and CLASSIFIER else None,
         "mapping_sha256": _MAPPING[0] if integration and _MAPPING else None,
         "code_sha256": same_code(started),
@@ -363,7 +368,7 @@ def evaluate(bundle: Any, strategy: str, integration: bool) -> dict[str, Any]:
                    "MAX_FOLLOW_UPS": engine.MAX_FOLLOW_UPS, "SEED": SEED, "CONDITIONS": CONDITIONS},
     }  # fmt: skip
     return {"bundle": bundle.bundle_id, "seed": SEED, "strategy": strategy, "integration": integration,
-            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "frozen": frozen, "cases": cases(bundle),
+            "classifier": bool(integration and _CLASSIFIER and _CLASSIFIER[0]), "frozen": frozen, "cases": population,
             "results": results}  # fmt: skip
 
 
@@ -394,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--integration", action="store_true", help="the result as the product builds it (offline)")
     parser.add_argument("--classifier", type=Path, help="with --integration: the classifier file to order ties with")
+    parser.add_argument("--cases-from", metavar="LABEL", help="run the frozen cases saved in this kept run (E208)")
     parser.add_argument("--report", type=Path, help="write the comparison of every label kept so far")
     args = parser.parse_args(argv)
     if not SERVING.exists():
@@ -407,7 +413,8 @@ def main(argv: list[str] | None = None) -> int:
     started = time.monotonic()
     if args.classifier:
         CLASSIFIER.append(args.classifier)
-    evaluation = evaluate(_bundle(), args.strategy, args.integration)
+    frozen_cases = kept_cases(OUT, args.cases_from) if args.cases_from else None
+    evaluation = evaluate(_bundle(), args.strategy, args.integration, frozen_cases)
     OUT.mkdir(parents=True, exist_ok=True)
     summary = summarise(evaluation["results"])
     meta = {k: evaluation[k] for k in ("strategy", "integration", "classifier")}

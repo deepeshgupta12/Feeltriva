@@ -114,7 +114,7 @@ class ResultOperations(ScreeningOperations):
                             disease_id=match.disease_id,
                             name=match.name,
                             explanation=match.explanation,
-                            description=match.explanation,
+                            description=match.explanation or None,  # E208: none when its description is withheld
                             description_evidence_id=described.get(match.disease_id),
                             evidence_ids=list(match.evidence_ids),
                             supporting_observation_ids=[

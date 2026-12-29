@@ -173,3 +173,13 @@ def code_sha256() -> str:
     for path in sorted(p for part in CODE for p in (ROOT / part).rglob("*.py")):
         digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes())
     return digest.hexdigest()
+
+
+def kept_cases(out_dir: Path, label: str) -> list[dict[str, Any]]:
+    """E208: the frozen cases saved in a kept run, to run them again on another bundle (which would draw other cases);
+    refused when they do not match the checksum the run recorded."""
+    run = json.loads((out_dir / f"{label}.json").read_text(encoding="utf-8"))
+    cases = run["cases"]
+    if hashlib.sha256(json.dumps(cases, sort_keys=True).encode()).hexdigest() != run["frozen"]["cases_sha256"]:
+        raise SystemExit(f"{label}: the saved cases do not match their checksum")
+    return cases

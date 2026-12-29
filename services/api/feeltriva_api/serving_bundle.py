@@ -28,6 +28,7 @@ import json
 import math
 import re
 from collections import defaultdict
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -40,6 +41,7 @@ from . import publishing
 from .auth import Principal
 from .condition_names import shown_name, source_title
 from .db import Database
+from .description_checks import withheld_sources, withholds
 from .models import ChoiceWords, PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
 
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "data" / "derived" / "serving_bundle.json"
@@ -294,12 +296,16 @@ STATED = "Some of these details are listed as symptoms of this condition by a re
 
 
 def _possible_explanations(
-    knowledge: dict[str, Any], mapping: dict[str, Any], now: datetime
+    knowledge: dict[str, Any], mapping: dict[str, Any], now: datetime, withheld: Mapping[str, Any] | None = None
 ) -> tuple[list[CandidateDef], list[EvidenceItem]]:
     """The possible explanations of a knowledge release and what they cite (E153). A link counts when its detail is a
     symptom of the mapping release and the source does not list it as something that came before (an antecedent).
     A condition needs links to at least MIN_DETAILS details and a reviewed description that has not expired; it cites
-    its opening description (the earliest passage of its source) and a note on how its details are linked."""
+    its opening description (the earliest passage of its source) and a note on how its details are linked. A page
+    withheld for a condition (E208, `withheld_sources`), or a page whose opening passage the checks withhold
+    (`withholds`), gives it no description, by any of its passages; a condition whose descriptions are all withheld
+    keeps its place, links and questions, with no description and only the note."""
+    withheld = withheld_sources() if withheld is None else withheld
     kinds = {f["feature_id"]: f["kind"] for f in mapping["features"]}
     redirect = mapping.get("feature_redirects") or {}
     names = {d["disease_id"]: d["preferred_name"] for d in mapping["diseases"]}
@@ -321,13 +327,29 @@ def _possible_explanations(
         sources = {row["source_id"]} if row["source_id"] else of_statement.get(row["statement_id"] or "", set())
         links[disease][feature].update(sources)
         (seen if row["relationship"] == "co_occurs_in_source_sample" else stated).add(disease)
+    # E208: the checks read the passage of each page that would be shown, its opening for that condition
+    openings: dict[tuple[str, str | None], tuple[float, str, dict[str, Any]]] = {}
+    for statement in knowledge["statements"]:
+        if statement["statement_type"] == "description" and statement["sources"]:
+            page = (statement["resolves_to"], statement["sources"][0].get("source_url"))
+            start = min((s.get("text_span") or {}).get("char_start", math.inf) for s in statement["sources"])
+            if page not in openings or (start, statement["statement_id"]) < openings[page][:2]:
+                openings[page] = (start, statement["statement_id"], statement)
+    pages = {disease: set(urls) for disease, urls in withheld.items()}
+    for (disease, url), (_, _, statement) in openings.items():
+        if withholds(names.get(disease, ""), statement["text"], url or ""):
+            pages.setdefault(disease, set()).add(url)
     opening: dict[str, tuple[tuple[float, str], dict[str, Any]]] = {}
+    withheld_only: dict[str, str | None] = {}  # E208: the page of a withheld description, for the casing of the name
     for statement in knowledge["statements"]:
         disease = statement["resolves_to"]
         expires = statement.get("expires_at")
         if statement["statement_type"] != "description" or disease not in links or not statement["sources"]:
             continue
         if expires and datetime.fromisoformat(expires) <= now:
+            continue
+        if any(s.get("source_url") in pages.get(disease, ()) for s in statement["sources"]):
+            withheld_only.setdefault(disease, statement["sources"][0].get("source_url"))
             continue
         start = min((s.get("text_span") or {}).get("char_start", math.inf) for s in statement["sources"])
         key = (start, statement["statement_id"])
@@ -336,11 +358,27 @@ def _possible_explanations(
     candidates, evidence = [], []
     for disease in sorted(links):
         features = links[disease]
-        if len(features) < MIN_DETAILS or disease not in opening:
+        if len(features) < MIN_DETAILS or (disease not in opening and disease not in withheld_only):
+            continue
+        basis = f"{disease}.links"
+        if disease not in opening:  # E208: its only descriptions are withheld; nothing of the withheld page is used
+            name = shown_name(names[disease], withheld_only[disease])  # the casing of its page's title only
+            candidates.append(
+                CandidateDef(
+                    disease_id=disease,
+                    name=name,
+                    explanation="",
+                    condition_ast={"op": "at_least", "n": MIN_DETAILS, "features": sorted(features)},
+                    evidence_ids=[basis],
+                    link_sources={feature: sorted(sources) for feature, sources in sorted(features.items())},
+                    counts_against=sorted(feature for feature, sources in features.items() if sources - not_against),
+                    status="approved",
+                )
+            )
+            evidence.append(_linked_note(basis, name, disease, seen, stated))
             continue
         statement = opening[disease][1]
         first = statement["sources"][0]
-        basis = f"{disease}.links"
         name = shown_name(names[disease], first.get("source_url"))  # milestone 5: as a person reads it
         candidates.append(
             CandidateDef(
@@ -364,14 +402,7 @@ def _possible_explanations(
                 status="approved",
             )
         )
-        evidence.append(
-            EvidenceItem(
-                evidence_id=basis,
-                source_title=f"How these details are linked to {name}",
-                excerpt=" ".join(text for text, kind in ((SEEN_TOGETHER, seen), (STATED, stated)) if disease in kind),
-                status="approved",
-            )
-        )
+        evidence.append(_linked_note(basis, name, disease, seen, stated))
     return candidates, evidence
 
 
@@ -472,6 +503,15 @@ def _choice_questions(rows: list[ChoiceWords], mapping: dict[str, Any], known: s
             )
         )
     return sorted(served, key=lambda q: (q.priority, q.question_id))
+
+
+def _linked_note(basis: str, name: str, disease: str, seen: set[str], stated: set[str]) -> EvidenceItem:
+    return EvidenceItem(
+        evidence_id=basis,
+        source_title=f"How these details are linked to {name}",
+        excerpt=" ".join(text for text, kind in ((SEEN_TOGETHER, seen), (STATED, stated)) if disease in kind),
+        status="approved",
+    )
 
 
 if __name__ == "__main__":

@@ -449,4 +449,12 @@ describe('PossibilityCard', () => {
       screen.getByText(/Source: Wikipedia: Irritable bowel syndrome \(no link was supplied\)/),
     ).toBeInTheDocument();
   });
+
+  // E208: a description withheld after the owner's source review is sent as none; the card says so plainly.
+  it('says plainly that no reliable description is available when the service sends none', () => {
+    card({ explanation: '', description: null, evidence_ids: ['st.1.links'] }, [linked]);
+    const about = screen.getByRole('region', { name: 'About this condition' });
+    expect(within(about).getByText('No reliable description of this condition is available yet.')).toBeInTheDocument();
+    expect(screen.queryByText('No source was named for this description.')).not.toBeInTheDocument();
+  });
 });

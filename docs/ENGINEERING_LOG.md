@@ -12010,3 +12010,61 @@ fixed; (4) zsh passed each argument list of a loop as one word (a known trap, me
 cannot be edited (the trigger refused the first version of the position test): the positions are set before publishing.
 **Open:** why the grounding check does not keep the stand-in's "abdominal pain" sentence for IBS in the service while it keeps it
 when called directly (the stand-in's sentences are synthetic; to be looked at with question relevance).
+
+### Source integrity: the owner's source review of 2026-12-29 (E208)
+
+**Why.** The owner's AI-assisted review of the 307 MedlinePlus proposals and the 352 shared or broader sources found 48
+served descriptions that describe something else (two sports biographies, the mother of a singer, tree bark, a medicine for
+a breathing event, paracetamol for anticonvulsants) and 39 that narrow the condition; it asked to withhold them from cards and
+explanation evidence, to add permanent checks, and to keep zero lost or downgraded urgent outcomes. Its input checksums matched
+this machine's files (bundle `321ffaa8…`, coverage audit, MedlinePlus sheet and file), and its 352 rows matched the served
+statement and page of each condition one for one.
+
+**Impact before editing.** `_possible_explanations`: **CRITICAL** (one direct caller, the bundle assembly; five flows: the
+container, the coverage audit, the contract, the references check, the preview) — the plan was to leave out only the listed
+pages and to check every flow with the full suites and the paired frozen runs. `get_condition_information`: LOW (the route and
+the MCP tool). `evaluate`: LOW. `assess_session`: LOW (MCP calls are not in the graph: `tests/mcp` run). `audit`, `_specificity`:
+LOW.
+
+**Measured, and the reading changed.** First built as E153 (3) reads (a condition without a reviewed description is not a
+possible explanation): 87 conditions left the shortlists (750 → 663) and 8 follow-ups went with them. The paired frozen run
+(same 483 cases; `--cases-from`, added for this, because the harness draws its cases from the bundle) **FAILED**: emergency →
+routine 1 ("I have dizziness": "do you have trouble speaking?" was asked only because "poisoning due to anticonvulsants" led;
+without it the follow-ups went elsewhere and the sign was never asked), 1 newly urgent, the three shown changed in 60 cases.
+So a condition whose descriptions are all withheld keeps its place, links and questions, cites only its linked-details note,
+and the card says "No reliable description of this condition is available yet." (E208 (2)). Rerun: **passed, no change at all**
+on the current path and on the product path with the classifier (no urgent or emergency outcome changed, no change in the
+three shown or their order, 2,624 questions, 1,043 details). The last runs measured the final bundle (`8da27d9c…`), with the 6
+withheld by the checks as well. Before this change 44 of the 194 frozen results that showed conditions showed one of the 93
+descriptions (54 places).
+
+**Done.** `texts/withheld_descriptions.json` (87 entries: condition, page, review code, action, reason; no source text);
+`description_checks.py` (the list, and checks by words of the passage that would be shown: biography, a subject that is not a
+person's health, a medicine instead of a condition, a contradicted qualifier, a page listing several meanings — withheld; a
+text cut off before its list — reported); the serving bundle and the condition page leave every passage of a withheld page out
+for that condition; the service sends no description when there is none; the card says so; the coverage audit gives
+"Description withheld" and "Description checks" and no longer counts withheld rows as sharing one empty page; the MedlinePlus
+sheet takes `--review`; `docs/review/source_review_2026-12-29.md`; screenshots `docs/images/source_integrity/`.
+
+**Tests (first failing, then passing).** `test_withheld_descriptions` (4: every passage of a withheld page, another page still
+cited, the condition kept without description, the list's shape; a page caught by its opening and not by a later passage);
+`test_description_checks` (17: each kind found, right descriptions not flagged, what is withheld, the guard on the served
+bundle, "X refers to" is a definition); the condition page on PostgreSQL; the coverage audit (withheld row, specificity); the
+card; MedlinePlus merge (pointer used only when the file's block has the same words; list completed; hold; pending); kept
+cases refused on a checksum mismatch. Full suites: `ruff check .` clean; mypy no issues (150 files); web type check, lint,
+formatting clean, 286 tests; SQLite 1,028 passed, 137 skipped, 5 expected failures; PostgreSQL, Cassandra and the identity
+provider: 1,163 passed, 2 skipped, 5 expected failures (18 min 59 s); none failed.
+
+**Bugs found and resolved.** (1) The first reading of E153 (3) lost an emergency in the frozen comparison (above): not
+committed. (2) A helper placed after `if __name__ == "__main__"` ran on import but not as a command (`NameError` when the bundle
+was rebuilt; the same in the MedlinePlus command): the guard moved to the end of both files. (3) Checking every passage of a page
+withheld 26 right descriptions (breast cancer, pneumonia, myocardial infarction…) because a later passage named a medicine: only
+the passage that would be shown is checked. (4) The rule "X refers to" took 11 definitions for pages listing several meanings
+(neurofibromatosis, peptic ulcer disease…): narrowed to "may refer to:" and disambiguation pages, tested. (5) The coverage audit
+read a candidate's first citation as its description (a withheld one would have failed) and counted the 93 rows without a page as
+sharing one page: fixed and tested. (6) Two PostgreSQL setup errors in a first run of the views tests did not recur in three
+later runs (intermittent; watched in the full suite). (7) The new kept-cases test first mutated the shared `CASES`: copied.
+
+**Not done, for a reviewer.** The 89 background-only and 31 meaning-to-verify descriptions (still shown); a reading of the 400
+condition-specific by words; every MedlinePlus row; the DVT source through the reviewed release; the duplicate labels (dvt /
+deep vein thrombosis, athletes foot / athlete's foot: separate archives, not merged); the PACS meaning.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-from feeltriva_api.coverage_audit import NOT_CHECKED, PLACE, PLACE_AFTER, audit, totals
+from feeltriva_api.coverage_audit import NOT_CHECKED, PLACE, PLACE_AFTER, SPECIFIC, audit, totals
 from feeltriva_clinical import load_fixture_bundle
 from feeltriva_clinical.bundle import CandidateDef
 
@@ -118,3 +118,17 @@ def test_how_specific_each_description_source_is():
         "a broader page", "a disambiguation page", "condition-specific", ""]  # fmt: skip
     assert rows[2]["Remaining review"].endswith("whether the source is specific to this condition")
     assert rows[4]["Remaining review"] == "r"
+
+
+def test_a_condition_whose_description_is_withheld_is_audited_without_it():
+    """E208: a possible explanation whose description is withheld cites only its linked-details note; the audit gives no
+    description and says why, and the checks of a shown description are reported."""
+    bundle, mapping, knowledge = _releases()
+    kept = _candidate("A", {"fx.signal_alpha": ["s1"], "fx.signal_beta": ["s1"], "fx.signal_gamma": ["s1"]})
+    bundle = bundle.model_copy(update={"candidates": [
+        kept.model_copy(update={"explanation": "", "evidence_ids": ["A.links"]}), *bundle.candidates[1:]]})  # fmt: skip
+    rows = {r["Condition"]: r for r in audit(bundle, mapping, knowledge, None, NOW)}
+    assert rows["A"]["Possible explanation"] == "yes" and rows["A"]["Description"] == ""
+    assert rows["A"]["Description withheld"] == "by the description checks"
+    assert rows["B"]["Description withheld"] == "" and rows["B"]["Description checks"] == ""
+    assert rows["A"][SPECIFIC] == "no description shown"  # not counted as sharing an empty page with the others

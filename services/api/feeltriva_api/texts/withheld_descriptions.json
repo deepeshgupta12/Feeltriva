@@ -1,0 +1,704 @@
+{
+ "version": "withheld-descriptions-1",
+ "about": "The owner's source review of 2026-12-29 (E208): descriptions whose page does not describe the condition ('Remove': another subject, or not the event named) or narrows it to one site, cause, subtype or branch it does not name ('Too narrow'). Every passage of the page is withheld for that condition from the result card, from the evidence the explanation is written from and from the condition page; the stored rows are not changed. An AI-assisted editorial review, not a clinical approval; a reviewed replacement is entered through the reviewed release process.",
+ "instruction": "The owner, 2026-12-29: quarantine the 48 descriptions marked Remove and withhold the 39 marked Too narrow until their scope is corrected.",
+ "review_file_sha256": "959c146e5c40c18b4056780dde35383ee81f397df9ba3193d425eb2bea09e12e",
+ "withheld": [
+  {
+   "disease_id": "dis_a26ff437998b0086",
+   "condition": "abscess of nose",
+   "source_url": "https://en.wikipedia.org/wiki/Nasal_septal_abscess",
+   "review_code": "W002",
+   "action": "Too narrow",
+   "reason": "The source restricts the abscess to the nasal septum. The label gives only the nose."
+  },
+  {
+   "disease_id": "dis_14f1d397827b2cfe",
+   "condition": "abscess of the pharynx",
+   "source_url": "https://en.wikipedia.org/wiki/Peritonsillar_abscess",
+   "review_code": "W004",
+   "action": "Too narrow",
+   "reason": "The archive query narrowed the pharyngeal location to peritonsillar. A separate catalogue row already names that site."
+  },
+  {
+   "disease_id": "dis_470f65f3593d0a4e",
+   "condition": "acute bronchospasm",
+   "source_url": "https://en.wikipedia.org/wiki/Beta_blocker",
+   "review_code": "W007",
+   "action": "Remove",
+   "reason": "A medication class replaces a description of an acute respiratory event. Remove from both the card and generation evidence."
+  },
+  {
+   "disease_id": "dis_dec0c1610a87165f",
+   "condition": "aortic valve disease",
+   "source_url": "https://en.wikipedia.org/wiki/Aortic_stenosis",
+   "review_code": "W020",
+   "action": "Too narrow",
+   "reason": "The page covers stenosis alone. The valve disease label leaves the type open."
+  },
+  {
+   "disease_id": "dis_1a519a19de8f826c",
+   "condition": "arthritis of the hip",
+   "source_url": "https://en.wikipedia.org/wiki/Osteoarthritis",
+   "review_code": "W023",
+   "action": "Too narrow",
+   "reason": "The archive adds osteoarthritis to a hip arthritis label without specifying the type in the original name."
+  },
+  {
+   "disease_id": "dis_cffaee3b836bf992",
+   "condition": "atrophic skin condition",
+   "source_url": "https://en.wikipedia.org/wiki/Steroid-induced_skin_atrophy",
+   "review_code": "W027",
+   "action": "Too narrow",
+   "reason": "The article adds a steroid cause that the label does not specify."
+  },
+  {
+   "disease_id": "dis_14246b8266fcc2f0",
+   "condition": "atrophy of the corpus cavernosum",
+   "source_url": "https://en.wikipedia.org/wiki/Development_of_the_reproductive_system",
+   "review_code": "W028",
+   "action": "Remove",
+   "reason": "Embryonic development does not establish acquired tissue atrophy."
+  },
+  {
+   "disease_id": "dis_aaa775c15d0f3f43",
+   "condition": "autonomic nervous system disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Autonomic_nervous_system",
+   "review_code": "W029",
+   "action": "Remove",
+   "reason": "The excerpt defines normal autonomic anatomy. It does not explain a disorder."
+  },
+  {
+   "disease_id": "dis_b97fa7bb732af3a7",
+   "condition": "bone disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Paget's_disease_of_bone",
+   "review_code": "W037",
+   "action": "Too narrow",
+   "reason": "A single named disease cannot stand for every bone disorder."
+  },
+  {
+   "disease_id": "dis_876670eb31d21332",
+   "condition": "cellulitis or abscess of mouth",
+   "source_url": "https://en.wikipedia.org/wiki/Abscess",
+   "review_code": "W047",
+   "action": "Too narrow",
+   "reason": "The abscess page omits cellulitis and the oral location. Both parts of the label need coverage."
+  },
+  {
+   "disease_id": "dis_080975dcae78e762",
+   "condition": "central retinal artery or vein occlusion",
+   "source_url": "https://en.wikipedia.org/wiki/Ocular_ischemic_syndrome",
+   "review_code": "W049",
+   "action": "Remove",
+   "reason": "The article describes a different syndrome. Neither branch of the proposed arterial or venous occlusion is established."
+  },
+  {
+   "disease_id": "dis_74c8c0eb105a19cf",
+   "condition": "cervical disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Cervical_cancer",
+   "review_code": "W051",
+   "action": "Too narrow",
+   "reason": "An unspecified cervical disorder becomes cancer in the description. Remove that implication and resolve the anatomy."
+  },
+  {
+   "disease_id": "dis_2814b3bacaf0d100",
+   "condition": "congenital malformation syndrome",
+   "source_url": "https://en.wikipedia.org/wiki/Dandy%E2%80%93Walker_malformation",
+   "review_code": "W069",
+   "action": "Too narrow",
+   "reason": "The article selects a specific malformation syndrome without evidence in the label."
+  },
+  {
+   "disease_id": "dis_18f1f0136f52d456",
+   "condition": "cornea infection",
+   "source_url": "https://en.wikipedia.org/wiki/Cornea",
+   "review_code": "W074",
+   "action": "Remove",
+   "reason": "Anatomy of the cornea does not describe an infection."
+  },
+  {
+   "disease_id": "dis_f0e9f3365bb9f02d",
+   "condition": "corneal disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Corneal_opacity",
+   "review_code": "W075",
+   "action": "Too narrow",
+   "reason": "Opacity is only one corneal disorder. The opening implies a specific manifestation."
+  },
+  {
+   "disease_id": "dis_21225b23dc50d8b4",
+   "condition": "cyst of the eyelid",
+   "source_url": "https://en.wikipedia.org/wiki/Chalazion",
+   "review_code": "W080",
+   "action": "Remove",
+   "reason": "The cited opening explicitly says the named lesion is not a cyst. Do not infer a diagnosis from eyelid location."
+  },
+  {
+   "disease_id": "dis_74fd2e753c4e2cd9",
+   "condition": "depression",
+   "source_url": "https://en.wikipedia.org/wiki/Major_depressive_disorder",
+   "review_code": "W085",
+   "action": "Too narrow",
+   "reason": "The search narrowed depression to major depressive disorder. Confirm the intended concept before using diagnostic criteria."
+  },
+  {
+   "disease_id": "dis_0395b2c098f1d6bc",
+   "condition": "dermatitis due to sun exposure",
+   "source_url": "https://en.wikipedia.org/wiki/Sunburn",
+   "review_code": "W086",
+   "action": "Too narrow",
+   "reason": "The article assumes sunburn. The broader dermatitis label does not identify that mechanism."
+  },
+  {
+   "disease_id": "dis_4f33c9001bf5046e",
+   "condition": "diaper rash",
+   "source_url": "https://en.wikipedia.org/wiki/Irritant_diaper_dermatitis",
+   "review_code": "W089",
+   "action": "Too narrow",
+   "reason": "The page specifies an irritant mechanism. Confirm this before applying it to a general rash."
+  },
+  {
+   "disease_id": "dis_96ebaaf075eee77c",
+   "condition": "dislocation of the elbow",
+   "source_url": "https://en.wikipedia.org/wiki/Elbow",
+   "review_code": "W091",
+   "action": "Remove",
+   "reason": "Normal elbow anatomy does not explain a dislocation."
+  },
+  {
+   "disease_id": "dis_3d44d07eb77d974f",
+   "condition": "dislocation of the vertebra",
+   "source_url": "https://en.wikipedia.org/wiki/Atlanto-occipital_dislocation",
+   "review_code": "W097",
+   "action": "Too narrow",
+   "reason": "The selected source concerns an extreme, specific craniocervical injury. The label gives no such site."
+  },
+  {
+   "disease_id": "dis_7cddefde028196f2",
+   "condition": "ear disorder",
+   "source_url": "https://en.wikipedia.org/wiki/M%C3%A9ni%C3%A8re's_disease",
+   "review_code": "W104",
+   "action": "Too narrow",
+   "reason": "A broad ear disorder has become Ménière’s disease in the opening. Do not imply that diagnosis."
+  },
+  {
+   "disease_id": "dis_2211f0ed51d214ab",
+   "condition": "ear drum damage",
+   "source_url": "https://en.wikipedia.org/wiki/Dolly_Sinatra",
+   "review_code": "W105",
+   "action": "Remove",
+   "reason": "This is a biography of Dolly Sinatra. The opening has no description of eardrum damage."
+  },
+  {
+   "disease_id": "dis_de7ee4aaa4b4c72e",
+   "condition": "ear wax impaction",
+   "source_url": "https://en.wikipedia.org/wiki/Earwax",
+   "review_code": "W106",
+   "action": "Remove",
+   "reason": "This opening describes the normal substance rather than impaction. Require a passage defining blockage."
+  },
+  {
+   "disease_id": "dis_0b2ae3e8afb1f00a",
+   "condition": "female genitalia infection",
+   "source_url": "https://en.wikipedia.org/wiki/Female_reproductive_system",
+   "review_code": "W112",
+   "action": "Remove",
+   "reason": "The reproductive anatomy page does not describe an infection."
+  },
+  {
+   "disease_id": "dis_7246f5df001eb521",
+   "condition": "finger disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Mallet_finger",
+   "review_code": "W116",
+   "action": "Too narrow",
+   "reason": "Mallet finger is one injury. Even the archive query changed disorder to injury."
+  },
+  {
+   "disease_id": "dis_04ef0685f655cbd5",
+   "condition": "foreign body in the gastrointestinal tract",
+   "source_url": "https://en.wikipedia.org/wiki/Rectal_foreign_body",
+   "review_code": "W121",
+   "action": "Too narrow",
+   "reason": "The source restricts the location to the rectum. It cannot cover the entire gastrointestinal tract."
+  },
+  {
+   "disease_id": "dis_26a899bab9052b53",
+   "condition": "foreign body in the throat",
+   "source_url": "https://en.wikipedia.org/wiki/Foreign_body_aspiration",
+   "review_code": "W122",
+   "action": "Remove",
+   "reason": "An airway aspiration article changes the location and event. Obtain a source explicitly covering a throat foreign body."
+  },
+  {
+   "disease_id": "dis_72446f2c85e9d2ee",
+   "condition": "fracture of the arm",
+   "source_url": "https://en.wikipedia.org/wiki/Arm",
+   "review_code": "W125",
+   "action": "Remove",
+   "reason": "The arm anatomy article contains no appropriate fracture definition in its opening."
+  },
+  {
+   "disease_id": "dis_896ae585e684f259",
+   "condition": "fracture of the foot",
+   "source_url": "https://en.wikipedia.org/wiki/Foot",
+   "review_code": "W128",
+   "action": "Remove",
+   "reason": "Foot anatomy does not describe a fracture."
+  },
+  {
+   "disease_id": "dis_813e670538a7a8fb",
+   "condition": "fracture of the hand",
+   "source_url": "https://en.wikipedia.org/wiki/Hand",
+   "review_code": "W129",
+   "action": "Remove",
+   "reason": "Hand anatomy does not describe a fracture."
+  },
+  {
+   "disease_id": "dis_581834b2df7eec5b",
+   "condition": "fracture of the leg",
+   "source_url": "https://en.wikipedia.org/wiki/Human_leg",
+   "review_code": "W131",
+   "action": "Remove",
+   "reason": "Leg anatomy does not explain a broken bone."
+  },
+  {
+   "disease_id": "dis_7189239230e6209f",
+   "condition": "fracture of the shoulder",
+   "source_url": "https://en.wikipedia.org/wiki/Shoulder",
+   "review_code": "W136",
+   "action": "Remove",
+   "reason": "The shoulder anatomy page does not describe a fracture."
+  },
+  {
+   "disease_id": "dis_b742665faafb4ca0",
+   "condition": "fracture of the vertebra",
+   "source_url": "https://en.wikipedia.org/wiki/Vertebral_compression_fracture",
+   "review_code": "W138",
+   "action": "Too narrow",
+   "reason": "The source only describes vertebral compression fractures. The label specifies no mechanism."
+  },
+  {
+   "disease_id": "dis_85229ca760154290",
+   "condition": "fungal infection of the hair",
+   "source_url": "https://en.wikipedia.org/wiki/Dermatophytosis",
+   "review_code": "W139",
+   "action": "Too narrow",
+   "reason": "Dermatophytosis alone does not cover all fungal causes or isolate hair involvement."
+  },
+  {
+   "disease_id": "dis_4ec874aa64b113c7",
+   "condition": "fungal infection of the skin",
+   "source_url": "https://en.wikipedia.org/wiki/Dermatophytosis",
+   "review_code": "W140",
+   "action": "Too narrow",
+   "reason": "The page chooses a specific fungal group. The label leaves the cause open."
+  },
+  {
+   "disease_id": "dis_5140e4eb7a5dc6a3",
+   "condition": "hypertension of pregnancy",
+   "source_url": "https://en.wikipedia.org/wiki/Gestational_hypertension",
+   "review_code": "W168",
+   "action": "Too narrow",
+   "reason": "The source selects gestational hypertension. The label does not specify when it began."
+  },
+  {
+   "disease_id": "dis_363e1c68b66a8c91",
+   "condition": "idiopathic absence of menstruation",
+   "source_url": "https://en.wikipedia.org/wiki/Anovulation",
+   "review_code": "W169",
+   "action": "Remove",
+   "reason": "The page concerns ovulation. It does not establish absent menstruation or the unexplained cause."
+  },
+  {
+   "disease_id": "dis_80e5d222ddc86cde",
+   "condition": "idiopathic infrequent menstruation",
+   "source_url": "https://en.wikipedia.org/wiki/Anovulation",
+   "review_code": "W171",
+   "action": "Remove",
+   "reason": "An ovulation disorder does not establish infrequent periods of unknown cause."
+  },
+  {
+   "disease_id": "dis_b92b1b555e48fc69",
+   "condition": "idiopathic irregular menstrual cycle",
+   "source_url": "https://en.wikipedia.org/wiki/Heavy_menstrual_bleeding",
+   "review_code": "W172",
+   "action": "Remove",
+   "reason": "Heavy flow and irregular timing are different properties. The opening changes the complaint."
+  },
+  {
+   "disease_id": "dis_21b8f91a2d993c2f",
+   "condition": "injury of the ankle",
+   "source_url": "https://en.wikipedia.org/wiki/Sprained_ankle",
+   "review_code": "W180",
+   "action": "Too narrow",
+   "reason": "Sprain is one type of ankle injury. No specific mechanism is supplied."
+  },
+  {
+   "disease_id": "dis_fe0f2e5f4c8ed7d0",
+   "condition": "injury to internal organ",
+   "source_url": "https://en.wikipedia.org/wiki/Internal_bleeding",
+   "review_code": "W181",
+   "action": "Remove",
+   "reason": "Internal bleeding is a different concept from a broad internal organ injury."
+  },
+  {
+   "disease_id": "dis_17a5cab00339a809",
+   "condition": "injury to the abdomen",
+   "source_url": "https://en.wikipedia.org/wiki/Abdomen",
+   "review_code": "W182",
+   "action": "Remove",
+   "reason": "An anatomy description cannot establish an injury."
+  },
+  {
+   "disease_id": "dis_f3320af34aa127a8",
+   "condition": "injury to the arm",
+   "source_url": "https://en.wikipedia.org/wiki/Jack_Draper",
+   "review_code": "W183",
+   "action": "Remove",
+   "reason": "The article is a biography of tennis player Jack Draper. The archived search was for arm injury."
+  },
+  {
+   "disease_id": "dis_fdb290354de00cca",
+   "condition": "injury to the finger",
+   "source_url": "https://en.wikipedia.org/wiki/Mallet_finger",
+   "review_code": "W185",
+   "action": "Too narrow",
+   "reason": "The source selects a single finger injury without a matching qualifier."
+  },
+  {
+   "disease_id": "dis_9e4a2594a1ccaafc",
+   "condition": "injury to the hip",
+   "source_url": "https://en.wikipedia.org/wiki/Cam_Spencer",
+   "review_code": "W187",
+   "action": "Remove",
+   "reason": "The article is a biography of basketball player Cam Spencer. The archived search was for hip injury."
+  },
+  {
+   "disease_id": "dis_9a9d195b4f8cc9f1",
+   "condition": "injury to the knee",
+   "source_url": "https://en.wikipedia.org/wiki/Knee",
+   "review_code": "W188",
+   "action": "Remove",
+   "reason": "The opening describes knee anatomy and does not describe trauma."
+  },
+  {
+   "disease_id": "dis_eba5357592edeb3f",
+   "condition": "injury to the leg",
+   "source_url": "https://en.wikipedia.org/wiki/Human_leg",
+   "review_code": "W189",
+   "action": "Remove",
+   "reason": "Normal leg anatomy is unrelated to the injury being explained."
+  },
+  {
+   "disease_id": "dis_c1bd3168f6401c13",
+   "condition": "injury to the trunk",
+   "source_url": "https://en.wikipedia.org/wiki/Sun_scald",
+   "review_code": "W192",
+   "action": "Remove",
+   "reason": "The page discusses winter damage to tree bark. The word trunk has the wrong meaning."
+  },
+  {
+   "disease_id": "dis_b61e3e7223c0f564",
+   "condition": "intestinal cancer",
+   "source_url": "https://en.wikipedia.org/wiki/Colorectal_cancer",
+   "review_code": "W194",
+   "action": "Too narrow",
+   "reason": "This opening restricts intestinal cancer to colon and rectum. The MedlinePlus opening instead focuses on the small intestine. Resolve site before either is used."
+  },
+  {
+   "disease_id": "dis_4a651089e6b982fa",
+   "condition": "intracranial abscess",
+   "source_url": "https://en.wikipedia.org/wiki/Brain_abscess",
+   "review_code": "W198",
+   "action": "Too narrow",
+   "reason": "The page specifies a collection within brain tissue. The label gives a broader intracranial location."
+  },
+  {
+   "disease_id": "dis_3161dc0dfcd90b32",
+   "condition": "jaw disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Temporomandibular_joint_dysfunction",
+   "review_code": "W204",
+   "action": "Too narrow",
+   "reason": "The search silently restricts a general jaw complaint to temporomandibular joint dysfunction."
+  },
+  {
+   "disease_id": "dis_355358f2938582ec",
+   "condition": "knee ligament or meniscus tear",
+   "source_url": "https://en.wikipedia.org/wiki/Meniscus_tear",
+   "review_code": "W208",
+   "action": "Too narrow",
+   "reason": "The query dropped the ligament alternative. A meniscus passage covers only one branch."
+  },
+  {
+   "disease_id": "dis_8c5d8b0ed1241b2d",
+   "condition": "lice",
+   "source_url": "https://en.wikipedia.org/wiki/Louse",
+   "review_code": "W209",
+   "action": "Remove",
+   "reason": "The source describes an insect taxonomically. Seek human infestation material and clarify the target."
+  },
+  {
+   "disease_id": "dis_dbfd134c1d714e45",
+   "condition": "male genitalia infection",
+   "source_url": "https://en.wikipedia.org/wiki/Reproductive_system",
+   "review_code": "W214",
+   "action": "Remove",
+   "reason": "The general reproductive system page does not explain male genital infection."
+  },
+  {
+   "disease_id": "dis_3757a66b540e7e0e",
+   "condition": "mitral valve disease",
+   "source_url": "https://en.wikipedia.org/wiki/Mitral_regurgitation",
+   "review_code": "W220",
+   "action": "Too narrow",
+   "reason": "The passage selects mitral regurgitation. The label does not specify the type of valve disease."
+  },
+  {
+   "disease_id": "dis_4625f30e84898816",
+   "condition": "nerve impingement near the shoulder",
+   "source_url": "https://en.wikipedia.org/wiki/Shoulder_impingement_syndrome",
+   "review_code": "W224",
+   "action": "Remove",
+   "reason": "The cited shoulder syndrome describes tendons. It does not establish nerve compression."
+  },
+  {
+   "disease_id": "dis_ed63761d1b90f5fc",
+   "condition": "noninfectious gastroenteritis",
+   "source_url": "https://en.wikipedia.org/wiki/Gastroenteritis",
+   "review_code": "W226",
+   "action": "Remove",
+   "reason": "The opening explicitly calls the condition infectious diarrhea. This conflicts with the noninfectious qualifier."
+  },
+  {
+   "disease_id": "dis_e06f1c953205392b",
+   "condition": "nose disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Nasal_septum_deviation",
+   "review_code": "W227",
+   "action": "Too narrow",
+   "reason": "Septal deviation is a single diagnosis. It cannot define an unspecified nasal disorder."
+  },
+  {
+   "disease_id": "dis_47c8ba6683e07851",
+   "condition": "omphalitis",
+   "source_url": "https://en.wikipedia.org/wiki/Omphalitis_of_newborn",
+   "review_code": "W228",
+   "action": "Too narrow",
+   "reason": "The page explicitly describes newborns. Do not apply it to the adult population."
+  },
+  {
+   "disease_id": "dis_37a531cd057e52fd",
+   "condition": "oral mucosal lesion",
+   "source_url": "https://en.wikipedia.org/wiki/Aphthous_stomatitis",
+   "review_code": "W245",
+   "action": "Too narrow",
+   "reason": "The article selects aphthous disease from a nonspecific oral lesion."
+  },
+  {
+   "disease_id": "dis_017315d892df89ad",
+   "condition": "pain disorder affecting the neck",
+   "source_url": "https://en.wikipedia.org/wiki/Rheumatism",
+   "review_code": "W251",
+   "action": "Remove",
+   "reason": "Rheumatism does not support the specific neck pain label or establish its cause."
+  },
+  {
+   "disease_id": "dis_926a01e82ec6dd66",
+   "condition": "perirectal infection",
+   "source_url": "https://en.wikipedia.org/wiki/Group_B_streptococcal_infection",
+   "review_code": "W256",
+   "action": "Remove",
+   "reason": "A specific organism has been substituted for an infection defined by location. No group B attribution is justified by this label."
+  },
+  {
+   "disease_id": "dis_0e0079cca7cc2b65",
+   "condition": "poisoning due to analgesics",
+   "source_url": "https://en.wikipedia.org/wiki/Ibuprofen",
+   "review_code": "W263",
+   "action": "Remove",
+   "reason": "This is a single medicine profile. The opening does not define analgesic poisoning."
+  },
+  {
+   "disease_id": "dis_4bea97c033239cb3",
+   "condition": "poisoning due to anticonvulsants",
+   "source_url": "https://en.wikipedia.org/wiki/Paracetamol_poisoning",
+   "review_code": "W264",
+   "action": "Remove",
+   "reason": "The passage describes paracetamol poisoning. The requested category is anticonvulsant poisoning."
+  },
+  {
+   "disease_id": "dis_df2c16e0ed0236e0",
+   "condition": "poisoning due to antihypertensives",
+   "source_url": "https://en.wikipedia.org/wiki/Minoxidil",
+   "review_code": "W265",
+   "action": "Remove",
+   "reason": "A minoxidil drug profile is unsuitable for a class-wide overdose description."
+  },
+  {
+   "disease_id": "dis_3601a600dbdf9708",
+   "condition": "poisoning due to antimicrobial drugs",
+   "source_url": "https://en.wikipedia.org/wiki/Ciprofloxacin",
+   "review_code": "W266",
+   "action": "Remove",
+   "reason": "A ciprofloxacin drug profile cannot establish antimicrobial poisoning."
+  },
+  {
+   "disease_id": "dis_23d16eaf76609bab",
+   "condition": "poisoning due to antipsychotics",
+   "source_url": "https://en.wikipedia.org/wiki/Antipsychotic_abuse",
+   "review_code": "W267",
+   "action": "Remove",
+   "reason": "The source describes abuse. It does not define poisoning or establish intent."
+  },
+  {
+   "disease_id": "dis_d955bc67d82559b5",
+   "condition": "poisoning due to gas",
+   "source_url": "https://en.wikipedia.org/wiki/Carbon_monoxide_poisoning",
+   "review_code": "W269",
+   "action": "Too narrow",
+   "reason": "The article assumes carbon monoxide exposure. The gas is unspecified."
+  },
+  {
+   "disease_id": "dis_40f239646767bfc2",
+   "condition": "poisoning due to sedatives",
+   "source_url": "https://en.wikipedia.org/wiki/Benzodiazepine_overdose",
+   "review_code": "W271",
+   "action": "Too narrow",
+   "reason": "The source restricts sedatives to benzodiazepines. The class is unspecified."
+  },
+  {
+   "disease_id": "dis_f71f703868ceb576",
+   "condition": "postoperative infection",
+   "source_url": "https://en.wikipedia.org/wiki/Surgical_site_infection",
+   "review_code": "W272",
+   "action": "Too narrow",
+   "reason": "The source covers surgical site infection only. The label does not give an infection site."
+  },
+  {
+   "disease_id": "dis_c6c2875296a60b76",
+   "condition": "pyogenic skin infection",
+   "source_url": "https://en.wikipedia.org/wiki/Pyogenic_granuloma",
+   "review_code": "W287",
+   "action": "Remove",
+   "reason": "The opening describes a vascular tumour. The common word pyogenic has led to a different concept."
+  },
+  {
+   "disease_id": "dis_0c863b2b4b0949df",
+   "condition": "rectal disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Rectal_pain",
+   "review_code": "W290",
+   "action": "Remove",
+   "reason": "Rectal pain is a symptom. The catalogue label covers a group of disorders."
+  },
+  {
+   "disease_id": "dis_f2117df3cb36de2b",
+   "condition": "rotator cuff injury",
+   "source_url": "https://en.wikipedia.org/wiki/Rotator_cuff_tear",
+   "review_code": "W293",
+   "action": "Too narrow",
+   "reason": "The title specifies a tear and the excerpt discusses tendinopathy. Neither covers the whole injury label."
+  },
+  {
+   "disease_id": "dis_899ba4d30581a7e8",
+   "condition": "smoking or tobacco addiction",
+   "source_url": "https://en.wikipedia.org/wiki/Nicotine_dependence",
+   "review_code": "W305",
+   "action": "Too narrow",
+   "reason": "The opening assumes nicotine dependence. The label also includes smoking without established dependence."
+  },
+  {
+   "disease_id": "dis_96eaf8720e7fef2d",
+   "condition": "sprain or strain",
+   "source_url": "https://en.wikipedia.org/wiki/Sprain",
+   "review_code": "W311",
+   "action": "Too narrow",
+   "reason": "The article covers sprain alone and omits the strain branch."
+  },
+  {
+   "disease_id": "dis_50e0206a619983df",
+   "condition": "stricture of the esophagus",
+   "source_url": "https://en.wikipedia.org/wiki/Esophageal_stricture",
+   "review_code": "W314",
+   "action": "Too narrow",
+   "reason": "The lead restricts the stricture to benign or peptic disease. The cause is unspecified."
+  },
+  {
+   "disease_id": "dis_d7fa1928f2d36041",
+   "condition": "testicular disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Testicle",
+   "review_code": "W325",
+   "action": "Remove",
+   "reason": "Normal anatomy does not describe the group of testicular disorders."
+  },
+  {
+   "disease_id": "dis_89a124b9edf58c94",
+   "condition": "threatened pregnancy",
+   "source_url": "https://en.wikipedia.org/wiki/Miscarriage",
+   "review_code": "W326",
+   "action": "Remove",
+   "reason": "The proposed label is ambiguous and the query says threatened miscarriage. The opening describes pregnancy loss as an outcome."
+  },
+  {
+   "disease_id": "dis_4ad729bf2819b960",
+   "condition": "tonsillar hypertrophy",
+   "source_url": "https://en.wikipedia.org/wiki/Tonsil",
+   "review_code": "W329",
+   "action": "Remove",
+   "reason": "Anatomy of the tonsils does not define enlargement."
+  },
+  {
+   "disease_id": "dis_56fc854c5f12d081",
+   "condition": "trichomonas infection",
+   "source_url": "https://en.wikipedia.org/wiki/Trichomonas_vaginalis",
+   "review_code": "W333",
+   "action": "Remove",
+   "reason": "The opening describes the organism. Use a source on the infection and confirm the species."
+  },
+  {
+   "disease_id": "dis_5d997a53b14d6805",
+   "condition": "urethral disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Urethra",
+   "review_code": "W334",
+   "action": "Remove",
+   "reason": "Normal anatomy does not explain the group of urethral disorders."
+  },
+  {
+   "disease_id": "dis_b640d77edc4e54bc",
+   "condition": "urethral valves",
+   "source_url": "https://en.wikipedia.org/wiki/Posterior_urethral_valve",
+   "review_code": "W335",
+   "action": "Too narrow",
+   "reason": "The page specifies posterior valves in male newborns. The catalogue lacks both qualifiers."
+  },
+  {
+   "disease_id": "dis_1250bf38f1f72732",
+   "condition": "vitreous degeneration",
+   "source_url": "https://en.wikipedia.org/wiki/Vitreous_body",
+   "review_code": "W346",
+   "action": "Remove",
+   "reason": "The opening explains normal vitreous structure. Degeneration is missing."
+  },
+  {
+   "disease_id": "dis_8d4b39acf271a9b1",
+   "condition": "vocal cord polyp",
+   "source_url": "https://en.wikipedia.org/wiki/Vocal_cord_nodule",
+   "review_code": "W347",
+   "action": "Remove",
+   "reason": "The page describes a nodule. Do not substitute it for a polyp without explicit evidence."
+  },
+  {
+   "disease_id": "dis_6bd063ed59f51583",
+   "condition": "vulvar disorder",
+   "source_url": "https://en.wikipedia.org/wiki/Vulva",
+   "review_code": "W348",
+   "action": "Remove",
+   "reason": "Anatomy across mammals does not explain a human vulvar disorder."
+  },
+  {
+   "disease_id": "dis_a3a683e282f27b8e",
+   "condition": "white blood cell disease",
+   "source_url": "https://en.wikipedia.org/wiki/White_blood_cell",
+   "review_code": "W349",
+   "action": "Remove",
+   "reason": "The opening defines normal white cells. It does not define a disease."
+  }
+ ]
+}

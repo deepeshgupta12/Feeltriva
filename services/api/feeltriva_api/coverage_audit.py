@@ -31,6 +31,7 @@ from feeltriva_inference import BundleCandidateProvider
 from . import publishing
 from .condition_names import expansion_pending, page_title, shown_name
 from .conversations import StoredObservation
+from .description_checks import problems, withheld_entries
 from .models import PublishedKnowledge, PublishedMapping
 from .ordering_model import OrderingModel
 from .serving_bundle import MIN_DETAILS, _assemble
@@ -101,8 +102,11 @@ def audit(
             rows.append(row)
             continue
         links = candidate.condition_ast["features"]
-        statement = statements[candidate.evidence_ids[0]]
+        # E208: a withheld description leaves the condition citing only its linked-details note
+        statement = statements.get(candidate.description_evidence_id or candidate.evidence_ids[0]) or {
+            "statement_id": "", "text": "", "sources": [{"source_id": ""}]}  # fmt: skip
         first = statement["sources"][0]
+        review = next((e for e in withheld_entries() if e["disease_id"] == did), None)
         facts = Facts(presence={f: "present" for f in links})
         satisfied = [r for r in escalating if evaluate(r.condition_ast, facts) is True]
         sharing = [
@@ -131,6 +135,11 @@ def audit(
                     len(links if candidate.counts_against is None else candidate.counts_against)
                 ),
                 "Description": statement["text"],
+                "Description withheld": "" if statement["text"] else (
+                    f"by the source review of 2026-12-29 ({review['review_code']}: {review['action']})" if review
+                    else "by the description checks"),
+                "Description checks": " | ".join(problems(candidate.name, statement["text"], first.get("source_url") or "")
+                                                 ) if statement["text"] else "",
                 "Description reviewed on": (statement.get("reviewed_at") or "")[:10],
                 "Description source": first.get("source_url") or _short(source_names.get(first["source_id"], "")),
                 "Urgency rules its symptoms can satisfy": " | ".join(_rule_name(r) for r in satisfied),
@@ -285,6 +294,9 @@ def _specificity(rows: list[dict[str, str]]) -> None:
     for r in rows:
         if r["Possible explanation"] != "yes":
             r[SPECIFIC] = ""
+            continue
+        if r.get("Description") == "":  # E208: withheld; no page is cited
+            r[SPECIFIC] = "no description shown"
             continue
         url = r["Description source"]
         title = (page_title(url) or "").lower()
