@@ -12132,5 +12132,8 @@ first renamed a column the table does not have: the page takes the catalog's nam
 fragile sign came "late, near the limit of ten"; checked: it is question 2; corrected before keeping. (6) The intimate-question
 word list first counted "peeling": narrowed.
 
+**Commits.** `5b3f471` (withdrawal everywhere), `31fe61a` (questions apart from what is shown, the owner's tests), `5e9df8f`
+(the sensitivity measure), `af23209` (the MedlinePlus history), `7f4a811` (records).
+
 **Not done.** A clinician's decision on each of the 13 proposals; the remaining dependency of consultation 398 on W264's links;
 ranking and display are still one list (no consumer needs them apart); the reviewer's work on the 118 and the MedlinePlus rows.
