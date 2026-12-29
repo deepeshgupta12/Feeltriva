@@ -239,35 +239,38 @@ class ResultOperations(ScreeningOperations):
         found = self._evidence.get_many(sorted(stored.evidence_ids or []))
         same_rules = stored.rule_bundle_id == self._bundle.bundle_id
         same_knowledge = stored.knowledge_release_id == self._bundle.knowledge_release_id
-        return sc.dump(
-            sc.AssessmentOut(
-                assessment_id=stored.assessment_id,
-                session_id=session_id,
-                observation_version=stored.observation_version,
-                status=stored.status,  # type: ignore[arg-type]  # Literal membership is validated by the model
-                urgency=stored.urgency,  # type: ignore[arg-type]
-                candidates=[sc.Candidate(**candidate) for candidate in stored.candidates or []],
-                unknowns=list(stored.unknowns or []),
-                next_action=sc.NextAction(**stored.next_action),
-                evidence_ids=list(stored.evidence_ids or []),
-                # The versions it was made with. A rule set or knowledge that is no longer the one loaded is
-                # named by what was stored with the assessment, not by today's version.
-                versions=sc.Versions(
-                    knowledge=self._bundle.knowledge_version if same_knowledge else stored.knowledge_release_id,
-                    rules=self._bundle.rules_version if same_rules else stored.rule_bundle_id,
-                    model=stored.model_release_id,
-                    prompt=stored.prompt_version,
-                ),
-                evidence=[
-                    sc.Evidence(
-                        evidence_id=r.evidence_id,
-                        source_title=r.source_title,
-                        source_url=r.source_url,
-                        excerpt=r.excerpt,
-                        knowledge_release=r.knowledge_release,
-                    )
-                    for r in (found[e] for e in stored.evidence_ids or [] if e in found)
-                ],
+        # The owner's audit of 006e065: a result shown again shows only what is served now (`_as_served_now`).
+        return self._as_served_now(
+            sc.dump(
+                sc.AssessmentOut(
+                    assessment_id=stored.assessment_id,
+                    session_id=session_id,
+                    observation_version=stored.observation_version,
+                    status=stored.status,  # type: ignore[arg-type]  # Literal membership is validated by the model
+                    urgency=stored.urgency,  # type: ignore[arg-type]
+                    candidates=[sc.Candidate(**candidate) for candidate in stored.candidates or []],
+                    unknowns=list(stored.unknowns or []),
+                    next_action=sc.NextAction(**stored.next_action),
+                    evidence_ids=list(stored.evidence_ids or []),
+                    # The versions it was made with. A rule set or knowledge that is no longer the one loaded is
+                    # named by what was stored with the assessment, not by today's version.
+                    versions=sc.Versions(
+                        knowledge=self._bundle.knowledge_version if same_knowledge else stored.knowledge_release_id,
+                        rules=self._bundle.rules_version if same_rules else stored.rule_bundle_id,
+                        model=stored.model_release_id,
+                        prompt=stored.prompt_version,
+                    ),
+                    evidence=[
+                        sc.Evidence(
+                            evidence_id=r.evidence_id,
+                            source_title=r.source_title,
+                            source_url=r.source_url,
+                            excerpt=r.excerpt,
+                            knowledge_release=r.knowledge_release,
+                        )
+                        for r in (found[e] for e in stored.evidence_ids or [] if e in found)
+                    ],
+                )
             )
         )
 

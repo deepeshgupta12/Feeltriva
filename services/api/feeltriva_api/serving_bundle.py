@@ -41,7 +41,7 @@ from . import publishing
 from .auth import Principal
 from .condition_names import shown_name, source_title
 from .db import Database
-from .description_checks import withheld_sources, withholds
+from .description_checks import withheld_pages, withheld_sources
 from .models import ChoiceWords, PlainWords, PublishedKnowledge, PublishedMapping, ResponseTextSet, RuleRelease
 
 DEFAULT_PATH = Path(__file__).resolve().parents[3] / "data" / "derived" / "serving_bundle.json"
@@ -327,18 +327,15 @@ def _possible_explanations(
         sources = {row["source_id"]} if row["source_id"] else of_statement.get(row["statement_id"] or "", set())
         links[disease][feature].update(sources)
         (seen if row["relationship"] == "co_occurs_in_source_sample" else stated).add(disease)
-    # E208: the checks read the passage of each page that would be shown, its opening for that condition
-    openings: dict[tuple[str, str | None], tuple[float, str, dict[str, Any]]] = {}
+    # E208: one policy for every channel (`withheld_pages`): the checks read the opening passage of each page
+    passages: dict[str, list[tuple[float, str, str | None]]] = defaultdict(list)
     for statement in knowledge["statements"]:
         if statement["statement_type"] == "description" and statement["sources"]:
-            page = (statement["resolves_to"], statement["sources"][0].get("source_url"))
             start = min((s.get("text_span") or {}).get("char_start", math.inf) for s in statement["sources"])
-            if page not in openings or (start, statement["statement_id"]) < openings[page][:2]:
-                openings[page] = (start, statement["statement_id"], statement)
-    pages = {disease: set(urls) for disease, urls in withheld.items()}
-    for (disease, url), (_, _, statement) in openings.items():
-        if withholds(names.get(disease, ""), statement["text"], url or ""):
-            pages.setdefault(disease, set()).add(url)
+            passages[statement["resolves_to"]].append(
+                (start, statement["text"], statement["sources"][0].get("source_url"))
+            )
+    pages = {d: withheld_pages(d, names.get(d, ""), p, withheld) for d, p in passages.items()}
     opening: dict[str, tuple[tuple[float, str], dict[str, Any]]] = {}
     withheld_only: dict[str, str | None] = {}  # E208: the page of a withheld description, for the casing of the name
     for statement in knowledge["statements"]:

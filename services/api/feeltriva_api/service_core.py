@@ -39,6 +39,7 @@ from .conversations import (
 )
 from .crypto import FieldCipher
 from .db import Database
+from .description_checks import withdraw
 from .errors import ApiError, not_found, stale_version
 from .learning import code_of, learning_key
 from .models import AuditEvent, LearningEvent
@@ -131,7 +132,9 @@ class ServiceCore:
                     "This Idempotency-Key was already used for a different request.",
                 )
             if earlier.response is not None:
-                return cast(dict[str, Any], json.loads(self._cipher.decrypt(earlier.response)))
+                body = cast(dict[str, Any], json.loads(self._cipher.decrypt(earlier.response)))
+                # The owner's audit of 006e065: an assessment answered again shows only what is served now.
+                return self._as_served_now(body) if operation == "assess_session" else body
             raise ApiError(409, "request_in_progress", "This request is still being processed.", retryable=True)
         try:
             return fn(about, lambda body: Replay(key, self._cipher.encrypt(json.dumps(body)), kept_until))
@@ -294,6 +297,12 @@ class ServiceCore:
             screen(self._bundle, self._facts([], session.demographics, confirmed_only=False)).scope_exclusion
             is not None
         )
+
+    def _as_served_now(self, body: dict[str, Any]) -> dict[str, Any]:
+        """A stored result with the current withdrawal decisions applied (`withdraw`); the stored copy is unchanged."""
+        cited = {e for c in body.get("candidates") or [] for e in [*(c.get("evidence_ids") or []),
+                                                                    c.get("description_evidence_id")] if e}  # fmt: skip
+        return withdraw(body, self._evidence.get_many(sorted(cited)))
 
 
 def same_expression(current: list[StoredObservation]) -> dict[str, str]:

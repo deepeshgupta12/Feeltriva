@@ -71,3 +71,42 @@ def test_a_later_passage_the_checks_catch_does_not_withhold_the_page():
     knowledge["statements"][1]["text"] = "Invented condition may refer to:Invented one Invented two"
     candidates, _ = _possible_explanations(knowledge, mapping, datetime.now(UTC), {})
     assert [c.description_evidence_id for c in candidates] == ["st_bad_open"]
+
+
+def test_a_stored_result_loses_what_is_no_longer_served_and_keeps_the_rest():
+    """The owner's audit of 006e065: a result reopened or answered again from its stored copy keeps the description, a
+    generated explanation and their sources only while the cited evidence is still served and not withheld; the stored
+    record itself is not changed. Invented evidence."""
+    from types import SimpleNamespace as NS
+
+    from feeltriva_api.description_checks import withdraw
+
+    def candidate(disease, described):
+        return {"disease_id": disease, "name": "Invented", "explanation": "Old words.", "description": "Old words.",
+                "description_evidence_id": described, "evidence_ids": [described, f"{disease}.links"],
+                "generated_explanation": {"text": "Why.", "evidence_ids": [described]}}  # fmt: skip
+
+    body = {"candidates": [candidate("dis_old", "st_retired"), candidate("dis_ok", "st_ok")],
+            "evidence_ids": ["st_retired", "dis_old.links", "st_ok", "dis_ok.links"],
+            "evidence": [{"evidence_id": e, "source_url": None, "excerpt": "x"} for e in
+                         ("st_retired", "dis_old.links", "st_ok", "dis_ok.links")]}  # fmt: skip
+    served = {e: NS(source_url="https://example.org/" + e, excerpt="Served words.") for e in
+              ("dis_old.links", "st_ok", "dis_ok.links")}  # fmt: skip
+    out = withdraw(body, served)
+    old, ok = out["candidates"]
+    assert (old["description"], old["description_evidence_id"], old["explanation"], old["generated_explanation"]) == (
+        None, None, "", None)  # fmt: skip
+    assert old["evidence_ids"] == ["dis_old.links"]
+    assert "st_retired" not in out["evidence_ids"] and all(e["evidence_id"] != "st_retired" for e in out["evidence"])
+    assert ok == body["candidates"][1]  # still served: unchanged
+    assert body["candidates"][0]["description"] == "Old words."  # the input is not changed
+
+
+def test_a_stored_condition_left_with_no_evidence_is_not_shown_again():
+    """No evidence, no claim: as a new result leaves out a condition whose evidence is unavailable."""
+    from feeltriva_api.description_checks import withdraw
+
+    body = {"candidates": [{"disease_id": "dis_gone", "name": "Invented", "evidence_ids": ["st_gone"]}],
+            "evidence_ids": ["st_gone"], "evidence": [{"evidence_id": "st_gone"}]}  # fmt: skip
+    out = withdraw(body, {})
+    assert (out["candidates"], out["evidence_ids"], out["evidence"]) == ([], [], [])

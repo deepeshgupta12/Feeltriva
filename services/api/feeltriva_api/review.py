@@ -18,7 +18,7 @@ from sqlalchemy import func, select, text
 from .auth import Principal
 from .condition_names import shown_name, source_title
 from .db import Database
-from .description_checks import is_withheld
+from .description_checks import withheld_pages
 from .errors import ApiError
 from .models import (
     AuditEvent,
@@ -314,9 +314,13 @@ class KnowledgeService:
             # BUG-093 (the owner's decision of 2026-12-28, option A): the opening description alone (its passage starts
             # first in its source, as the serving bundle chooses it), with each of its sources once; the other passages
             # stay in the release for reviewers. Milestone 5: the name and the sources as a person reads them.
-            # E208: a page withheld for this condition is not shown by any of its passages.
-            described = [row for row in statements if row.statement_type == "description"
-                         and not is_withheld(condition.disease_id, row.sources)]  # fmt: skip
+            # E208, one policy for every channel: a page withheld for this condition (by the source review, or because
+            # the checks withhold its opening passage) is not shown by any of its passages.
+            passages = [row for row in statements if row.statement_type == "description"]
+            pages = withheld_pages(condition.disease_id, condition.name, [
+                (min((s.get("char_start") for s in row.sources if s.get("char_start") is not None), default=math.inf),
+                 row.text, row.sources[0].get("source_url") if row.sources else None) for row in passages])  # fmt: skip
+            described = [row for row in passages if not any(s.get("source_url") in pages for s in row.sources)]
             opening = min(described, default=None, key=lambda row: (
                 min((s["char_start"] for s in row.sources if s.get("char_start") is not None), default=math.inf),
                 row.statement_id))  # fmt: skip

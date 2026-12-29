@@ -197,3 +197,43 @@ def test_the_application_role_reads_the_views_and_cannot_write_through_them(db):
     ):
         with pytest.raises(DBAPIError), db.transaction("someone", role="reviewer") as tx:
             tx.execute(text(statement))
+
+
+AUTOMATIC = ["barbiturates", "birth trauma", "sclerosis", "dvt", "intussusception", "opioids"]
+
+
+@pytest.mark.parametrize("name", AUTOMATIC)
+def test_a_page_the_checks_withhold_is_shown_by_none_of_its_passages(client, api: Api, reviewer: Api, owner_db, name):
+    """The owner's audit of 006e065: the six conditions withheld by the checks alone (not by the source review's list)
+    are withheld on the condition page as in the serving bundle, every passage of the page. The opening is read from
+    archive 16 on this machine (never committed); a later passage of the same page is invented."""
+    import csv
+    import io
+    import zipfile
+    from pathlib import Path
+
+    archive = Path(__file__).resolve().parents[2] / "data" / "raw" / "archive(16).zip"
+    if not archive.exists():
+        pytest.skip("archive 16 is not on this machine")
+    with zipfile.ZipFile(archive) as z, z.open("symptom_Description_820_verified_v5.csv") as fp:
+        row = next(
+            r for r in csv.DictReader(io.TextIOWrapper(fp, encoding="utf-8-sig")) if r["Disease"].lower() == name
+        )
+    tag = uuid.uuid4().hex[:10]
+    _rows(owner_db, tag)
+    kept = f"dis_{tag}_kept"
+    _approve_all(client, reviewer, tag)
+    later = f"A later invented passage of the same page ({tag})."
+    with owner_db.transaction(None, role="migration") as tx:
+        for key, start, body in (("a", 900, later), ("b", 0, row["Description"])):
+            tx.execute(text("UPDATE statements SET text_content = :t WHERE statement_id = :s"),
+                       {"t": body, "s": f"st_{tag}_{key}"})  # fmt: skip
+            tx.execute(
+                text("UPDATE statement_sources SET text_span = CAST(:span AS jsonb), source_url = :u WHERE statement_id = :s"),
+                {"span": f'{{"char_start": {start}}}', "u": row["Source_URL"], "s": f"st_{tag}_{key}"},
+            )  # fmt: skip
+    assert description_checks.withheld_sources().get(kept) is None  # not on the review's list: the checks withhold it
+    assert _publish(client, reviewer, tag).status_code == 200
+    served = client.get(f"/v1/conditions/{kept}", headers=api.headers(None))
+    assert served.status_code == 200
+    assert served.json()["statements"] == [] and later not in served.text and row["Source_URL"] not in served.text
