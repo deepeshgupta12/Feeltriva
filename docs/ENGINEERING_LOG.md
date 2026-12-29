@@ -12137,3 +12137,64 @@ word list first counted "peeling": narrowed.
 
 **Not done.** A clinician's decision on each of the 13 proposals; the remaining dependency of consultation 398 on W264's links;
 ranking and display are still one list (no consumer needs them apart); the reviewer's work on the 118 and the MedlinePlus rows.
+
+### The owner's audit of `cc8b383`: reviewer work kept whole, urgent outcomes pinned, question relevance (E210)
+
+**Asked.** The owner accepted E209 and asked, as one milestone: (P0) the MedlinePlus review protection failed five of the
+owner's tests (an empty review removed all 307 decisions, a review without the 18 Holds removed them, a review missing its
+first row crashed after the sheet had been moved, a conflicting duplicate was accepted, an interrupted write left the sheet
+incomplete): refuse such reviews before any change, check IDs, codes and topics, write atomically, keep the previous version
+with its checksum. (P0) Keep all 24 question-dependent handoffs; correct the sensitivity report (the poor-balance case's 11
+removals include the person's own condition). (P1) Improve the consultation: relevance, missing details, distinguishing
+questions, unnecessary intimate questions (without inferring sex or pregnancy), semantic repeats, the 100 routine results with
+no condition and the 77 premature stops (75 at the limit), reading measured apart; the limit of ten kept.
+
+**Impact analysis (GitNexus).** `keep_history`, `write`, `apply_review`, the MedlinePlus `main`: LOW (one caller).
+`_choose` LOW (3 callers), `_material` LOW; `journey` LOW (`evaluate`, the sensitivity measure); `summarise` (the
+consultation report's) LOW. `detect_changes`: the intended symbols; `_standing`, `Reader`, `_alike`, `markdown` and
+`proposals` listed as touched were confirmed against `git diff` as line shifts.
+
+**Done.** (1) `check_review` and `replace_sheet` (temporary file, read back, every row and every decision checked, history copy
+with `.sha256`, `os.replace`); `write` writes every column of every row (the crash: the column headings came from the first
+row only, and the sheet had already been moved). Run on copies of the real sheet: the empty review, the review without the
+Holds, the one missing its first row and the conflicting duplicate refused with the sheet byte-identical; the full review gives
+a sheet identical to the reviewed one (26 columns), the old one kept read-only with its checksum. The real sheet untouched.
+(2) `test_question_dependent_handoffs` replays the 24 handoffs of the kept E209 run; the sensitivity report's three groups
+(10 on the person's own condition alone, 2 on hypercholesterolemia for a person with heart failure, 1 on any of 11 with its
+own condition among them), rewritten from the kept measurement (`--from-kept`). (3) Question selection investigated
+(`docs/review/question_relevance.md`): the person's condition leaves the leaders through "no" answers (57 of 77 leaders before
+the first answer, 38 after; all 521 later exclusions by "no" answers); three alternatives measured on the 483 cases and
+rejected, each losing urgent outcomes (4, 11, 2) and none reducing premature stops. (4) `engine._held`: intimate questions
+wait in the ordinary steps until the person has said something intimate or about the lower belly, pelvis, groin or stool;
+warning signs never held; an intimate detail all leaders list still asked; asked when nothing else is left. (5) The
+evaluation: intimate questions, repeats in other words, routine results with no condition, and reading by kind (`_reading`).
+(6) Desktop and phone demonstration (`docs/images/question_relevance/`, 5 screenshots, invented person, local stand-in).
+(7) The E209 runs kept as `withheld-E209` and `withheld-integrated-E209`; both runs again on the final code.
+
+**Measured.** Paired, E209 → E210, on both paths: **passed**, no urgent or emergency outcome lost or lowered, one newly
+urgent; the expected condition lost from the three shown in one consultation and gained in one (181 both); questions 2,624
+→ 2,617; details 1,043 both. Intimate questions 215 → 145 (8.2 % → 5.5 %), not about the case's condition 125 → 68, in 97 →
+48 consultations; premature stops 77 → 77 (of 293); routine with no condition 100 → 100; repeats in other words 5 (one pair);
+reading by the stand-in: natural complaints 6 of 27, everyday names 196 of 200, other words 199 of 200, the model unavailable
+26 of 36. The real model's reading not measured (it sends text to Anthropic; needs the owner's authorisation).
+
+**Tests (first failing, then passing).** `test_medlineplus_descriptions` (+12: each of the owner's scenarios, codes, IDs,
+topics, actions, the one-step replacement, the interrupted write, the merged sheet without a decision);
+`test_question_dependent_handoffs` (2); `test_intimate_questions` (7); `test_reading_measure`; `test_candidate_sensitivity`
+(+1). Full suites: `ruff check .` clean; mypy no issues (151 files); PostgreSQL, Cassandra and the identity provider 1,220
+passed, 2 skipped, 6 expected failures, **1 failed**; SQLite 1,079 passed, 143 skipped, 6 expected failures, **1 failed** —
+the same test of mine (below), fixed; then that file with the owner's tests, the handoffs and the questioning tests: 26
+passed, 1 expected failure. The web app was not changed.
+
+**Bugs found and resolved.** (1) The owner's five (above): the cause of the crash was the column headings taken from the
+first row. (2) The sensitivity report counted the poor-balance case's own condition in two groups (the owner's finding):
+grouped by consultation now, tested. (3) My first area rule for intimate questions (five separate areas) held back questions
+that the person's own words made fitting ("pain during sex" and urine questions; lower-belly pain): one group, opened also by
+the lower belly, pelvis, groin and stool; before the fix 2 more premature stops and 11 fewer details. (4) The evaluation test
+lacked the `kind` its reading measure reads: the full suites caught it; fixed. (5) The probe script first escaped its pattern
+twice (it would never match): fixed before any figure was kept. (6) The local stand-in does not read "pain in the lower
+belly": the demonstration used "lower abdominal pain" (a limit of the stand-in, not of the product's reader).
+
+**Not done.** The owner's `test_feeltriva_e209.py` was not on this machine (tests written for each scenario instead); fewer
+premature stops and better capture were not reached (they need better reading; the real model unmeasured); the two word lists
+and the yellow-eyes pair wait for a reviewer.

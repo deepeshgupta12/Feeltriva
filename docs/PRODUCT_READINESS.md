@@ -77,6 +77,10 @@
 | Cases completed to a result or an urgent message | 6 of 6 tried (plus 1 failure case, by design) | M | walkthrough, 8 invented cases |
 | Follow-up questions per consultation | 1 (A), 1 asked (C, D before urgent), 5 (H) | M | walkthrough |
 | Questions repeating what was said | 2 of 2 first questions in A and H | M | walkthrough |
+| Intimate questions, 483 frozen consultations | 215 of 2,624 (8.2 %; 125 not about the case's condition; in 97 consultations) before E210; 145 of 2,617 (5.5 %; 68; in 48) after, no urgent outcome lost | M | `docs/review/question_relevance.md` |
+| Questions asked again in other words, 483 frozen consultations | 5 (one pair of concepts, put to a reviewer); exact repeats 0 | M | same |
+| Reading the first message (offline stand-in) | natural complaints 6 of 27 details; everyday names 196 of 200; other words 199 of 200; the real model not measured (needs the owner's authorisation) | M; U for the real model | same |
+| Premature stops (routine, frozen) | 77 of 293 (26.3 %), 75 at the limit of ten; caused by capture (2 of a median 5 details), not by question order: three alternative selections were worse and lost urgent outcomes | M | same |
 | Severity, duration or progression asked | 0 of 4 ordinary cases | M | walkthrough |
 | Phrases not captured from the first message | 1 in B, 1 in H | M | walkthrough |
 | 483 frozen synthetic consultations (100 conditions, 16 natural complaints; stand-in models; checksums frozen), the product (no review) against the alternatives, case by case | adaptive (review after five, switched off 2026-12-28): 5 urgent or emergency outcomes lost (FAILED), 25 expected conditions lost from the three shown, questions 2,624 → 2,008; guarded (offline only): 0 lost (passed), questions 2,508; integrated (classifier on): 0 lost, the three shown differ in 2. Product: routine premature stops 26.2 %, questions mean 8.6, details lost on correction 0, double counting 0, emergencies 16 of 16. Natural complaints: the offline reader read 6 of 27 expected details | M (synthetic) | `docs/review/consultation_evaluation.md` |
@@ -91,6 +95,7 @@
 | Rules | 20 (12 emergency, 8 urgent), approved by the owner; not reviewed by a doctor | M | `docs/review/urgency_rules_final.md`, E78 |
 | Fires on every served rule's own terms, whatever else fails (model finding nothing) | yes, all 20 | M | `tests/api/test_urgency_stands_alone.py` (E2E1g1) |
 | A warning-sign question reached whatever is shown or described | before E209 no (taking one condition off what is shown lost the emergency of frozen consultation 398); now yes: the questions are chosen over all 750 conditions apart from what is shown (E209); still dependent on the conditions' links: 13 of 24 frozen urgent consultations reached after a question lose it when one condition's links are removed, 13 safety-question proposals pending for a clinician | M | `docs/review/candidate_sensitivity.md`, `tests/unit/test_questioning_population.py` |
+| Question-dependent urgent handoffs kept after a change to the questions | before E210 not tested; now 24 of 24, a permanent test (E210) | M | `tests/unit/test_question_dependent_handoffs.py` |
 | Fires when the language model is unavailable | yes, all 20 (stored names and everyday words); before E194: no (walkthrough case F) | M | `tests/api/test_urgency_without_model.py` |
 | Fires on signs added in a later message / after a correction | yes / re-screened | M | walkthrough cases D, B |
 | Missed warning signs, false escalations on a case set | — | U | needs a clinician-labelled case set (P3, M6.2) |
