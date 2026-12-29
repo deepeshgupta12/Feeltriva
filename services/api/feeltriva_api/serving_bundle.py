@@ -34,7 +34,7 @@ from pathlib import Path
 from typing import Any
 
 from feeltriva_clinical import BundleError, ReleaseBundle, referenced_features, validate_bundle
-from feeltriva_clinical.bundle import CandidateDef, EvidenceItem, Feature, Question, Rule, Templates
+from feeltriva_clinical.bundle import CandidateDef, EvidenceItem, Feature, Question, QuestioningDef, Rule, Templates
 from sqlalchemy import select
 
 from . import publishing
@@ -166,6 +166,13 @@ def _assemble(tx: Any) -> tuple[ReleaseBundle | None, dict[str, Any], list[str]]
         candidates=candidates,
         evidence=evidence,
         templates=Templates(**texts.texts),
+        # E209: every condition chooses the questions, whatever is shown or described of it.
+        questioning=[
+            QuestioningDef(
+                disease_id=c.disease_id, condition_ast=c.condition_ast, counts_against=c.counts_against, status=c.status
+            )
+            for c in candidates
+        ],
     )
     try:
         validate_bundle(bundle, clinical_mode=True)

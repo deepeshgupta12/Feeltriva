@@ -89,6 +89,17 @@ class CandidateDef(_Strict):
     description_evidence_id: str | None = None
 
 
+class QuestioningDef(_Strict):
+    """A condition the follow-up questions are chosen over (the owner's audit of 006e065, E209): its reviewed links and
+    the links a "no" counts against, nothing that is shown. Kept apart from the candidates, so that what is shown or
+    described never changes which questions are asked."""
+
+    disease_id: str
+    condition_ast: dict[str, Any]
+    counts_against: list[str] | None = None
+    status: ReviewState = "pending"
+
+
 class EvidenceItem(_Strict):
     evidence_id: str
     source_title: str
@@ -120,6 +131,9 @@ class ReleaseBundle(_Strict):
     candidates: list[CandidateDef]
     evidence: list[EvidenceItem]
     templates: Templates
+    # E209: the conditions the follow-up questions are chosen over. None (a bundle written before E209, the fixture): the
+    # candidates.
+    questioning: list[QuestioningDef] | None = None
 
     def feature_ids(self) -> set[str]:
         return {f.feature_id for f in self.features}
@@ -144,6 +158,7 @@ def validate_bundle(bundle: ReleaseBundle, *, clinical_mode: bool) -> None:
         ("question", [q.question_id for q in bundle.questions]),
         ("candidate", [c.disease_id for c in bundle.candidates]),
         ("evidence", [e.evidence_id for e in bundle.evidence]),
+        ("questioning", [c.disease_id for c in bundle.questioning or []]),
     ):
         if len(set(ids)) != len(ids):
             raise BundleError(f"duplicate {label} id")
@@ -169,8 +184,8 @@ def validate_bundle(bundle: ReleaseBundle, *, clinical_mode: bool) -> None:
                         f"question {q.question_id} asks for clinically relevant context; it is answered with yes or "
                         'no or with one choice, so that "prefer not to answer" can always be offered beside them'
                     )
-        for c in bundle.candidates:
-            validate_ast(c.condition_ast, features)
+        for ast in [c.condition_ast for c in bundle.candidates] + [c.condition_ast for c in bundle.questioning or []]:
+            validate_ast(ast, features)
     except (RuleValidationError, AnswerValidationError) as exc:
         raise BundleError(str(exc)) from exc
     named = given_by_its_own_name(bundle)
@@ -192,7 +207,14 @@ def validate_bundle(bundle: ReleaseBundle, *, clinical_mode: bool) -> None:
             raise BundleError("bundle is not approved")
         pending = [
             item
-            for group in (bundle.features, bundle.rules, bundle.questions, bundle.candidates, bundle.evidence)
+            for group in (
+                bundle.features,
+                bundle.rules,
+                bundle.questions,
+                bundle.candidates,
+                bundle.evidence,
+                bundle.questioning or [],
+            )
             for item in group
             if item.status != "approved"
         ]

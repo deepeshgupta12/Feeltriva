@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from .bundle import CandidateDef, Question, ReleaseBundle, Rule
+from .bundle import CandidateDef, Question, QuestioningDef, ReleaseBundle, Rule
 from .rules import Facts, evaluate, referenced_features
 
 
@@ -73,7 +73,7 @@ def question_order(bundle: ReleaseBundle, facts: Facts) -> list[RankedQuestion]:
     ]
     open_candidates = [
         set(referenced_features(candidate.condition_ast))
-        for candidate in bundle.candidates
+        for candidate in questioning(bundle)
         if evaluate(candidate.condition_ast, facts) is None
     ]
     ranked = []
@@ -176,7 +176,7 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
         if q.narrows and q.applicability and facts.presence.get(q.feature_id) in (None, "not_asked"):
             if evaluate(q.applicability, facts) is True:
                 return q, "a detail given"
-    linked = [(c, set(c.condition_ast["features"])) for c in bundle.candidates if c.condition_ast["op"] == "at_least"]
+    linked = [(c, set(c.condition_ast["features"])) for c in questioning(bundle) if c.condition_ast["op"] == "at_least"]
     if not linked:
         return None, "nothing said is linked to a condition"
     if REVIEW_AFTER is not None and asked >= REVIEW_AFTER:
@@ -215,7 +215,7 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
 
 
 def _standing(
-    candidate: CandidateDef, features: set[str], facts: Facts, groups: dict[str, str]
+    candidate: CandidateDef | QuestioningDef, features: set[str], facts: Facts, groups: dict[str, str]
 ) -> tuple[int, int, int]:
     """How far a condition stands by what is known (E153, E160, E162). Concepts shown alike, or read from one expression of
     the person (`Facts.same_expression`), are one piece of evidence."""
@@ -244,7 +244,7 @@ def _safety(bundle: ReleaseBundle, facts: Facts, askable: dict[str, Question]) -
     return None
 
 
-def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups: dict[str, str],
+def _material(linked: list[tuple[CandidateDef | QuestioningDef, set[str]]], facts: Facts, groups: dict[str, str],
               askable: dict[str, Question], top_only: bool = False) -> Question | None:  # fmt: skip
     """A question whose answer would change which conditions are shown on their details, or None (4B, decision 4).
 
@@ -264,7 +264,7 @@ def _material(linked: list[tuple[CandidateDef, set[str]]], facts: Facts, groups:
     floor = (-shown[-1][0][0], -shown[-1][0][1])  # matching details of the last one shown, and of them the reliable
     if top_only:  # after the review: only a change of the first condition shown counts (or a free place)
         floor = (-shown[0][0][0], -shown[0][0][1])
-    by_feature: dict[str, list[tuple[CandidateDef, set[str]]]] = {}
+    by_feature: dict[str, list[tuple[CandidateDef | QuestioningDef, set[str]]]] = {}
     for c, features in near:
         for f in features:
             if f in askable:
@@ -334,3 +334,10 @@ def stop_reason(bundle: ReleaseBundle, facts: Facts, asked: int) -> str:
     `question_order` come first and are not counted here)."""
     question, reason = _choose(bundle, facts, asked)
     return "not stopped" if question is not None else reason
+
+
+def questioning(bundle: ReleaseBundle) -> list[CandidateDef] | list[QuestioningDef]:
+    """The conditions the questions are chosen over (E209): the bundle's own list, kept apart from what is shown and
+    described; the candidates for a bundle without one."""
+    chosen = getattr(bundle, "questioning", None)
+    return bundle.candidates if chosen is None else chosen
