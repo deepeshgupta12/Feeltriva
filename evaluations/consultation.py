@@ -246,8 +246,21 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         and case["condition"] not in top3 and any(f in truth and f not in known for f in linked),
         "top3": top3, "explained": explained, "urgency": urgency, "expect": case.get("expect"), "counted_twice": twice,
         "condition": case["condition"], "seconds": time.monotonic() - started, "requests": model.asked,
-        "message": case["messages"][0],
+        "message": case["messages"][0], **_reading(case, stated),
     }  # fmt: skip
+
+
+# The owner's audit of cc8b383: reading measured apart from the questions. The details each kind of case names in its first
+# message (`cases`); a correction is left out (it names a detail it then takes back).
+SAID = {"everyday names": 2, "other words": 2, "model unavailable": 2, "incomplete": 1, "concepts asked alike": 1,
+        "duplicate questions": 1}  # fmt: skip
+
+
+def _reading(case: dict[str, Any], stated: set[str]) -> dict[str, Any]:
+    """How many of the details named in the first message were read from it (`said`, `read`)."""
+    n = SAID.get(case["kind"])
+    named = set(case["truth"][:n]) if n else set(case["truth"]) if case["kind"] == "natural complaint" else set()
+    return {"said": len(named), "read": len(named & stated)}
 
 
 def _alike(bundle: Any) -> dict[str, Any]:

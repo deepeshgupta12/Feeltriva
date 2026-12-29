@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from .bundle import CandidateDef, Question, QuestioningDef, ReleaseBundle, Rule
@@ -138,7 +139,7 @@ def follow_up_reason(bundle: ReleaseBundle, facts: Facts, asked: int) -> str:
     return _choose(bundle, facts, asked)[1]
 
 
-def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question | None, str]:
+def _choose(bundle: ReleaseBundle, facts: Facts, asked: int, hold: bool = True) -> tuple[Question | None, str]:
     """The next follow-up and the step that chose it, or None and why the questions end (E153, E154, E169; milestone 4B).
 
     Four decisions, kept apart, each a reason to ask; there is no number of questions to reach, and at most
@@ -155,6 +156,8 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
        SHOWN conditions led with the details they need.)
 
     Concepts shown in the same words (`standing_groups`) are counted once. A detail already known is never asked again.
+    An intimate question waits in steps 3 and 4 while nothing intimate was said (`_held`, E210); it is asked when nothing
+    else is left.
     """
     if asked >= MAX_FOLLOW_UPS:
         return None, "question limit"
@@ -172,6 +175,8 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
     safety = _safety(bundle, facts, askable)
     if safety is not None:
         return safety, "safety"
+    held = _held(bundle, facts, askable) if hold else set()
+    full, askable = askable, {f: q for f, q in askable.items() if f not in held}
     for q in sorted(bundle.questions, key=lambda q: (q.priority, q.question_id)):
         if q.narrows and q.applicability and facts.presence.get(q.feature_id) in (None, "not_asked"):
             if evaluate(q.applicability, facts) is True:
@@ -193,13 +198,13 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
     leaders = [(c, features) for c, features in linked if _standing(c, features, facts, groups) == best]
     enough = all(best[0] >= c.condition_ast["n"] for c, _ in leaders)
     if enough and len(leaders) <= SHOWN:
-        found = _material(linked, facts, groups, askable)
+        found = _material(linked, facts, groups, askable) or _material(linked, facts, groups, full)
         return (
             (found, "change what is shown") if found else (None, "enough to rank: no answer would change what is shown")
         )
     ranked = []
     for q in bundle.questions:
-        if askable.get(q.feature_id) is not q:
+        if full.get(q.feature_id) is not q:
             continue
         # E162: only the links a "no" counts on; a detail only archives 11 and 14 link cannot tell the leaders apart.
         among = sum(
@@ -208,9 +213,13 @@ def _choose(bundle: ReleaseBundle, facts: Facts, asked: int) -> tuple[Question |
         )
         if among == 0 or (enough and among == len(leaders)):
             continue  # tells the leaders nothing apart, or helps none of them
+        if q.feature_id in held and (enough or len(leaders) < 2 or among < len(leaders)):
+            continue  # an intimate detail waits unless every leading condition lists it (E210)
         ranked.append((abs(2 * among - len(leaders)) if enough else -among, q.question_id, q))
     if ranked:
         return min(ranked)[2], "split the leaders" if enough else "details the leaders share"
+    if held:
+        return _choose(bundle, facts, asked, hold=False)  # nothing else is left: the intimate question is asked
     return None, "no remaining useful question"
 
 
@@ -341,3 +350,34 @@ def questioning(bundle: ReleaseBundle) -> list[CandidateDef] | list[QuestioningD
     described; the candidates for a bundle without one."""
     chosen = getattr(bundle, "questioning", None)
     return bundle.candidates if chosen is None else chosen
+
+
+# E210 (the owner's audit of cc8b383): the words that make a question intimate, and those of what a person says that make
+# such questions fitting. Words only, pending a reviewer; nothing is inferred about sex, pregnancy or whether a question
+# applies, and a warning sign is never held back.
+_INTIMATE = re.compile(
+    r"\b(vagin\w*|penis|genital\w*|testic\w*|scrotum|vulva\w*|erections?|sex\w*|intercourse|semen|ejaculat\w*|"
+    r"pregnan\w*|menstrua\w*|periods?|miscarri\w*|urine|urinat\w*|pee|peeing|bladder|breasts?|nipples?|anus|anal|"
+    r"rectum|rectal)\b",
+    re.I,
+)
+_OPENS_INTIMATE = re.compile(
+    r"\b(lower (belly|abdomen|abdominal)|pelvi\w*|groin|suprapubic|stool|bowel|menopaus\w*)", re.I
+)
+
+
+def intimate(text: str) -> bool:
+    """Whether a question's words are intimate (E210)."""
+    return bool(_INTIMATE.search(text))
+
+
+def _held(bundle: ReleaseBundle, facts: Facts, askable: dict[str, Question]) -> set[str]:
+    """The intimate questions that wait (E210): all of them, warning signs apart, while nothing the person has is intimate
+    or about the lower belly, pelvis, groin or stool, by its name or its question."""
+    names = {f.feature_id: f.preferred_name for f in getattr(bundle, "features", [])}
+    has = {f for f, p in facts.presence.items() if p == "present"}
+    said = [names.get(f, "") for f in has] + [q.wording for q in bundle.questions if q.feature_id in has]
+    if any(intimate(t) or _OPENS_INTIMATE.search(t) for t in said):
+        return set()
+    signs = {f for r in bundle.rules if r.action.type == "escalate" for f in referenced_features(r.condition_ast)}
+    return {f for f, q in askable.items() if f not in signs and intimate(q.wording)}

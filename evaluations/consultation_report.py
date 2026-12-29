@@ -3,6 +3,8 @@ under the size the code graph reads (32 KB)."""
 
 from __future__ import annotations
 
+import itertools
+import re
 import statistics
 from collections import Counter
 from typing import Any
@@ -76,6 +78,7 @@ def summarise(results: list[dict[str, Any]]) -> dict[str, Any]:
         "model requests per consultation (mean)": round(statistics.mean([r["requests"] for r in results]), 2),
         "estimated model cost per consultation (USD, warm cache)": round(
             statistics.mean([r["requests"] for r in results]) * WARM_EXTRACTION_USD, 4),
+        **_relevance(routine, urgent),
     }  # fmt: skip
 
 
@@ -116,3 +119,45 @@ def markdown(summaries: dict[str, dict[str, Any]], notes: dict[str, str]) -> str
         "- Not measured: generated explanations and the real model's reading (paid requests, not approved).",
     ]
     return "\n".join(lines) + "\n"
+
+
+_STOP = frozenset(
+    "do does did you your have has had been are is am a an the any of in on at to when or and with that it feel "
+    "feeling more than usual noticed".split()
+)
+
+
+def _words(wording: str) -> set[str]:
+    return {re.sub(r"(ing|ed|es|s)$", "", w) for w in re.findall(r"[a-z]+", wording.lower()) if w not in _STOP}
+
+
+def _relevance(routine: list[dict[str, Any]], urgent: list[dict[str, Any]]) -> dict[str, Any]:
+    """The owner's audit of cc8b383: intimate questions (by the words of E210), questions asked again in other words
+    (three quarters of their words or more the same, apart from the exact repeats), and routine results with no condition."""
+    from feeltriva_clinical.engine import intimate
+
+    asked = [q for r in routine + urgent for q in r["questions"]]
+    close = 0
+    for r in routine + urgent:
+        for a, b in itertools.combinations(r["questions"], 2):
+            wa, wb = _words(a["wording"]), _words(b["wording"])
+            close += a["wording"] != b["wording"] and bool(wa and wb) and len(wa & wb) >= 0.75 * len(wa | wb)
+    private = [q for q in asked if intimate(q["wording"])]
+    return {
+        "intimate questions (E210 words)": _share(len(private), len(asked)),
+        "intimate questions not about the case's condition": len([q for q in private if not q["linked"]]),
+        "consultations with an intimate question": sum(1 for r in routine + urgent
+                                                       if any(intimate(q["wording"]) for q in r["questions"])),
+        "questions asked again in other words": close,
+        "routine: no condition shown": _share(sum(1 for r in routine if not r["top3"]), len(routine)),
+        "reading the first message (stand-in reader), details read of those named, by kind": {
+            k: f"{sum(r.get('read', 0) for r in rs)} of {sum(r.get('said', 0) for r in rs)}"
+            for k, rs in sorted(_by_kind(routine + urgent).items()) if sum(r.get("said", 0) for r in rs)},
+    }  # fmt: skip
+
+
+def _by_kind(results: list[dict[str, Any]]) -> dict[str, list[dict[str, Any]]]:
+    kinds: dict[str, list[dict[str, Any]]] = {}
+    for r in results:
+        kinds.setdefault(r["kind"], []).append(r)
+    return kinds
