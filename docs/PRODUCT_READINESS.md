@@ -52,8 +52,9 @@
 | Review status (condition names / symptom names / texts approved) | 3,117 / 1,962 / 6,477 approved; 121 vocabulary matches and 387 name pairs waiting | M | review workspace overview, 2026-12-23 ([screenshot](images/walkthrough/23-review-overview.png)) |
 | Reviewed by a clinician | None of the groupings and matches; the doctor named by the owner approved lists (E102, E103) | M | review workspace, D-C2 |
 | Descriptions with a readable, clickable source | 657 of 750 since E208: 93 withheld (87 by the owner's source review of 2026-12-29, 6 by the description checks: a biography, a tree's bark, a medicine, pages listing several meanings), each card saying "No reliable description of this condition is available yet."; before: 750 of 750 shown, 44 of 194 frozen results showing one of the 93 | M | `docs/review/source_review_2026-12-29.md` |
+| A withheld description in a result shown again (reopened, or the same request answered again) | before E209 shown, with its source; now not shown, on REST and MCP; the stored record unchanged (E209) | M | `tests/unit/test_e208_independent_audit.py`, `tests/mcp/test_mcp_withdrawn_sources.py` |
 | Descriptions in plain language | 0 of 750 (the shown text is encyclopedia-style); the condition page shows the opening description only (BUG-093 fixed, E207) | M | milestone 5 screenshots |
-| Description sources specific to the condition (by words, unreviewed) | 400 of the 657 shown; 191 a broader page, 66 a page shared with other conditions; 145 of the 352 broader or shared read as aligned by the owner's AI-assisted review, 89 background only, 31 meaning to verify (still shown, to be resolved) | M | coverage audit; source review |
+| Description sources specific to the condition (by words, unreviewed) | 400 of the 657 shown; 191 a broader page, 66 a page shared with other conditions; 145 of the 352 broader or shared read as aligned by the owner's AI-assisted review, 89 background only, 29 meaning to verify still shown (118 to resolve; 2 of the review's 31, barbiturates and opioids, are withheld by the checks; E209) | M | coverage audit; source review |
 | Descriptions prepared from MedlinePlus, pending review | 307 (269 shown, 11 of the 80 without one, 27 of the 87 with too few links) | M | E207 |
 | Condition names readable | 750 of 750 with a capital first letter; 22 with further casing from the cited title or the casing file (4 to be confirmed) | M | same |
 
@@ -89,6 +90,7 @@
 |---|---|---|---|
 | Rules | 20 (12 emergency, 8 urgent), approved by the owner; not reviewed by a doctor | M | `docs/review/urgency_rules_final.md`, E78 |
 | Fires on every served rule's own terms, whatever else fails (model finding nothing) | yes, all 20 | M | `tests/api/test_urgency_stands_alone.py` (E2E1g1) |
+| A warning-sign question reached whatever is shown or described | before E209 no (taking one condition off what is shown lost the emergency of frozen consultation 398); now yes: the questions are chosen over all 750 conditions apart from what is shown (E209); still dependent on the conditions' links: 13 of 24 frozen urgent consultations reached after a question lose it when one condition's links are removed, 13 safety-question proposals pending for a clinician | M | `docs/review/candidate_sensitivity.md`, `tests/unit/test_questioning_population.py` |
 | Fires when the language model is unavailable | yes, all 20 (stored names and everyday words); before E194: no (walkthrough case F) | M | `tests/api/test_urgency_without_model.py` |
 | Fires on signs added in a later message / after a correction | yes / re-screened | M | walkthrough cases D, B |
 | Missed warning signs, false escalations on a case set | — | U | needs a clinician-labelled case set (P3, M6.2) |

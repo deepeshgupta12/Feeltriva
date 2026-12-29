@@ -128,7 +128,7 @@ Reported, not withheld (the page is right, the text stops before its list): mult
 
 ## Still to be resolved by a reviewer
 
-- 89 descriptions that give background only and 31 whose meaning is to be verified: still shown; each needs a passage that
+- 89 descriptions that give background only and 29 whose meaning is to be verified: still shown, 118 in all (corrected on the owner's audit of `006e065`: of the review's 31, barbiturates and opioids are withheld by the checks); each needs a passage that
   describes the condition with its qualifiers, or a decision on what the label means. Nothing was chosen for them.
 - The 400 descriptions counted condition-specific by words were read by the checks only (6 found, 1 reported); a person's
   reading of them, as the review did for the 352, is still to be done.

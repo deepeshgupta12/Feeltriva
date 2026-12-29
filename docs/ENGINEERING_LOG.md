@@ -12069,3 +12069,68 @@ later runs (intermittent; watched in the full suite). (7) The new kept-cases tes
 **Not done, for a reviewer.** The 89 background-only and 31 meaning-to-verify descriptions (still shown); a reading of the 400
 condition-specific by words; every MedlinePlus row; the DVT source through the reviewed release; the duplicate labels (dvt /
 deep vein thrombosis, athletes foot / athlete's foot: separate archives, not merged); the PACS meaning.
+
+### The owner's audit of `006e065`: withdrawal everywhere, questions apart from what is shown, reviewer work kept (E209)
+
+**Asked.** The owner's independent audit of `006e065` (2026-12-29), with a test file of its own: (P0) a result made before a
+source was withdrawn still showed the description and its source when reopened, or when the same request was answered again
+from its stored copy; the condition page read only the review's list, so the six conditions withheld by the checks alone were
+still returned there; removing only W264 (poisoning due to anticonvulsants) from what is shown lost the emergency of frozen
+consultation 398 ("I have dizziness"). Keep all 750 conditions in the questioning; separate questioning, ranking, display and
+description; measure which urgent outcomes depend on one condition; prepare safety-question mappings for a clinician without
+inventing rules. (P1) The MedlinePlus command, run without `--review`, wrote 19 columns over the 26 of the reviewed sheet and
+lost the 307 editorial decisions. (Measures) The backlog is 89 + 29 = 118, not 89 + 31; the frozen runs' code checksum
+(`347b7e2a…`) was not the checkout's; run both again on the final code.
+
+**Impact analysis (GitNexus, before each edit).** `get_condition_information` LOW; `ServiceCore._idempotent` MEDIUM (6 direct
+callers; MCP reaches it through `assess_session`, so `tests/mcp` was run); `get_current_assessment` LOW; `_choose`,
+`question_order`, `validate_bundle` LOW; `ReleaseBundle` MEDIUM (28 dependents; the new field is optional, so every bundle
+and fixture still loads); `serving_bundle._assemble` **CRITICAL** (2 direct callers, 5 flows: preview and write,
+`build_container`, the coverage audit, conversation references, the contract), handled by adding one list and changing
+nothing else, checked by comparing the rebuilt bundle with the previous one (identical but for the new list); the MedlinePlus
+`main` LOW. `detect_changes`: the intended symbols; `same_expression`, `create_summary`, `given_by_its_own_name`,
+`withheld_entries`, `EvidenceItem` and `Templates` listed as touched were confirmed against `git diff` as line shifts (code
+inserted above or below them, bodies unchanged).
+
+**Done.** (1) One withdrawal policy (`description_checks.page_withheld`, `withheld_pages`): the serving bundle, the condition
+page and stored results read it alike; every passage of a withheld page goes. (2) `withdraw` and `ServiceCore._as_served_now`:
+`GET …/assessment` and the replay of `assess_session` show a stored result as it may be shown now — a candidate citing
+evidence no longer served or a withheld page loses its description, source and generated explanation, keeps its links, and is
+left out when no evidence remains; the stored copy is not changed; REST and MCP alike. (3) `QuestioningDef` and
+`ReleaseBundle.questioning`; `engine.questioning(bundle)` feeds `question_order` and `_choose`; the serving bundle writes all
+750 (bundle `5564bc4c…`; the previous one kept as `data/derived/source_review/serving_bundle.before-E209.json`). (4)
+`evaluations.candidate_sensitivity` and its two documents. (5) `medlineplus_descriptions --new-version LABEL` and
+`keep_history`. (6) The backlog corrected to 118 in the readiness table, the source-review note and the plan. (7) The E208
+runs kept read-only as `withheld-pre-E209` and `withheld-integrated-pre-E209`; both run again (`--cases-from current` and
+`current-integrated`) on the final code and bundle.
+
+**Measured.** Sensitivity (`docs/review/candidate_sensitivity.md`): 24 frozen consultations reached an urgent or emergency
+handoff after a question, each reproduced first; 5,625 consultations run again with one linking condition taken out (65 min,
+nothing sent); **13 of the 24 lose their outcome (23 pairs)**: 11 pairs take out the synthetic person's own condition (its
+sign leaves with it), 11 pairs are one consultation ("poor balance") whose sign is asked as the detail most leaders share, so
+any one of 11 conditions gone changes that step. 13 proposals for a clinician, all pending, none active
+(`docs/review/safety_question_proposals.md`). The paired frozen runs: E208 → E209 and the baselines → E209, on the current
+path and on the product path with the classifier: **passed, no change at all** (no urgent or emergency outcome lost or
+lowered, the same three shown, 2,624 questions, 1,043 details). The question-relevance baseline for the next milestone, from
+the new run: 205 of 2,624 questions (7.8 %) are intimate by a word list (pregnancy, vagina, urine, erection …), in 95 of the
+309 consultations with questions, 122 of them not about the case's condition; every frozen case gives age 45 and no sex;
+repeated questions 0; premature routine stops 77 of 294 (26.2 %); urgent handoffs after question 5: 5.
+
+**Tests (first failing, then passing).** The owner's file as `tests/unit/test_e208_independent_audit.py` (12; assertions
+unchanged, a skip added when the data are absent; first 10 failed): all pass. `test_questioning_population` (6, with a strict
+expected failure: without W264's links nothing asks "trouble speaking" after dizziness, until a clinician's mapping exists);
+`test_candidate_sensitivity` (4); `test_mcp_withdrawn_sources`; `test_withheld_descriptions` (+2); the six conditions on
+PostgreSQL (`test_serving_views`, opening read from archive 16 at run time); `test_medlineplus_descriptions` (+4). Full suites
+on the final tree: `ruff check .` clean; mypy no issues (151 files); SQLite 1,056 passed, 143 skipped, 6 expected failures; PostgreSQL, Cassandra and the
+identity provider 1,197 passed, 2 skipped, 6 expected failures (16 min 6 s); none failed. The web app was not changed.
+
+**Bugs found and resolved.** (1) `_as_served_now` first landed at the end of the module, after another method's `return`:
+dead code, the owner's tests answered 500; mypy found it; moved into the class. (2) A reopened result kept a condition whose
+every citation was gone (with no evidence), unlike a new result: left out now, tested. (3) Two docstrings in a row in the copy
+of the owner's file put its imports after an expression (ruff E402): merged, assertions unchanged. (4) The new PostgreSQL test
+first renamed a column the table does not have: the page takes the catalog's name. (5) The sensitivity report first said the
+fragile sign came "late, near the limit of ten"; checked: it is question 2; corrected before keeping. (6) The intimate-question
+word list first counted "peeling": narrowed.
+
+**Not done.** A clinician's decision on each of the 13 proposals; the remaining dependency of consultation 398 on W264's links;
+ranking and display are still one list (no consumer needs them apart); the reviewer's work on the 118 and the MedlinePlus rows.
