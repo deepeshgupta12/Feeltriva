@@ -28,7 +28,7 @@ Each was run on all 483 frozen cases against the run of E209; a lost or lowered 
 
 | Question selection tried (offline only) | Urgent lost | Premature stops | No condition | Own condition among the three shown |
 |---|---|---|---|---|
-| The product (E209) | — | 77 | 100 | 181 |
+| The product (E209) | — | 77 | 100 | 181 (169 routine, shown to the person; see the correction below) |
 | Leaders by matching details only (a "no" weighs nothing) | **4** | 98 | 117 | 167 |
 | Information gain over all conditions with a matching detail (a "no" weakens, a listed detail as likely as not) | **11** | 141 | 170 | 124 |
 | Leaders that tolerate one more "no" | **2** | 83 | 102 | 176 |
@@ -57,6 +57,7 @@ else is left the intimate question is asked. The two word lists are pending a re
 | Intimate questions not about the case's condition | 125 | **68** |
 | Consultations with an intimate question | 97 | **48** |
 | Own condition among the three shown | 181 | 181 (one lost, one gained: below) |
+| Of them, on the routine path, shown to the person (the owner's correction) | 169 | 168 |
 | Premature stops | 77 of 294 | 77 of 293 |
 | Details of the truth captured | 1,043 of 1,643 | 1,043 of 1,643 |
 | Routine consultations with no condition | 100 | 100 |
@@ -92,3 +93,12 @@ decision, E200); the pair is put to the reviewer.
 The natural complaints show the limit: the stand-in reads the bundle's names and aliases, not free wording ("my stomach has
 been burning", "it burns when I pee"). How the real model reads them is the measurement that would tell whether capture, the
 cause of the premature stops, improves in the product; it waits for the owner's authorisation.
+
+## Correction (the owner's audit of `f6964ce`, E211)
+
+The figure 181 counted the condition among the three ranked internally in 12 (E209) and 13 (E210) urgent handoffs, where the
+person is shown no shortlist. What the person is shown, on the routine path through the product's result path with the
+classifier: **169 before, 168 after**. The conclusion of section 5 (premature stops can be improved only by better reading)
+is withdrawn: in the 70 measurable premature stops every detail named in the first message was already read, and the 16
+natural complaints show no condition even with all 27 expected details supplied (the owner's experiments, reproduced). See
+`consultation_layers.md` and `selection_experiments.md` (E211).

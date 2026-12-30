@@ -138,11 +138,15 @@ def cases(bundle: Any) -> list[dict[str, Any]]:
     return out
 
 
-def _answer(question: dict[str, Any], truth: set[str]) -> Any:
+def _answer(question: dict[str, Any], truth: set[str], absent: set[str] | None = None) -> Any:
+    """Yes to a detail the person has, otherwise no; with a complete history (`absent`, E211) no only to a detail
+    it says the person does not have, and not sure to any other."""
     from feeltriva_clinical.answers import NOT_SURE
 
     if question["answer_schema"].get("type") == "yes_no_unsure":
-        return "yes" if question.get("feature_id") in truth else "no"
+        if question.get("feature_id") in truth:
+            return "yes"
+        return "no" if absent is None or question.get("feature_id") in absent else NOT_SURE
     return NOT_SURE
 
 
@@ -166,6 +170,7 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         "session_id"
     ]
     truth = set(case["truth"])
+    absent = set(case["absent"]) if "absent" in case else None
     sent = post(f"/v1/sessions/{sid}/observations", {"observation_version": 0, "text": case["messages"][0]})
     if sent.status_code != 200:
         return {"kind": case["kind"], "path": "refused", "questions": [], "seconds": time.monotonic() - started,
@@ -207,7 +212,7 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         asked.append({"wording": question["wording"].strip().lower(), "feature": feature, "reason": reason,
                       "linked": feature in linked, "has": feature in truth, "sign": feature in signs})  # fmt: skip
         r = post(f"/v1/sessions/{sid}/answers", {"observation_version": version, "question_id": question["question_id"],
-                                                  "answer": _answer(question, truth)})  # fmt: skip
+                                                  "answer": _answer(question, truth, absent)})  # fmt: skip
         if r.status_code != 200:
             break
         session = r.json()
@@ -253,7 +258,7 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
 # The owner's audit of cc8b383: reading measured apart from the questions. The details each kind of case names in its first
 # message (`cases`); a correction is left out (it names a detail it then takes back).
 SAID = {"everyday names": 2, "other words": 2, "model unavailable": 2, "incomplete": 1, "concepts asked alike": 1,
-        "duplicate questions": 1}  # fmt: skip
+        "duplicate questions": 1, "history, one detail": 1, "history, two details": 2}  # fmt: skip
 
 
 def _reading(case: dict[str, Any], stated: set[str]) -> dict[str, Any]:
