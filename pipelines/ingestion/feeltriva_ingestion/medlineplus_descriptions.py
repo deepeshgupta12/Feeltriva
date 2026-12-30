@@ -233,6 +233,16 @@ def check_review(rows: list[dict[str, str]], review: list[dict[str, Any]], previ
     for d, n in seen.items():
         if n > 1:
             note("twice", d)
+    for code, n in Counter(r.get("code") for r in mine).items():
+        if n > 1:
+            note("a code given twice", code)
+    # E210 (the owner's audit of f6964ce): a code names the same condition while its topic is unchanged
+    given = {r.get("condition_id"): r.get("code") for r in mine}
+    for r in previous:
+        own = sheet.get(r["Condition ID"])
+        same_topic = own is not None and own["Topic"] == r.get("Topic")
+        if r.get("Review code") and same_topic and given.get(r["Condition ID"], r["Review code"]) != r["Review code"]:
+            note("another code than the sheet in place", f"{r['Condition ID']} ({r['Review code']})")
     for d in sheet:
         if d not in seen:
             note("no decision for", d)
@@ -258,6 +268,15 @@ def replace_sheet(
         written = list(csv.DictReader(temporary.open(encoding="utf-8-sig")))
         if [r["Condition ID"] for r in written] != [r["Condition ID"] for r in rows]:
             raise SystemExit("the sheet written does not hold every row: nothing was changed")
+        columns = list(dict.fromkeys(k for r in rows for k in r))
+        intended = [{k: "" if r.get(k) is None else str(r[k]) for k in columns} for r in rows]
+        differ = [
+            w["Condition ID"] for w, i in zip(written, intended, strict=True) if {k: w.get(k) for k in columns} != i
+        ]
+        if differ:
+            raise SystemExit(
+                f"the sheet written differs from the rows intended: {', '.join(differ[:5])}; nothing was changed"
+            )
         missing = [r["Condition ID"] for r in written if reviewed and not r.get("Review action")]
         if missing:
             raise SystemExit(f"rows without a review decision: {', '.join(missing[:5])}; nothing was changed")
