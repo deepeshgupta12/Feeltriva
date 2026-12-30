@@ -12259,3 +12259,67 @@ the complete histories), `6fd1b66` (the reading-only plan), `1b8ea93` (records).
 
 **Not done.** No change to how the product chooses questions: signs-first and alternatives wait for the owner and a
 clinician; the online reading waits for authorisation; consultation completion unresolved (28.6 % on complete histories).
+
+### The owner's audit of `be9c47b`: what a person can say, measurement integrity, online controls (E212)
+
+**Asked.** The owner rejected signs-first for activation (it loses case 24, df1c052be914fd0b, "I have bloated stomach.", on
+the complete histories), kept alternatives-once experimental and deferred the paid evaluation, and asked: (P0) run the
+independent file; preserve case 24; zero loss on both populations; count every group membership of the alternatives and
+regenerate the clinician's sheet; minimum-two measured with its own threshold; fingerprints on every comparison; (P0) online
+controls: model prices with caching, invalid caps refused, the worst case reserved before each request, stop when usage or
+prices cannot be determined, the frozen identifiers, presence and absence apart; (P1) help the person say more first: an
+optional open follow-up before the generic questions, one, two and three initial details compared on the same histories,
+recovery from empty results; no unreviewed clinical content; acceptance: zero loss, fewer empty results, better sufficiency
+and visibility, no more intimate questions.
+
+**Impact analysis.** The GitNexus MCP server did not connect in this session; its command-line tool was used
+(`npx gitnexus impact|context -r Feeltriva`). `alternatives_review`, the history and reading commands' `main`: LOW; the
+smoke and live browser scripts' first-question helpers: LOW (callers in their own files); the conversation page's
+`Conversation` and `ConversationBody`: no recorded callers (rendered from the same file), LOW. The command-line impact of the
+name `main` is ambiguous across files; the history command's `main` has no callers.
+
+**Done.** (1) The owner's file as `tests/unit/test_e211_independent_audit.py`: 9 failed; now 8 pass and the signs-first gate
+is a strict expected failure (assertion unchanged: it records the rejection). (2) The alternatives counted with every group a
+sign belongs to: 108 pairs (62 before), 226 of 290 safety questions follow another member of a shared group (183 before);
+the sheet regenerated. (3) The history report measures each run with its own bundle (minimum-two: 77.6 % sufficiency, 50.0 %
+then shown). (4) Every experiment and history run keeps the frozen fingerprints; the experiment report refuses runs that
+differ from their baseline and gates on both populations. (5) The reading plan: prices for the model (flat or per model),
+every caching price required; the cap a finite amount above zero; each request's worst case (the whole prompt at three
+characters a token at the highest input or cache price, and the output limit) reserved before it is sent; stops when usage
+cannot be read; the frozen identifiers; read, read as absent, read as uncertain, missed and added counted apart. Not run.
+(6) Case 24 and the 12 handoffs found through a question on the complete histories pinned. (7) The web app: after the first
+message, "Is there anything else you've noticed?" with Add more details, Nothing else and I'm not sure, shown once while one
+message has been sent, no question answered and no result made, never in a handoff, out of scope, closed or offline; an
+empty result says what would help and offers Add or correct details. (8) `evaluations.histories --presentations`: the same
+100 histories said four ways; the harness sends further messages before the questions. (9) The smoke and live browser
+scripts answer the invitation. (10) The README's progress table records the pilot-readiness work (E208 – E212).
+
+**Measured.** The same histories said four ways (routine: condition shown; no condition; urgent handoffs; urgent lost against
+one detail; intimate questions, not about the condition): one detail 10.5 %, 73.3 %, 14, —, 58 (34); one then one more when
+invited **50.0 %, 31.7 %**, 18, **0**, 44 (18); two details 47.6 %, 34.1 %, 18, 0, 52 (26); three details 75.3 %, 2.6 %, 23,
+0, 36 (14). Variants on both populations (483 frozen: lost; complete histories: lost / gained): alternatives-once 0; 0 / 2
+(passes); minimum-two 8; 2 / 0; no-weighs-less 4; 0 / 2; signs-first 0; 1 / 6; specificity 5; 3 / 1. Paired E211 → E212 on
+both frozen paths: passed, no change at all (the server unchanged). Every run on one code fingerprint (all 14 run again after
+the last change to the harness).
+
+**Tests (first failing, then passing).** The owner's file (8, one strict expected failure); `test_question_dependent_handoffs`
+(+1); `test_offline_experiments` (+2); page tests (+6: the invitation, its three answers, not in a handoff, not once there is
+a result; the empty result's way back). Web: type check, lint, formatting clean, 292 tests; the smoke script 378 of 378
+checks (demo mode; 6 failed first, below). Full suites: `ruff check .` clean; mypy no issues (154 files); PostgreSQL, Cassandra and the identity provider
+1,250 passed, 2 skipped, 9 expected failures (12 min 14 s); SQLite 1,109 passed, 143 skipped, 9 expected failures; none
+failed. The live browser script (`e2e:live`) was updated but not
+run: it needs the API in fixture mode.
+
+**Bugs found and resolved.** (1) The owner's nine (above). (2) The machine restarted during the work: Docker, the containers
+and the servers were down, the 14 runs were cut off and the scratchpad with the local stand-in for the language model and the
+API start script was cleared; the stand-in and the script written again (outside Git, on this computer only), the stack and
+the runs started again. (3) The history report applied every variant to get its bundle, so the second variant's patch of the
+engine found the first one's: only minimum-two's bundle is taken now, nothing patched. (4) The invitation showed after a
+result when the person chose "Answer the next question" (the smoke script found it): not shown once a result exists, tested.
+(5) Seven page tests and three smoke waits expected the first question straight after the first message: they answer the
+invitation first (the intended new step). (6) The stand-in reads only the vocabulary's aliases: "tiredness" was kept as a
+note in the demonstration, "fatigue" was read (a limit of the stand-in, not of the product's reader).
+
+**Not done.** How often real people add something when invited, and the real model's reading of it, are unmeasured; the
+complaint-specific questions (timing, severity, location, change) need reviewed content; signs-first rejected,
+alternatives-once waits for a clinician's equivalences.
