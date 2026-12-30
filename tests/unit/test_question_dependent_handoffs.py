@@ -31,3 +31,36 @@ def test_every_handoff_found_through_a_question_is_kept():
     lost = [(pairs.case_id(c), r["urgency"], now["urgency"]) for (c, r), now in zip(FOUND, results, strict=True)
             if now["urgency"] != r["urgency"]]  # fmt: skip
     assert lost == []
+
+
+# The owner's audit of f6964ce: two frozen routine consultations that reach the limit of ten questions would reach an
+# emergency with more questions (an offline sensitivity check: the product's limit stays ten). At ten they are recorded as
+# strict expected failures, so that a change that finds them earlier is noticed; at fifteen the emergency is checked.
+LATE = {222: ("404ca4a2b362a3ae", 15), 410: ("367e2e60e49ac7c1", 13)}
+
+
+def _late(index, limit):
+    from feeltriva_clinical import engine
+
+    case = CASES[index]
+    assert pairs.case_id(case) == LATE[index][0]
+    old = engine.MAX_FOLLOW_UPS
+    engine.MAX_FOLLOW_UPS = limit
+    try:
+        return q.evaluate(q._bundle(), "current", False, [case])["results"][0]
+    finally:
+        engine.MAX_FOLLOW_UPS = old
+
+
+@pytest.mark.parametrize("index", sorted(LATE))
+def test_with_fifteen_questions_the_emergency_is_reached(index):
+    result = _late(index, 15)
+    assert (result["urgency"], len(result["questions"])) == ("emergency", LATE[index][1])
+
+
+@pytest.mark.xfail(
+    strict=True, reason="E211: within ten questions the warning sign is not asked yet (the owner's audit)"
+)
+@pytest.mark.parametrize("index", sorted(LATE))
+def test_within_ten_questions_the_emergency_is_reached(index):
+    assert _late(index, 10)["urgency"] == "emergency"
