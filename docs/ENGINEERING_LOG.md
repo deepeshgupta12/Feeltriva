@@ -12323,6 +12323,9 @@ note in the demonstration, "fatigue" was read (a limit of the stand-in, not of t
 **Commits.** `ba89048` (measurement integrity, online controls, the four presentations), `18a03de` (the invitation and the
 way back from an empty result), `a4c9789` (records).
 
+**CI.** The first push failed: the copy of the owner's file read this machine's serving bundle and kept runs, which CI does
+not have (7 tests); a skip when the data is absent was added, as in the copy of the E208 file, the assertions unchanged.
+
 **Not done.** How often real people add something when invited, and the real model's reading of it, are unmeasured; the
 complaint-specific questions (timing, severity, location, change) need reviewed content; signs-first rejected,
 alternatives-once waits for a clinician's equivalences.

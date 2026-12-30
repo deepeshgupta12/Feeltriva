@@ -1,5 +1,5 @@
-"""The owner's independent tests of be9c47b (2026-12-30), kept as written; only this note and the expected-failure mark on the
-signs-first gate were added (it records the variant's rejection: it loses one handoff). Assertions unchanged.
+"""The owner's independent tests of be9c47b (2026-12-30), kept as written; only this note, the skip when this machine lacks the data
+they read, and the expected-failure mark on the signs-first gate were added (it records the variant's rejection: it loses one handoff). Assertions unchanged.
 
 Independent offline checks for Feeltriva be9c47b.
 Run with the project interpreter from the repository root using python -m pytest.
@@ -16,6 +16,18 @@ from evaluations import consultation as q
 from evaluations import extraction_online as e
 from evaluations import histories as h
 from evaluations import selection_experiments as s
+
+_DATA = [
+    q.SERVING,
+    q.OUT / "withheld.json",
+    h.KEPT / "product.json",
+    h.KEPT / "signs-first.json",
+    h.KEPT / "minimum-two.json",
+]
+if not all(p.exists() for p in _DATA):
+    pytest.skip(
+        "needs the local serving bundle, the kept frozen run and the complete-history runs", allow_module_level=True
+    )
 
 
 @pytest.fixture(autouse=True)
