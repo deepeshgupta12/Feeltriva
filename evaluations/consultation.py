@@ -177,6 +177,8 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
                 "requests": model.asked, "message": case["messages"][0], "condition": case["condition"]}  # fmt: skip
     session = sent.json()
     stated = {o["feature_id"] for o in session["observations"] if o.get("feature_id")}
+    first_read = {o["feature_id"]: o["presence"] for o in session["observations"] if o.get("feature_id")}
+    second_read: dict[str, str] | None = None
     context_before = {o["feature_id"]: (o.get("said_when"), tuple(o.get("said_how") or ())) for o in session["observations"]
                       if o.get("feature_id") and (o.get("said_when") or o.get("said_how"))}  # fmt: skip
     rows = [o for o in session["observations"] if o.get("feature_id") and not o["confirmed"]]
@@ -189,15 +191,17 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
     after = {o["feature_id"]: o for o in session["observations"] if o.get("feature_id")}
     lost = sum(1 for f, ctx in context_before.items() if f in after and after[f]["presence"] != "absent"
                and (after[f].get("said_when"), tuple(after[f].get("said_how") or ())) != ctx)  # fmt: skip
-    for more in case["messages"][1:]:  # E212: what the person adds when invited, before the questions
-        if session["state"] in ("urgent_handoff", "out_of_scope"):
-            break
+    for more in case["messages"][1:]:  # E212: what the person adds; E213: also during an urgent handoff
+        before = {o["feature_id"]: o["presence"] for o in session["observations"] if o.get("feature_id")}
         r = post(
             f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"], "text": more}
         )
         if r.status_code != 200:
             break
         session = r.json()
+        if second_read is None:  # what the second message was read as (E213)
+            second_read = {o["feature_id"]: o["presence"] for o in session["observations"]
+                           if o.get("feature_id") and before.get(o["feature_id"]) != o["presence"]}  # fmt: skip
         added = [{"feature_id": o["feature_id"], "presence": o["presence"], "confirmed": True,
                   "supersedes": o["observation_id"]} for o in session["observations"] if o.get("feature_id") and not o["confirmed"]]  # fmt: skip
         if added:
@@ -266,7 +270,8 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
         and case["condition"] not in top3 and any(f in truth and f not in known for f in linked),
         "top3": top3, "explained": explained, "urgency": urgency, "expect": case.get("expect"), "counted_twice": twice,
         "condition": case["condition"], "seconds": time.monotonic() - started, "requests": model.asked,
-        "message": case["messages"][0], **_reading(case, stated),
+        "message": case["messages"][0], **_reading(case, first_read, second_read),
+        "recovery": _recover(post, sid, session, case, top3) if integration and not urgent else None,
     }  # fmt: skip
 
 
@@ -277,11 +282,47 @@ SAID = {"everyday names": 2, "other words": 2, "model unavailable": 2, "incomple
         "history, three details": 3, "history, one detail, then one more when invited": 1}  # fmt: skip
 
 
-def _reading(case: dict[str, Any], stated: set[str]) -> dict[str, Any]:
-    """How many of the details named in the first message were read from it (`said`, `read`)."""
+def _reading(case: dict[str, Any], first: dict[str, str], second: dict[str, str] | None = None) -> dict[str, Any]:
+    """What each message was read as, for the details it names: read (as present, as the history has them), read as absent,
+    read as uncertain, or missed (E213: a detail read as absent is not counted as read). The second message apart. A case
+    may name its details per message (`named`); otherwise the first message names what its kind says."""
     n = SAID.get(case["kind"])
-    named = set(case["truth"][:n]) if n else set(case["truth"]) if case["kind"] == "natural complaint" else set()
-    return {"said": len(named), "read": len(named & stated)}
+    named = case.get("named") or [
+        case["truth"][:n] if n else case["truth"] if case["kind"] == "natural complaint" else []
+    ]
+    if case["kind"] == "history, one detail, then one more when invited" and "named" not in case:
+        named = [case["truth"][:1], case["truth"][1:2]]
+    out: dict[str, Any] = {}
+    for i, (ids, read) in enumerate(zip(named, [first, second or {}], strict=False)):
+        tag = "" if i == 0 else " 2"
+        got = [read.get(f) for f in dict.fromkeys(ids)]
+        out |= {f"said{tag}": len(got), f"read{tag}": got.count("present"), f"read as absent{tag}": got.count("absent"),
+                f"read as uncertain{tag}": got.count("uncertain"), f"missed{tag}": got.count(None)}  # fmt: skip
+    return out
+
+
+def _recover(
+    post: Any, sid: str, session: dict[str, Any], case: dict[str, Any], shown: list[str]
+) -> dict[str, Any] | None:
+    """E213: after a routine result with no condition, the person adds one more detail (`after_empty`) and asks again; what
+    is shown then. None when the case has nothing to add or a condition was shown."""
+    more = case.get("after_empty")
+    if not more or shown:
+        return None
+    r = post(f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"], "text": more})
+    if r.status_code != 200:
+        return {"sent": False}
+    session = r.json()
+    added = [{"feature_id": o["feature_id"], "presence": o["presence"], "confirmed": True,
+              "supersedes": o["observation_id"]} for o in session["observations"] if o.get("feature_id") and not o["confirmed"]]  # fmt: skip
+    if added:
+        r = post(f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"],
+                                                       "observations": added})  # fmt: skip
+        session = r.json() if r.status_code == 200 else session
+    result = post(f"/v1/sessions/{sid}/assessments", {"observation_version": session["observation_version"]})
+    body = result.json() if result.status_code == 200 else {}
+    now = [c["disease_id"] for c in body.get("candidates", [])]
+    return {"sent": True, "urgency": body.get("urgency"), "shown": now, "condition shown": case["condition"] in now}
 
 
 def _alike(bundle: Any) -> dict[str, Any]:

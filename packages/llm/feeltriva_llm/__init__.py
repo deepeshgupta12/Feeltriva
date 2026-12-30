@@ -93,22 +93,29 @@ class MockExtractor:
     def extract(self, message: str, vocabulary: list[VocabularyTerm]) -> ExtractionResult:
         found: dict[str, ExtractedObservation] = {}
         text = normalise(message)  # read normalised; quoted from the person's own words at the same positions
+        matches = []
         for term in vocabulary:
             for alias in term.aliases:
                 words = re.escape(normalise(alias)).replace(r"\ ", r"\s+")  # E197: any spacing between its words
-                for m in re.finditer(rf"(?<![\w-]){words}(?![\w-])", text, re.I):
-                    clause = text[: m.start()]
-                    if _UNCERTAIN.search(clause):
-                        presence = "uncertain"
-                    elif _NEGATED.search(clause):
-                        presence = "absent"
-                    else:
-                        presence = "present"
-                    prior = found.get(term.feature_id)
-                    if prior is None or m.start() > prior.start:  # later mention wins
-                        found[term.feature_id] = ExtractedObservation(
-                            term.feature_id, m.start(), m.end(), message[m.start() : m.end()], presence
-                        )
+                matches += [(term, m) for m in re.finditer(rf"(?<![\w-]){words}(?![\w-])", text, re.I)]
+        for term, m in matches:
+            # E213: a word of a symptom's own name ("no monthly periods") denies or doubts nothing after it.
+            chars = list(text[: m.start()])
+            for _, other in matches:
+                if other.end() <= m.start():
+                    chars[other.start() : other.end()] = "x" * (other.end() - other.start())
+            clause = "".join(chars)
+            if _UNCERTAIN.search(clause):
+                presence = "uncertain"
+            elif _NEGATED.search(clause):
+                presence = "absent"
+            else:
+                presence = "present"
+            prior = found.get(term.feature_id)
+            if prior is None or m.start() > prior.start:  # later mention wins
+                found[term.feature_id] = ExtractedObservation(
+                    term.feature_id, m.start(), m.end(), message[m.start() : m.end()], presence
+                )
         observations = sorted(found.values(), key=lambda o: o.start)
         if not observations:
             stripped = message.strip()

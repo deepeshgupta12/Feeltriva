@@ -8,12 +8,12 @@ Written by `uv run python -m evaluations.selection_experiments`. The 483 frozen 
 | urgent or emergency outcomes gained | 0 | 2 | 4 | 2 | 14 | 5 |
 | the handoffs found through a question, kept | 25 of 25 | 25 of 25 | 17 of 25 | 21 of 25 | 25 of 25 | 20 of 25 |
 | consultations 222 and 410 reach their emergency within ten | 0 | 0 | 0 | 0 | 2 | 0 |
-| premature stops (routine) | 77 | 69 | 62 | 99 | 103 | 84 |
-| the case's condition among the three shown (routine) | 168 | 174 | 191 | 155 | 132 | 162 |
-| routine results with no condition | 100 | 93 | 62 | 118 | 117 | 103 |
-| details captured | 1043 | 1070 | 980 | 997 | 966 | 1044 |
-| questions asked | 2617 | 2594 | 2682 | 2640 | 2523 | 2569 |
-| warning-sign questions outside the safety step | 360 | 407 | 468 | 408 | 984 | 299 |
+| premature stops (routine) | 76 | 68 | 61 | 98 | 102 | 83 |
+| the case's condition among the three shown (routine) | 169 | 175 | 192 | 156 | 133 | 163 |
+| routine results with no condition | 99 | 92 | 62 | 117 | 116 | 102 |
+| details captured | 1046 | 1073 | 982 | 1000 | 970 | 1047 |
+| questions asked | 2617 | 2594 | 2682 | 2640 | 2522 | 2570 |
+| warning-sign questions outside the safety step | 360 | 407 | 468 | 409 | 979 | 300 |
 | intimate questions | 145 | 147 | 142 | 138 | 134 | 145 |
 | complete histories: urgent lost / gained | 0 / 0 | 0 / 2 | 2 / 0 | 0 / 2 | 1 / 6 | 3 / 1 |
 | passes the safety gate on both populations | — | yes | no | no | no | no |

@@ -52,6 +52,7 @@ def cases(bundle: Any, presentations: bool = False) -> list[dict[str, Any]]:
         out += [{**base, "kind": "history, one detail", "messages": [f"I have {name[0]}."]},
                 {**base, "kind": "history, two details", "messages": [f"I have {name[0]} and {name[1]}."]}]  # fmt: skip
         if presentations:
+            out[-2]["after_empty"] = f"I have also noticed {name[1]}."  # E213: after an empty result, one more
             out += [{**base, "kind": "history, three details", "messages": [f"I have {name[0]}, {name[1]} and {name[2]}."]},
                     {**base, "kind": "history, one detail, then one more when invited",
                      "messages": [f"I have {name[0]}.", f"I have also noticed {name[1]}."]}]  # fmt: skip
@@ -78,6 +79,18 @@ def layers(results: list[dict[str, Any]], bundle: Any) -> dict[str, Any]:
         "5. routine: the person's condition shown to the person": _share(sum(r["condition"] in r["top3"] for r in routine),
                                                                          len(routine)),
         "5. routine: no condition shown": _share(sum(1 for r in routine if not r["top3"]), len(routine)),
+        "1. reading the first message: read as absent / uncertain / missed": f"{sum(r.get('read as absent', 0) for r in results)}"
+        f" / {sum(r.get('read as uncertain', 0) for r in results)} / {sum(r.get('missed', 0) for r in results)}",
+        "1b. reading the second message: read (of named) / as absent / uncertain / missed": (
+            f"{sum(r.get('read 2', 0) for r in results)} of {sum(r.get('said 2', 0) for r in results)} / "
+            f"{sum(r.get('read as absent 2', 0) for r in results)} / {sum(r.get('read as uncertain 2', 0) for r in results)} / "
+            f"{sum(r.get('missed 2', 0) for r in results)}"
+        ),
+        "6. after an empty result, one more detail: condition shown / any shown": (
+            f"{sum(1 for r in results if (r.get('recovery') or {}).get('condition shown'))} / "
+            f"{sum(1 for r in results if (r.get('recovery') or {}).get('shown'))} of "
+            f"{sum(1 for r in results if (r.get('recovery') or {}).get('sent'))}"
+        ),
         "intimate questions (not about the person's condition)": f"{sum(1 for x in asked if intimate(x['wording']))} "
         f"({sum(1 for x in asked if intimate(x['wording']) and not x['linked'])})",
         "routine: why the questions ended": dict(sorted({s: sum(1 for r in routine if r["stopped"] == s)
