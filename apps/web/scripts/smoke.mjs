@@ -473,7 +473,12 @@ async function run() {
       's3: action text is a labelled placeholder',
     );
     await expectAbsent(page, page.getByText('Follow-up question'), 's3: routine questioning stops');
-    await expectAbsent(page, page.getByRole('button', { name: 'Send', exact: true }), 's3: composer is paused');
+    // E213: another warning sign can still be told during the handoff; routine questioning stays stopped.
+    await expectVisible(
+      page,
+      page.getByLabel('Tell us about any other warning sign'),
+      's3: a warning sign can still be told',
+    );
     check(
       's3: urgent panel is announced as an alert',
       (await page.getByRole('alert').filter({ hasText: 'This needs urgent attention' }).count()) === 1,

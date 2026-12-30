@@ -224,12 +224,32 @@ describe('urgent handoff', () => {
 
     expect(screen.queryByText('Follow-up question')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Send answer' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Routine questions are paused\. You can still check and correct your details/),
-    ).toBeInTheDocument();
+    // E213: another warning sign can still be told; routine questions stay paused.
+    expect(screen.getByLabelText('Tell us about any other warning sign')).toBeInTheDocument();
+    expect(screen.getAllByText(/Routine questions are paused/).length).toBeGreaterThan(0);
     // No hardcoded emergency number, and no claim that anyone was called.
     expect(screen.getByRole('main').textContent).not.toMatch(/\b(911|999|112|000)\b|we(’|')ve called|calling/i);
+  });
+
+  it('keeps the urgent guidance on screen while another warning sign is told and checked (E213)', async () => {
+    const { services, route, sessionId } = await seedScenario('urgent');
+    const { user } = renderApp(route, services);
+    await screen.findByText(/Sample urgent action: placeholder text/);
+    const before = services.registry.get(sessionId)!.controller.getSnapshot().session!.observation_version;
+    await user.type(screen.getByLabelText('Tell us about any other warning sign'), 'and now I feel faint');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('and now I feel faint');
+    expect(screen.getByText(/Sample urgent action: placeholder text/)).toBeInTheDocument();
+    expect(screen.queryByText('Loading the recommended action…')).not.toBeInTheDocument();
+    await waitFor(() => {
+      const snapshot = services.registry.get(sessionId)!.controller.getSnapshot();
+      expect(snapshot.session!.observation_version).toBeGreaterThan(before);
+      expect(snapshot.assessment?.observation_version).toBe(snapshot.session!.observation_version); // checked again
+    });
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+    expect(screen.getByText(/Sample urgent action: placeholder text/)).toBeInTheDocument();
+    // The guidance is checked again by itself: nothing tells the person it no longer applies.
+    expect(screen.queryByText(/earlier result no longer applies/)).not.toBeInTheDocument();
   });
 
   it('shows no explanation cards on the urgent result', async () => {
@@ -1240,6 +1260,62 @@ describe('more details before the questions (E212)', () => {
     await screen.findByText('it started two days ago');
     expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
     expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
+  });
+
+  it('offers starters for when it began, how bad it is, where, what makes it worse or better, and what came with it (E213)', async () => {
+    const user = await firstMessage();
+    const starters = [
+      ['When it started', 'It started '],
+      ['How bad it is', 'It feels '],
+      ['Where it is', 'It is in my '],
+      ['What makes it worse', 'It gets worse when '],
+      ['What makes it better', 'It gets better when '],
+      ['Anything that came with it', 'I have also noticed '],
+    ];
+    for (const [name] of starters) expect(screen.getByRole('button', { name })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'When it started' }));
+    const box = screen.getByLabelText('Add more details');
+    expect(box).toHaveValue('It started ');
+    expect(box).toHaveFocus();
+    await user.type(box, 'two days ago.');
+    await user.click(screen.getByRole('button', { name: 'What makes it worse' }));
+    expect(box).toHaveValue('It started two days ago. It gets worse when ');
+    await user.type(box, 'I eat.');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('It started two days ago. It gets worse when I eat.');
+    expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
+  });
+
+  it('is not offered again after a reload, so “Nothing else” holds, and nothing is stored (E213)', async () => {
+    const setItem = vi.spyOn(Storage.prototype, 'setItem');
+    const services = createTestServices();
+    const first = renderApp('/start', services);
+    await first.user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await first.user.click(screen.getByRole('button', { name: 'Continue' }));
+    await first.user.click(screen.getByRole('radio', { name: /Me, and I’m an adult/ }));
+    await first.user.type(screen.getByLabelText('Age in years'), '41');
+    await first.user.click(screen.getByRole('button', { name: 'Continue' }));
+    await first.user.type(screen.getByLabelText('What have you been feeling?'), 'a sample complaint');
+    await first.user.click(screen.getByRole('button', { name: 'Continue' }));
+    await first.user.click(await screen.findByRole('button', { name: 'Nothing else' }));
+    await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
+    const sessionId = services.registry.latestActiveSessionId()!;
+    first.unmount();
+
+    // A reload: a new page over the same service, which keeps the conversation and returns its words (the demo
+    // mock keeps none; the service does).
+    vi.spyOn(services.mock, 'getTranscript').mockResolvedValue({
+      session_id: sessionId,
+      entries: [{ kind: 'message', text: 'a sample complaint', created_at: new Date().toISOString() }],
+    });
+    renderApp(`/assess/${sessionId}`, {
+      ...createAppServices(TEST_CONFIG, { mock: services.mock }),
+      mock: services.mock,
+    });
+    expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
+    expect(setItem.mock.calls.every(([key]) => ALLOWED_STORAGE_KEYS.includes(key))).toBe(true);
+    setItem.mockRestore();
   });
 
   it('is not shown once there is a result: “Answer the next question” goes to the question', async () => {

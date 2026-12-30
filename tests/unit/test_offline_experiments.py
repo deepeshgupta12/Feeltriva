@@ -101,3 +101,26 @@ def test_lost_and_gained_count_case_by_case_and_refuse_other_cases():
     assert lost_and_gained(now, base) == (1, 1)
     with pytest.raises(SystemExit, match="other cases"):
         lost_and_gained([{**now[0], "case_id": "z"}, *now[1:]], base)
+
+
+def test_the_same_two_details_are_said_together_separately_and_in_reverse():
+    from evaluations.message_order import said
+
+    pair = {"case": {"kind": "everyday names", "truth": ["a", "b"], "messages": ["I have A and B."], "condition": "c"},
+            "ids": ["a", "b"], "words": ["A", "B"]}  # fmt: skip
+    assert said(pair, "together")["messages"] == ["I have A and B."]
+    assert said(pair, "separately")["messages"] == ["I have A.", "I have also noticed B."]
+    reverse = said(pair, "reverse")
+    assert reverse["messages"] == ["I have B.", "I have also noticed A."] and reverse["named"] == [["b"], ["a"]]
+
+
+def test_a_lower_urgency_when_said_apart_is_a_downgrade():
+    from evaluations.message_order import compare
+
+    frozen = {"bundle_sha256": "x", "classifier_sha256": None, "mapping_sha256": None, "code_sha256": "y", "config": {}}
+    cases = [{"order_of": "c1", "kind": "k"}, {"order_of": "c2", "kind": "k"}]
+    together = {"frozen": frozen, "cases": cases, "results": [{"urgency": "emergency"}, {"urgency": None}]}
+    apart = {"frozen": frozen, "cases": cases, "results": [{"urgency": "urgent"}, {"urgency": "urgent"}]}
+    found = compare({"together": together, "separately": apart, "reverse": together})
+    assert [d["case"] for d in found["separately"]["downgrades"]] == ["c1"] and found["separately"]["upgrades"] == 1
+    assert found["reverse"]["downgrades"] == []

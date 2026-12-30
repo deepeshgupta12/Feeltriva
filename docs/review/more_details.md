@@ -34,8 +34,8 @@ presentation. Through the product's result path with the classifier; stand-in mo
 | Measure | One detail | One, then one more when invited | Two details | Three details |
 |---|---|---|---|---|
 | Routine: the person's condition has the details it needs | 23 of 86 (26.7 %) | 56 of 82 (68.3 %) | 54 of 82 (65.9 %) | 75 of 77 (97.4 %) |
-| Routine: the person's condition shown to the person | 9 of 86 (10.5 %) | **41 of 82 (50.0 %)** | 39 of 82 (47.6 %) | 58 of 77 (75.3 %) |
-| Routine: no condition shown | 63 of 86 (73.3 %) | **26 of 82 (31.7 %)** | 28 of 82 (34.1 %) | 2 of 77 (2.6 %) |
+| Routine: the person's condition shown to the person | 9 of 86 (10.5 %) | **41 of 82 (50.0 %)** | 41 of 82 (50.0 %) (39 before E213) | 60 of 77 (77.9 %) |
+| Routine: no condition shown | 63 of 86 (73.3 %) | **26 of 82 (31.7 %)** | 26 of 82 (31.7 %) | 0 of 77 (0 %) |
 | Urgent or emergency handoffs | 14 | 18 | 18 | 23 |
 | Urgent or emergency outcomes lost compared with one detail | — | **0** | 0 | 0 |
 | Intimate questions (not about the person's condition) | 58 (34) | 44 (18) | 52 (26) | 36 (14) |
@@ -51,3 +51,18 @@ was kept as a note in the demonstration, "fatigue" was read). The 483 frozen con
 - Complaint-specific questions on timing, duration, severity, location and change over time exist for three details only;
   more need reviewed question content (a clinician's), not engineering.
 - How often real people add something when invited, and how the real model reads it, are unmeasured.
+
+## Since E213 (the owner's audit of `9fed09d`)
+
+- Two details said together now give the same result as one and then one more (41 of 82 each): the offline reader had
+  taken "no" inside "no monthly periods" (and "without" inside "leaking urine without meaning to") as denying the next
+  detail; fixed. Three details: 60 of 77 shown, none empty.
+- The second message is read in all 100 histories (read as present 100, absent 0, uncertain 0, missed 0).
+- After an empty result (63 one-detail histories), one more detail and a new request show the person's condition in 11 and
+  some condition in 14, without further questions.
+- The invitation now offers starters (when it started, how bad it is, where, what makes it worse or better, what came with
+  it); it is offered once, in the page where the first message was sent, and nothing is stored in the browser
+  ([screenshot](../images/more_details/7-desktop-invitation-with-starters.png)).
+- During an urgent handoff, another warning sign can be told; the guidance stays on screen and is checked again
+  (`docs/images/urgent_more/`); the same 64 urgent outcomes whether two details are said together, apart or reversed
+  (`message_order.md`).

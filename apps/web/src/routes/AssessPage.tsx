@@ -22,6 +22,16 @@ import { currentObservations, isAssessmentStale } from '@/state/selectors';
 import { useServices } from '@/state/services';
 import { useSampleContent } from '@/state/sample';
 
+// E213: starters for the context a person can add after the first message; words only, nothing inferred.
+const CONTEXT_STARTERS: readonly (readonly [string, string])[] = [
+  ['When it started', 'It started '],
+  ['How bad it is', 'It feels '],
+  ['Where it is', 'It is in my '],
+  ['What makes it worse', 'It gets worse when '],
+  ['What makes it better', 'It gets better when '],
+  ['Anything that came with it', 'I have also noticed '],
+];
+
 const INTAKE_PLACEHOLDER =
   'Describe what feels different, when it started, and anything that makes it better or worse.';
 
@@ -80,7 +90,7 @@ function Conversation({ session, state, controller }: ConversationProps) {
     !moreAnswered &&
     online &&
     messagesSent === 1 &&
-    !state.transcript.some((entry) => entry.kind === 'answer') &&
+    !state.transcript.some((entry) => entry.kind === 'answer' || entry.recalled) && // E213: once, in the page it began
     state.assessment === null &&
     !questioningPaused &&
     flow !== 'intake' &&
@@ -271,7 +281,16 @@ function Conversation({ session, state, controller }: ConversationProps) {
               onRetryAssessment={() => void controller.assess()}
               onRefresh={() => void controller.refresh()}
               inviteMore={inviteMore}
-              onAddMore={() => composerBar.current?.querySelector('textarea')?.focus()}
+              onAddMore={(starter) => {
+                if (starter) {
+                  const draft = state.draftText.trimEnd();
+                  controller.setDraftText(draft ? `${draft} ${starter}` : starter);
+                }
+                const box = composerBar.current?.querySelector('textarea');
+                box?.focus();
+                // The cursor after the starter, once the text is in the box.
+                setTimeout(() => box?.setSelectionRange(box.value.length, box.value.length), 0);
+              }}
               onNothingMore={() => setMoreAnswered(true)}
             />
 
@@ -289,11 +308,9 @@ function Conversation({ session, state, controller }: ConversationProps) {
           className="sticky bottom-0 z-10 border-t border-line bg-page/95 px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur sm:px-6 print:hidden"
         >
           <div className="mx-auto w-full max-w-[760px]">
-            {questioningPaused && flow !== 'out_of_scope' ? (
+            {flow === 'closed' ? (
               <p className="py-2 text-[0.9375rem] text-ink-secondary">
-                {flow === 'closed'
-                  ? 'This assessment has ended, so new messages can’t be added.'
-                  : 'Routine questions are paused. You can still check and correct your details.'}
+                This assessment has ended, so new messages can’t be added.
               </p>
             ) : (
               <Composer
@@ -302,12 +319,14 @@ function Conversation({ session, state, controller }: ConversationProps) {
                     ? 'What have you been feeling?'
                     : flow === 'out_of_scope'
                       ? 'Describe any warning sign'
-                      : 'Add more details'
+                      : flow === 'urgent_handoff'
+                        ? 'Tell us about any other warning sign'
+                        : 'Add more details'
                 }
                 placeholder={
                   flow === 'intake'
                     ? INTAKE_PLACEHOLDER
-                    : flow === 'out_of_scope'
+                    : flow === 'out_of_scope' || flow === 'urgent_handoff'
                       ? 'For example: chest pain, trouble breathing, fainting.'
                       : 'Add or correct anything in your own words.'
                 }
@@ -401,7 +420,7 @@ interface ConversationBodyProps {
   onRetryAssessment: () => void;
   onRefresh: () => void;
   inviteMore: boolean;
-  onAddMore: () => void;
+  onAddMore: (starter?: string) => void;
   onNothingMore: () => void;
 }
 
@@ -436,8 +455,10 @@ function ConversationBody({
   const currentAssessment = hasCurrentResult ? state.assessment : null;
 
   if (flow === 'urgent_handoff') {
-    // Routine questioning stops here: no follow-up question and no explanation cards.
-    if (!currentAssessment) {
+    // Routine questioning stops here: no follow-up question and no explanation cards. E213: while something added is
+    // checked again, the guidance already given stays on screen; it is replaced only by the newer one.
+    const guidance = currentAssessment ?? state.assessment;
+    if (!guidance) {
       if (state.failure?.op === 'assess') {
         return (
           <StatusPanel
@@ -479,8 +500,15 @@ function ConversationBody({
           </>
         }
       >
-        <p className="text-lg font-medium text-ink">{currentAssessment.next_action.text}</p>
-        <p>Routine questions are paused.</p>
+        <p className="text-lg font-medium text-ink">{guidance.next_action.text}</p>
+        {currentAssessment ? null : (
+          <p role="status" className="text-sm">
+            Checking what you added…
+          </p>
+        )}
+        <p>
+          Routine questions are paused. If you notice another warning sign, tell us below. This guidance stays here.
+        </p>
       </StatusPanel>
     );
   }
@@ -566,7 +594,7 @@ function ConversationBody({
         headingLevel="h2"
         actions={
           <>
-            <Button onClick={onAddMore}>Add more details</Button>
+            <Button onClick={() => onAddMore()}>Add more details</Button>
             <Button variant="secondary" onClick={onNothingMore}>
               Nothing else
             </Button>
@@ -577,6 +605,13 @@ function ConversationBody({
         }
       >
         <p>You can describe any other symptoms, when they started, or what makes them better or worse.</p>
+        <div role="group" aria-label="Ways to begin" className="flex flex-wrap gap-2">
+          {CONTEXT_STARTERS.map(([label, starter]) => (
+            <Button key={label} size="sm" variant="secondary" onClick={() => onAddMore(starter)}>
+              {label}
+            </Button>
+          ))}
+        </div>
       </StatusPanel>
     );
   }

@@ -33,6 +33,8 @@ export interface TranscriptEntry {
   role: 'assistant' | 'user' | 'notice';
   kind: 'prompt' | 'acknowledgement' | 'question' | 'text' | 'answer' | 'revision' | 'conflict' | 'reading';
   text: string;
+  /** E213: read back from the service when the page was opened again, not written in this page. */
+  recalled?: true;
 }
 
 export interface OperationFailure {
@@ -199,9 +201,20 @@ export class AssessmentController {
     return this.state.pending.some((op) => DETAIL_MUTATIONS.includes(op));
   }
 
-  private pushEntry(role: TranscriptEntry['role'], kind: TranscriptEntry['kind'], text: string): void {
+  private pushEntry(
+    role: TranscriptEntry['role'],
+    kind: TranscriptEntry['kind'],
+    text: string,
+    recalled = false,
+  ): void {
     this.entryCounter += 1;
-    const entry: TranscriptEntry = { id: `${this.sessionId}-${this.entryCounter}`, role, kind, text };
+    const entry: TranscriptEntry = {
+      id: `${this.sessionId}-${this.entryCounter}`,
+      role,
+      kind,
+      text,
+      ...(recalled ? { recalled: true as const } : {}),
+    };
     this.patch({ transcript: [...this.state.transcript, entry] });
   }
 
@@ -298,13 +311,13 @@ export class AssessmentController {
       if (this.state.load === 'deleted' || entries.length === 0 || this.state.transcript.length > 0) {
         return;
       }
-      this.pushEntry('assistant', 'prompt', OPENING_PROMPT);
+      this.pushEntry('assistant', 'prompt', OPENING_PROMPT, true);
       for (const entry of entries) {
         if (entry.kind === 'answer') {
-          this.pushEntry('assistant', 'question', entry.question ?? '');
-          this.pushEntry('user', 'answer', entry.text);
+          this.pushEntry('assistant', 'question', entry.question ?? '', true);
+          this.pushEntry('user', 'answer', entry.text, true);
         } else {
-          this.pushEntry('user', 'text', entry.text);
+          this.pushEntry('user', 'text', entry.text, true);
         }
       }
     } catch {
@@ -628,7 +641,9 @@ export class AssessmentController {
     if (
       assessment &&
       assessment.observation_version !== session.observation_version &&
-      this.staleNoticeForAssessment !== assessment.assessment_id
+      this.staleNoticeForAssessment !== assessment.assessment_id &&
+      // E213: in an urgent handoff the guidance is checked again by itself and stays on screen meanwhile.
+      parseSessionState(session.state) !== 'urgent_handoff'
     ) {
       this.staleNoticeForAssessment = assessment.assessment_id;
       this.pushEntry(
