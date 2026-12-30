@@ -12254,5 +12254,8 @@ first alternatives sheet listed 1,153 pairs (every pair of every group), most pl
 pairs actually asked one after the other; its count first said "questions" for pairs: corrected. (6) A test file left
 unformatted: formatted.
 
+**Commits.** `6076ce1` (review codes, the sheet compared whole), `6278243` (222 and 410 pinned), `4a5f841` (the experiments,
+the complete histories), `6fd1b66` (the reading-only plan), `1b8ea93` (records).
+
 **Not done.** No change to how the product chooses questions: signs-first and alternatives wait for the owner and a
 clinician; the online reading waits for authorisation; consultation completion unresolved (28.6 % on complete histories).
