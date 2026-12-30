@@ -24,6 +24,22 @@
 | Clinical decisions written for a clinician | none | 15, in a structured form | M, `clinical_review_package.md` |
 | Intended use, clinical responsibility, regulatory questions, data residency | drafts or none | engineering version and three documents | M, `docs/` |
 
+## State after the owner's audit of `f6964ce` (2026-12-30, E211)
+
+| Product area | State | Evidence |
+|---|---|---|
+| Local application and infrastructure | working | full suites, CI, the running app |
+| Account, history and deletion | working (demonstrated earlier) | milestone 3 |
+| Source withdrawal | working | E208, E209 regression tests (the owner's 12 pass) |
+| Source review integrity | the owner's eleven tests pass | `test_e210_independent_audit` (codes kept to their condition, the written sheet compared whole) |
+| Question relevance | improved | intimate questions 215 → 145 (E210) |
+| Consultation completion | unresolved | the condition shown in 168 of 293 routine frozen consultations; on people with a complete history 28.6 %; the losses are at question selection and evidence sufficiency, not reading (`consultation_layers.md`) |
+| Emergency discovery through questioning | two late emergencies recorded (222, 410), not yet found within ten | strict expected failures; a variant finds both offline at a cost, for a decision (`emergency_discovery.md`) |
+| Real AI performance on the relevant cases | unmeasured | a 21-request reading-only plan prepared, not run (`evaluations.extraction_online`) |
+| Clinical validation | pending | 13 proposals of E209, 62 pairs of alternatives, the signs-first decision |
+
+Real-patient use remains blocked.
+
 ## Summary
 
 | Area | State | Pilot blocker |

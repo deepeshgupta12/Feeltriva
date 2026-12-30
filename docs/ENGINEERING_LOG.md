@@ -12201,3 +12201,58 @@ questions, relevance measures, demonstration), `8fef595` (records).
 **Not done.** The owner's `test_feeltriva_e209.py` was not on this machine (tests written for each scenario instead); fewer
 premature stops and better capture were not reached (they need better reading; the real model unmeasured); the two word lists
 and the yellow-eyes pair wait for a reviewer.
+
+### The owner's audit of `f6964ce`: emergency discovery, review codes, consultation intelligence, evaluation redesign (E211)
+
+**Asked.** The owner held the paid evaluation, rejected my conclusion that premature stops improve only through better reading,
+and asked: (P0) run the independent file, reproduce frozen consultations 222 and 410 at ten and fifteen questions, pin them,
+investigate earlier discovery and repeated safety questions, prepare clinical mappings without activating them; fix four
+review defects (duplicate, unknown and swapped codes accepted; a write that changes a Hold passed the read-back); (P1)
+investigate the premature stops apart from reading, try other handling of "no" answers, specificity, complaint-specific
+questions and the three-detail minimum offline only; redesign the evaluation (layers apart, the 181 corrected, complete
+histories with present, absent and unknown answers, unlisted details not taken as absent, the 483 cases kept); (P2) prepare a
+reading-only online evaluation with its requests, model, cost, cap and data, not run.
+
+**Impact analysis (GitNexus).** `check_review` and `replace_sheet` LOW (one caller, `main`) — run after the edit, not
+before it (a lapse in the order of the process; the scope it showed was the one edited); `_answer` LOW; `journey` LOW (earlier
+this day). `detect_changes`: the intended symbols; `_reading` listed because the kinds above it were extended.
+
+**Done.** (1) The owner's file as `tests/unit/test_e210_independent_audit.py` (unchanged): 4 failed, 7 passed; now 11 pass.
+`check_review` refuses a code given twice and a code other than the one the sheet in place gives the condition while its topic
+is unchanged; `replace_sheet` compares the written sheet field by field with the rows intended. On copies of the real sheet:
+swapped, unknown and duplicate codes refused, the sheet byte-identical; the full review gives a sheet identical to the reviewed
+one. (2) The owner's replay reproduced: 222 emergency at question 15, 410 at 13, the first ten questions identical; 169 → 168
+conditions shown on the routine path (the 181 counted 12 and 13 urgent handoffs' internal rankings); all initial details read
+in the 70 measurable premature stops; the 16 natural complaints show no condition with all 27 details supplied. Both pinned
+(`test_question_dependent_handoffs`: emergency at fifteen; strict expected failure at ten). (3) `evaluations.selection_experiments`
+(five variants in their own process, the engine unchanged; `--report`, `--alternatives`). (4) `evaluations.histories` (200
+people with complete histories, an unlisted detail answered not sure, measured by layer through the product's result path).
+(5) `evaluations.extraction_online` (21 messages, the product's model, no retry, about $0.40, a cap; offline by default).
+(6) `docs/review/emergency_discovery.md`, `selection_experiments.md`, `consultation_layers.md`, `safety_alternatives_review.md`;
+the correction in `question_relevance.md`; the dashboard's state after the audit. (7) The E210 runs kept read-only
+(`withheld-E210`, `withheld-integrated-E210`); both run again on the final code.
+
+**Measured.** Variants on the 483 frozen consultations (urgent lost / gained; 222 and 410 within ten; premature; condition
+shown on the routine path; warning-sign questions outside the safety step): the product 0/0, 0, 77, 168, 360; signs-first
+0/14, **2**, 103, 132, 984; alternatives-once 0/2, 0, 69, 174, 407; minimum-two **8**/4, 0, 62, 191, 468; no-weighs-less
+**4**/2, 0, 99, 155, 408; specificity **5**/5, 0, 84, 162, 299. Complete histories, the product: reading 299 of 300; questions
+about the person's condition 30.1 %; the condition has the details it needs in 77 of 168 routine (45.8 %); then shown 48 of
+77; shown to the person 48 of 168 (28.6 %); none shown 91. Safety questions asking another alternative after one was answered:
+183 of 290, in 39 consultations; 62 pairs put to a clinician. Stand-in reading of the 21 messages of the online plan: 16 of
+37. Paired E210 → E211 on both paths: passed, no change at all (the product's engine unchanged).
+
+**Tests (first failing, then passing).** The owner's file (11); `test_question_dependent_handoffs` (+4: two at fifteen, two
+strict expected failures at ten); `test_offline_experiments` (5). Full suites: `ruff check .` clean; mypy no issues (154
+files); PostgreSQL, Cassandra and the identity provider 1,239 passed, 2 skipped, 8 expected failures (16 min 49 s); SQLite
+1,098 passed, 143 skipped, 8 expected failures; none failed. The web app was not changed.
+
+**Bugs found and resolved.** (1) The owner's four (above). (2) My conclusion that only better reading can reduce premature
+stops was wrong: the 77 had their initial details read; the natural complaints cannot reach a condition's three details;
+withdrawn. (3) The 181 counted urgent handoffs' internal rankings: corrected. (4) Five variant runs discarded by the harness's
+own guard because I edited it while they ran (the code changed under them); run again without touching the code. (5) The
+first alternatives sheet listed 1,153 pairs (every pair of every group), most plainly different signs: limited to the 62
+pairs actually asked one after the other; its count first said "questions" for pairs: corrected. (6) A test file left
+unformatted: formatted.
+
+**Not done.** No change to how the product chooses questions: signs-first and alternatives wait for the owner and a
+clinician; the online reading waits for authorisation; consultation completion unresolved (28.6 % on complete histories).
