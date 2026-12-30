@@ -12391,5 +12391,8 @@ maximum" for the reading plan missed the server-side fallback, which can bill a 
 reserved. (6) A formatting check over the whole `evaluations` folder flagged an untouched old file; left as it is (only
 touched files are formatted).
 
+**Commits.** `8c53caf` (the reading fix, reading per message, recovery), `07eddcf` (warning signs during a handoff, the
+order comparison, the invitation once with starters), `bde8bdb` (the reading plan, the owner's tests), `a29b1a1` (records).
+
 **Not done.** Keeping an unanswered invitation across a refresh would need a server-side flag (a contract addition); the
 online reading waits for authorisation; the context questions wait for a clinician.
