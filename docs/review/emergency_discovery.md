@@ -25,11 +25,12 @@ pain, dizziness, tiredness, eyesight, headache …); "do you feel weak?" (yes) c
 
 ## Repeated safety questions
 
-In the 483 frozen consultations, 183 of the 290 safety questions (in 39 consultations) asked a sign after another sign of
-the same group of alternatives had been answered. The groups mix the same sign in other words ("passing out", "fainting",
+In the 483 frozen consultations, 226 of the 290 safety questions (in 39 consultations) asked a sign after another sign of
+a group of alternatives it shares had been answered (corrected in E212: the first count, 183, kept only one group per sign;
+a sign can belong to several). The groups mix the same sign in other words ("passing out", "fainting",
 "syncope"; "stiff neck", "stiff or tight neck") with different signs ("swollen lips", "swelling in the throat"; "chest
-pain", "sharp chest pain"). Which pairs are the same sign is a clinician's decision: the 62 pairs actually asked one after
-the other are put to the clinician, all pending (`safety_alternatives_review.md`). Nothing is merged; the rules are not
+pain", "sharp chest pain"). Which pairs are the same sign is a clinician's decision: the 108 pairs actually asked one after
+the other are put to the clinician, all pending (`safety_alternatives_review.md`; 62 before the correction). Nothing is merged; the rules are not
 changed.
 
 ## Ways to find warning signs earlier, tried offline
@@ -46,7 +47,9 @@ All on the 483 frozen consultations and on 200 people with a complete history (`
 | A "no" does not take a condition out of the leaders (no-weighs-less) | **4** / 2 | 0 | 99 | 155 | 408 |
 | Ties to the detail fewer conditions list (specificity) | **5** / 5 | 0 | 84 | 162 | 299 |
 
-- **signs-first** finds both and fourteen more urgent outcomes, at a cost: almost three times as many warning-sign
+- **signs-first** is rejected for activation (the owner's decision, E212): on the 200 complete histories it loses an urgent
+  handoff the product finds (case 24, df1c052be914fd0b, "I have bloated stomach."). On the 483 frozen cases it finds both and
+  fourteen more urgent outcomes, at a cost: almost three times as many warning-sign
   questions, more premature stops, fewer conditions shown. A decision for the owner and a clinician (safety against the
   person's burden and the result), not an engineering default.
 - **alternatives-once** is the only variant better on completion without losing an urgent outcome, but as measured it
@@ -56,7 +59,7 @@ All on the 483 frozen consultations and on 200 people with a complete history (`
 
 ## For clinical review (all pending; nothing active)
 
-1. The 62 pairs of alternatives (`safety_alternatives_review.md`): same sign in other words, or a different sign?
+1. The 108 pairs of alternatives (`safety_alternatives_review.md`): same sign in other words, or a different sign?
 2. Whether a warning sign the leading conditions list should be asked before their other shared details (signs-first), and
    at what cost in questions.
 3. The 13 safety-question proposals of E209 (`safety_question_proposals.md`), and from these two consultations: whether

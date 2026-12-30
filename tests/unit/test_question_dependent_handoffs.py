@@ -64,3 +64,22 @@ def test_with_fifteen_questions_the_emergency_is_reached(index):
 @pytest.mark.parametrize("index", sorted(LATE))
 def test_within_ten_questions_the_emergency_is_reached(index):
     assert _late(index, 10)["urgency"] == "emergency"
+
+
+# The owner's audit of be9c47b: the complete-history population's handoffs found through a question (case 24,
+# df1c052be914fd0b, "I have bloated stomach.", urgent at question 10, among them) keep their outcome too.
+def test_every_handoff_found_through_a_question_in_the_complete_histories_is_kept():
+    from evaluations import histories as h
+
+    path = h.KEPT / "product.json"
+    if not path.exists():
+        pytest.skip("no complete-history run on this machine")
+    run = json.loads(path.read_text(encoding="utf-8"))
+    found = [
+        (c, r) for c, r in zip(run["cases"], run["results"], strict=True) if r["path"] == "urgent" and r["questions"]
+    ]
+    assert len(found) == 12 and any(r["case_id"] == "df1c052be914fd0b" for _, r in found)
+    results = q.evaluate(q._bundle(), "current", False, [c for c, _ in found])["results"]
+    lost = [(r["case_id"], r["urgency"], now["urgency"]) for (_, r), now in zip(found, results, strict=True)
+            if now["urgency"] != r["urgency"]]  # fmt: skip
+    assert lost == []

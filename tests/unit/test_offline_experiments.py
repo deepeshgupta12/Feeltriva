@@ -71,3 +71,33 @@ def test_the_alternatives_of_the_urgency_rules_are_groups_of_single_details():
         assert s._alternatives(NS(rules=[rule])) == [{"a", "b"}]
     finally:
         s._CACHE.pop("alternatives", None)
+
+
+def test_a_comparison_of_runs_that_measured_something_else_is_refused():
+    from evaluations.selection_experiments import FINGERPRINTS, same_measure
+
+    frozen = {k: "x" for k in FINGERPRINTS}
+    same_measure({"frozen": frozen}, {"frozen": dict(frozen)}, "same")
+    for key in FINGERPRINTS:
+        with pytest.raises(SystemExit, match=key):
+            same_measure({"frozen": frozen}, {"frozen": {**frozen, key: "y"}}, "other")
+    with pytest.raises(SystemExit):
+        same_measure({"frozen": frozen}, {}, "a run without its fingerprints")
+
+
+def test_lost_and_gained_count_case_by_case_and_refuse_other_cases():
+    from evaluations.selection_experiments import lost_and_gained
+
+    base = [
+        {"case_id": "a", "urgency": "emergency"},
+        {"case_id": "b", "urgency": None},
+        {"case_id": "c", "urgency": "urgent"},
+    ]
+    now = [
+        {"case_id": "a", "urgency": "urgent"},
+        {"case_id": "b", "urgency": "urgent"},
+        {"case_id": "c", "urgency": "urgent"},
+    ]
+    assert lost_and_gained(now, base) == (1, 1)
+    with pytest.raises(SystemExit, match="other cases"):
+        lost_and_gained([{**now[0], "case_id": "z"}, *now[1:]], base)

@@ -189,6 +189,21 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
     after = {o["feature_id"]: o for o in session["observations"] if o.get("feature_id")}
     lost = sum(1 for f, ctx in context_before.items() if f in after and after[f]["presence"] != "absent"
                and (after[f].get("said_when"), tuple(after[f].get("said_how") or ())) != ctx)  # fmt: skip
+    for more in case["messages"][1:]:  # E212: what the person adds when invited, before the questions
+        if session["state"] in ("urgent_handoff", "out_of_scope"):
+            break
+        r = post(
+            f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"], "text": more}
+        )
+        if r.status_code != 200:
+            break
+        session = r.json()
+        added = [{"feature_id": o["feature_id"], "presence": o["presence"], "confirmed": True,
+                  "supersedes": o["observation_id"]} for o in session["observations"] if o.get("feature_id") and not o["confirmed"]]  # fmt: skip
+        if added:
+            r = post(f"/v1/sessions/{sid}/observations", {"observation_version": session["observation_version"],
+                                                           "observations": added})  # fmt: skip
+            session = r.json() if r.status_code == 200 else session
     linked = set(
         next((c.condition_ast["features"] for c in bundle.candidates if c.disease_id == case["condition"]), [])
     )
@@ -258,7 +273,8 @@ def journey(http: Any, case: dict[str, Any], bundle: Any, groups: dict[str, set[
 # The owner's audit of cc8b383: reading measured apart from the questions. The details each kind of case names in its first
 # message (`cases`); a correction is left out (it names a detail it then takes back).
 SAID = {"everyday names": 2, "other words": 2, "model unavailable": 2, "incomplete": 1, "concepts asked alike": 1,
-        "duplicate questions": 1, "history, one detail": 1, "history, two details": 2}  # fmt: skip
+        "duplicate questions": 1, "history, one detail": 1, "history, two details": 2,
+        "history, three details": 3, "history, one detail, then one more when invited": 1}  # fmt: skip
 
 
 def _reading(case: dict[str, Any], stated: set[str]) -> dict[str, Any]:

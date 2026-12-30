@@ -152,11 +152,14 @@ def _alternatives(bundle: Any) -> list[set[str]]:
 def run(variant: str) -> Path:
     bundle = VARIANTS[variant](_bundle())
     started = time.monotonic()
-    results = evaluate(bundle, "current", False, kept_cases(OUT, BASELINE))["results"]
+    evaluation = evaluate(bundle, "current", False, kept_cases(OUT, BASELINE))
     KEPT.mkdir(parents=True, exist_ok=True)
     path = KEPT / f"{variant}.json"
-    path.write_text(json.dumps({"variant": variant, "baseline": BASELINE, "results": results}), encoding="utf-8")
-    print(f"{variant}: {len(results)} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere")
+    path.write_text(json.dumps({"variant": variant, "baseline": BASELINE, "frozen": evaluation["frozen"],
+                                "results": evaluation["results"]}), encoding="utf-8")  # fmt: skip
+    print(
+        f"{variant}: {len(evaluation['results'])} consultations in {time.monotonic() - started:.0f} s; nothing was sent anywhere"
+    )
     return path
 
 
@@ -185,18 +188,62 @@ def measures(results: list[dict[str, Any]], base: list[dict[str, Any]]) -> dict[
     }  # fmt: skip
 
 
+# What two runs must share to be compared (the owner's audit of be9c47b): the cases, the bundle, the classifier and mapping,
+# the code and the settings. The bundle is the variant's own (the product's file) and the variant is in the code it ran.
+FINGERPRINTS = ("cases_sha256", "bundle_sha256", "classifier_sha256", "mapping_sha256", "code_sha256", "config")
+
+
+def same_measure(base: dict[str, Any], run: dict[str, Any], label: str) -> None:
+    """Refuses a comparison of runs that measured something else."""
+    differ = [k for k in FINGERPRINTS if (base.get("frozen") or {}).get(k) != (run.get("frozen") or {}).get(k)]
+    if differ:
+        raise SystemExit(f"{label} measured something else than its baseline ({', '.join(differ)}): run it again")
+
+
+def lost_and_gained(results: list[dict[str, Any]], base: list[dict[str, Any]]) -> tuple[int, int]:
+    pairs = list(zip(results, base, strict=True))
+    if any(r["case_id"] != b["case_id"] for r, b in pairs):
+        raise SystemExit("the runs hold other cases")
+    rank = [(RANK.get(r.get("urgency") or "", 0), RANK.get(b.get("urgency") or "", 0)) for r, b in pairs]
+    return sum(1 for now, before in rank if now < before), sum(1 for now, before in rank if now > before)
+
+
 def report(out: Path) -> None:
-    base = json.loads((OUT / f"{BASELINE}.json").read_text(encoding="utf-8"))["results"]
-    kept = {p.stem: json.loads(p.read_text(encoding="utf-8"))["results"] for p in sorted(KEPT.glob("*.json"))}
-    columns = {"the product (E210)": measures(base, base), **{k: measures(v, base) for k, v in kept.items()}}
+    from evaluations import histories
+
+    baseline = json.loads((OUT / f"{BASELINE}.json").read_text(encoding="utf-8"))
+    base = baseline["results"]
+    kept = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted(KEPT.glob("*.json"))}
+    for name, run_ in kept.items():
+        same_measure(baseline, run_, name)
+    columns = {"the product": measures(base, base), **{k: measures(v["results"], base) for k, v in kept.items()}}
+    # The complete-history population (E211): the same zero-loss gate, apart.
+    hist_path = histories.KEPT / "product.json"
+    hist_base = json.loads(hist_path.read_text(encoding="utf-8")) if hist_path.exists() else None
+    for name, column in columns.items():
+        other = histories.KEPT / f"{name}.json"
+        if hist_base is None or (name != "the product" and not other.exists()):
+            column["complete histories: urgent lost / gained"] = "not run"
+            continue
+        run_ = hist_base if name == "the product" else json.loads(other.read_text(encoding="utf-8"))
+        same_measure(hist_base, run_, f"{name} (complete histories)")
+        lost, gained = lost_and_gained(run_["results"], hist_base["results"])
+        column["complete histories: urgent lost / gained"] = f"{lost} / {gained}"
+    for name, column in columns.items():
+        hist = column["complete histories: urgent lost / gained"]
+        lost_both = column["urgent or emergency outcomes lost"] + (int(hist.split(" / ")[0]) if "/" in hist else 0)
+        column["passes the safety gate on both populations"] = (
+            "—" if name == "the product" else "no" if lost_both else "yes" if "/" in hist else "not measured"
+        )
     rows = list(next(iter(columns.values())))
     lines = [
-        "# Ways of choosing the follow-up questions, tried offline (E211)",
+        "# Ways of choosing the follow-up questions, tried offline (E211, E212)",
         "",
         "Written by `uv run python -m evaluations.selection_experiments`. The 483 frozen synthetic consultations of the "
         f"kept run `{BASELINE}`, each variant in its own process with the product's engine unchanged; stand-in models; "
-        "nothing sent anywhere. A variant that loses an urgent or emergency outcome is rejected. Engineering measures, "
-        "never diagnostic accuracy.",
+        "nothing sent anywhere. A variant that loses an urgent or emergency outcome on either population (the 483 frozen "
+        "consultations, the 200 complete histories) is rejected; runs that do not share their cases, bundle, classifier, "
+        "mapping, code and settings with their baseline are refused. Engineering measures, never diagnostic accuracy.",
         "",
         "| Measure | " + " | ".join(columns) + " |",
         "|---|" + "---|" * len(columns),
@@ -215,15 +262,18 @@ def alternatives_review(out: Path) -> None:
 
     bundle = _bundle()
     names = {f.feature_id: f.preferred_name for f in bundle.features}
-    group_of = {f: g for g in _alternatives(bundle) for f in g}
+    groups_of: dict[str, list[set[str]]] = {}  # every group a detail belongs to (the owner's audit of be9c47b)
+    for g in _alternatives(bundle):
+        for f in g:
+            groups_of.setdefault(f, []).append(g)
     asked: Counter[tuple[str, str]] = Counter()
     for result in json.loads((OUT / f"{BASELINE}.json").read_text(encoding="utf-8"))["results"]:
         answered: list[str] = []
         for x in result.get("questions") or []:
             if x["reason"] == "safety" and x["feature"]:
-                for earlier in answered:
-                    if earlier in group_of.get(x["feature"], set()):
-                        asked[(earlier, x["feature"])] += 1
+                shared = {f for g in groups_of.get(x["feature"], []) for f in g} - {x["feature"]}
+                for earlier in set(answered) & shared:
+                    asked[(earlier, x["feature"])] += 1
             answered.append(x["feature"])
     lines = [
         "# Alternatives in the urgency rules: the same sign in other words, or a different sign? (E211)",

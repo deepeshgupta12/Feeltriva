@@ -1,8 +1,8 @@
-# Ways of choosing the follow-up questions, tried offline (E211)
+# Ways of choosing the follow-up questions, tried offline (E211, E212)
 
-Written by `uv run python -m evaluations.selection_experiments`. The 483 frozen synthetic consultations of the kept run `withheld`, each variant in its own process with the product's engine unchanged; stand-in models; nothing sent anywhere. A variant that loses an urgent or emergency outcome is rejected. Engineering measures, never diagnostic accuracy.
+Written by `uv run python -m evaluations.selection_experiments`. The 483 frozen synthetic consultations of the kept run `withheld`, each variant in its own process with the product's engine unchanged; stand-in models; nothing sent anywhere. A variant that loses an urgent or emergency outcome on either population (the 483 frozen consultations, the 200 complete histories) is rejected; runs that do not share their cases, bundle, classifier, mapping, code and settings with their baseline are refused. Engineering measures, never diagnostic accuracy.
 
-| Measure | the product (E210) | alternatives-once | minimum-two | no-weighs-less | signs-first | specificity |
+| Measure | the product | alternatives-once | minimum-two | no-weighs-less | signs-first | specificity |
 |---|---|---|---|---|---|---|
 | urgent or emergency outcomes lost | 0 | 0 | 8 | 4 | 0 | 5 |
 | urgent or emergency outcomes gained | 0 | 2 | 4 | 2 | 14 | 5 |
@@ -15,6 +15,8 @@ Written by `uv run python -m evaluations.selection_experiments`. The 483 frozen 
 | questions asked | 2617 | 2594 | 2682 | 2640 | 2523 | 2569 |
 | warning-sign questions outside the safety step | 360 | 407 | 468 | 408 | 984 | 299 |
 | intimate questions | 145 | 147 | 142 | 138 | 134 | 145 |
+| complete histories: urgent lost / gained | 0 / 0 | 0 / 2 | 2 / 0 | 0 / 2 | 1 / 6 | 3 / 1 |
+| passes the safety gate on both populations | — | yes | no | no | no | no |
 
 - **signs-first**: Among the details the leaders share, or that split them, a warning sign of an urgency rule first.
 - **specificity**: Among details the leaders share as widely, the one fewer conditions list first.
