@@ -12329,3 +12329,67 @@ not have (7 tests); a skip when the data is absent was added, as in the copy of 
 **Not done.** How often real people add something when invited, and the real model's reading of it, are unmeasured; the
 complaint-specific questions (timing, severity, location, change) need reviewed content; signs-first rejected,
 alternatives-once waits for a clinician's equivalences.
+
+### The owner's audit of `9fed09d`: warning signs after a handoff, reading, context, online controls (E213)
+
+**Asked.** The owner kept the invitation and the empty-result recovery and asked: (P0) two emergencies became urgent when
+their details were split ("trouble breathing" then "fainting"; "sharp chest pain" then "shortness of breath"), because the
+first message's urgent handoff hid the message box: let a person report further warning signs during a handoff without
+removing or delaying the guidance, re-screen at once, compare details said together, apart and reversed, zero unexplained
+downgrades; fix two negation defects of the offline reader; measure presence, absence, uncertainty and missed details, the
+second message apart; (P1) keep the invitation's dismissal across a refresh without storing symptom text; collect
+complaint-specific context; prepare clinical mappings; measure recovery after an empty result; demonstrate on desktop and
+phone; (P2) expand the reading plan (second messages, negation, corrections, references, warning signs), a defensible token
+bound, aggregate cache writes, unsent requests apart, the request count and exposure; not run.
+
+**Impact analysis** (GitNexus command line; the MCP server did not connect). `MockExtractor`: **HIGH** (16 direct callers:
+the service's intake and the urgency screening without the language model, the evaluations, the urgency vocabulary); the
+change only stops a word inside a matched term from denying or doubting later terms, so a later term can move from absent to
+present, never the reverse: a warning sign can no longer be hidden by an earlier symptom's name, and no escalation can be
+lost. One name holds an uncertainty word ("being pregnant or possibly pregnant"); none of the service's aliases holds a cue
+word; 12 preferred names hold a negation word, one of them a warning sign ("weakness or no movement on one face side"), whose
+following sign was read as absent before the fix. `pushEntry` MEDIUM (8 callers in the controller; an optional argument);
+`applySession` MEDIUM (7 callers in the controller); `recallTranscript`, `ConversationBody`, `journey`, `_reading` LOW.
+
+**Done.** (1) During an urgent handoff the conversation keeps a box, "Tell us about any other warning sign"; the controller
+already asks for a new assessment after new text; the page now keeps the guidance given (the newest assessment it has) with
+"Checking what you added…" until the newer one arrives, and the notice that a result no longer applies is not given in a
+handoff. Live (local stand-in): "I have trouble breathing." urgent, then "I have also noticed fainting." emergency; "I have
+sharp chest pain." urgent, then "shortness of breath" emergency (`docs/images/urgent_more/`). (2) `MockExtractor.extract`
+blanks the earlier matched names before reading a clause. (3) The harness sends further messages in any state, records what
+each message was read as, and measures recovery (`_recover`). (4) `evaluations.message_order`. (5) The invitation is
+offered only after a first message sent in the page (entries read back on reload are marked); nothing is stored. (6) Six
+context starters in the invitation; `docs/review/complaint_context.md` (three details open source questions; none of the
+300 first details of the frozen cases does; context questions for a clinician, none active). (7) The reading plan: 42
+requests, a bound from the bytes sent plus 4,096 tokens, two runs reserved per request (`fallbacks: "default"` reruns a
+declined request on a fallback model), unsplit cache writes priced at the higher write price, "not sent" apart.
+
+**Measured.** Together, separately, reversed (302 cases): the same 64 urgent or emergency outcomes, **0 downgrades**, 0
+upgrades. Paired E212 → E213 on both frozen paths: passed; no urgent change; details 1,043 → 1,046, one expected condition
+newly shown (the reading fix). Presentations: two details together 41 of 82 shown (39 before: the two polarity cases), the
+same as one then one more; the second message read 100 of 100; three details 60 of 77, none empty; after an empty result,
+one more detail shows the person's condition in 11 of 63 and some condition in 14; no urgent outcome lost against one
+detail. Variants on both populations unchanged in verdict: only alternatives-once passes. The reading plan with the highest
+prices of the model and its fallbacks ($5 / $25 per million, 1-hour cache writes $10): worst case $2.76 a request, $116.03 if
+every request reached it; the estimate on a warm cache about $0.80; the cap bounds the run.
+
+**Tests (first failing, then passing).** The owner's file as `tests/unit/test_e212_independent_audit.py` (6 failed, 3
+passed; now 9 pass; a skip where the data is absent); `test_negation_inside_terms` (8: 4 failed first); `test_reading_measure`
+(3, rewritten for the presence-aware measure); `test_offline_experiments` (+2); page tests (+3: the warning-sign box and the
+guidance kept, the invitation not offered after a reload with nothing stored, the starters; the urgent test changed from "no
+box" to "a box"). Web: type check, lint, formatting clean, 295 tests; the smoke script 378 of 378 (its urgent check changed
+the same way). Full suites: `ruff check .` clean; mypy no issues (155 files); PostgreSQL, Cassandra and the identity provider
+1,271 passed, 2 skipped, 9 expected failures (12 min 37 s); SQLite 1,130 passed, 143 skipped, 9 expected failures; none
+failed. Every owner file together with the handoff tests: 50 passed, 4 expected failures.
+
+**Bugs found and resolved.** (1) The owner's six (above). (2) The urgent panel showed "Loading the recommended action…"
+instead of the guidance while a new assessment was made; it keeps the guidance now. (3) The live demonstration showed "Your
+details changed, so the earlier result no longer applies" during a handoff, against "This guidance stays here": not given in
+a handoff, tested. (4) The first reload test passed before the change because the demo mock keeps no words; the service
+returns them: the test gives the reloaded page the transcript the service gives. (5) My earlier wording "the cap is the
+maximum" for the reading plan missed the server-side fallback, which can bill a second model at higher rates: two runs are
+reserved. (6) A formatting check over the whole `evaluations` folder flagged an untouched old file; left as it is (only
+touched files are formatted).
+
+**Not done.** Keeping an unanswered invitation across a refresh would need a server-side flag (a contract addition); the
+online reading waits for authorisation; the context questions wait for a clinician.

@@ -24,7 +24,7 @@
 | Clinical decisions written for a clinician | none | 15, in a structured form | M, `clinical_review_package.md` |
 | Intended use, clinical responsibility, regulatory questions, data residency | drafts or none | engineering version and three documents | M, `docs/` |
 
-## State after the owner's audits of `f6964ce` and `be9c47b` (2026-12-30, E211, E212)
+## State after the owner's audits of `f6964ce`, `be9c47b` and `9fed09d` (2026-12-30, E211 – E213)
 
 | Product area | State | Evidence |
 |---|---|---|
@@ -33,8 +33,8 @@
 | Source withdrawal | working | E208, E209 regression tests (the owner's 12 pass) |
 | Source review integrity | the owner's eleven tests pass | `test_e210_independent_audit` (codes kept to their condition, the written sheet compared whole) |
 | Question relevance | improved | intimate questions 215 → 145 (E210) |
-| Consultation completion | unresolved; the invitation to add more after the first message (E212) shows the person's condition in 50.0 % of routine synthetic histories against 10.5 % with one detail, with no urgent outcome lost | the condition shown in 168 of 293 routine frozen consultations; on people with a complete history 28.6 %; the losses are at question selection and evidence sufficiency, not reading (`consultation_layers.md`) |
-| Emergency discovery through questioning | two late emergencies recorded (222, 410), not yet found within ten; signs-first rejected (it loses case 24 on the complete histories) | strict expected failures; a variant finds both offline at a cost, for a decision (`emergency_discovery.md`) |
+| Consultation completion | unresolved; the invitation to add more after the first message (E212) shows the person's condition in 50.0 % of routine synthetic histories against 10.5 % with one detail, with no urgent outcome lost; after an empty result one more detail shows it in 11 of 63 (E213) | the condition shown in 168 of 293 routine frozen consultations; on people with a complete history 28.6 %; the losses are at question selection and evidence sufficiency, not reading (`consultation_layers.md`) |
+| Emergency discovery through questioning | two late emergencies recorded (222, 410), not yet found within ten; signs-first rejected (it loses case 24 on the complete histories); since E213 another warning sign can be told during a handoff and escalates (the same 64 urgent outcomes whether two details are said together, apart or reversed) | strict expected failures; a variant finds both offline at a cost, for a decision (`emergency_discovery.md`) |
 | Real AI performance on the relevant cases | unmeasured | a 21-request reading-only plan prepared, not run; since E212 its spending guard reserves each request's worst case and refuses incomplete prices or an invalid cap |
 | Clinical validation | pending | 13 proposals of E209, 62 pairs of alternatives, the signs-first decision |
 
