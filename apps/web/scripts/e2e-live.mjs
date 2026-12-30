@@ -95,6 +95,7 @@ async function waitForInterpretation(page) {
 }
 
 async function answerCurrent(page, wording, act) {
+  await nothingElse(page);
   await page.getByRole('heading', { name: wording }).waitFor({ timeout: 15000 });
   await act();
   await page.getByRole('button', { name: 'Send answer' }).click();
@@ -604,4 +605,15 @@ console.log(`\n${passed} passed, ${failures.length} failed (${passed + failures.
 if (failures.length > 0) {
   for (const name of failures) console.log(`  FAILED: ${name}`);
   process.exit(1);
+}
+
+/** E212: after the first message the person is invited to add anything else; these flows go on to the questions. */
+async function nothingElse(page) {
+  const invitation = page.getByRole('button', { name: 'Nothing else' });
+  try {
+    await invitation.waitFor({ timeout: 3000 });
+    await invitation.click();
+  } catch {
+    // Not shown (a later question, or a conversation with more than one message): nothing to answer.
+  }
 }

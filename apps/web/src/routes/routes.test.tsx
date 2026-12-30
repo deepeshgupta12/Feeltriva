@@ -29,6 +29,12 @@ const RESULT_ORDER = [
   'Sources',
 ];
 
+/** E212: after the first message the person is asked for anything else; these tests go on to the questions. */
+async function nothingElse(user: { click: (element: Element) => Promise<void> }) {
+  await screen.findByRole('heading', { name: 'Is there anything else you’ve noticed?' });
+  await user.click(screen.getByRole('button', { name: 'Nothing else' }));
+}
+
 function sectionHeadings(): string[] {
   return within(screen.getByRole('main'))
     .getAllByRole('heading', { level: 2 })
@@ -154,6 +160,21 @@ describe('results screen', () => {
     expect(within(main).getByRole('link', { name: 'Answer the next question' })).toBeInTheDocument();
   });
 
+  it('says what would help and leads back to add it when no explanation can be shown (E212)', async () => {
+    const { services, route, sessionId } = await seedScenario('insufficient');
+    renderApp(route, services);
+    const section = (await screen.findByRole('heading', { level: 2, name: 'Possible explanations' })).closest(
+      'section',
+    )!;
+    expect(
+      within(section).getByText(/Another symptom, when it started, or what makes it better or worse can help/),
+    ).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'Add or correct details' })).toHaveAttribute(
+      'href',
+      `/assess/${sessionId}`,
+    );
+  });
+
   it('withholds a candidate explanation when its evidence is missing', async () => {
     const { services, route, sessionId } = await seedScenario('evidence_missing');
     renderApp(route, services);
@@ -226,6 +247,7 @@ describe('version conflict in the conversation', () => {
     const { services, route, sessionId } = await seedScenario('conflict');
     const { user } = renderApp(route, services);
 
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     await user.click(screen.getByRole('radio', { name: 'Yes' }));
     await user.click(screen.getByRole('button', { name: 'Send answer' }));
@@ -349,6 +371,7 @@ describe('start screen', () => {
 
     services.mock.setOffline(false);
     await user.click(screen.getByRole('button', { name: 'Try again' }));
+    await nothingElse(user); // E212: the invitation to add more comes first
     expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
     // "Prefer not to answer" means no age was sent or guessed.
     const [entry] = services.registry.getSnapshot();
@@ -369,6 +392,7 @@ describe('browser storage', () => {
     await user.type(screen.getByLabelText('What have you been feeling?'), 'private words that must never be stored');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     await user.click(screen.getByRole('button', { name: 'That’s right: Sample symptom A' }));
     await screen.findByText('You confirmed this');
@@ -625,6 +649,7 @@ describe('agreement to the terms', () => {
     const started = vi.spyOn(services.mock, 'startSession');
     await agreeAndDescribe(user, { improve: false });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     // Not ticking the second box is sent as "no", never left for the service to guess.
     expect(started).toHaveBeenCalledWith({
@@ -642,6 +667,7 @@ describe('agreement to the terms', () => {
     const started = vi.spyOn(services.mock, 'startSession');
     await agreeAndDescribe(user, { improve: true });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     expect(started).toHaveBeenCalledWith({
       consent_version: DEMO_CONSENT.version,
@@ -701,6 +727,7 @@ describe('agreement to the terms', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(screen.getByLabelText('What have you been feeling?')).toHaveValue('sample words');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
     expect(started).toHaveBeenCalledTimes(2);
   });
@@ -778,6 +805,7 @@ describe('saved history from the service', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.type(screen.getByLabelText('What have you been feeling?'), 'sample words');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await nothingElse(user); // E212: the invitation to add more comes first
     await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ });
 
     expect(started).toHaveBeenCalledWith(expect.objectContaining({ saved: false }));
@@ -1168,5 +1196,64 @@ describe('no demonstration wording in live mode (BUG-078, milestone 5)', () => {
     );
     expect(document.body.textContent).not.toMatch(/Design demo · Sample information/);
     expect(document.body.textContent).not.toMatch(DRAFT_WORDING);
+  });
+});
+
+describe('more details before the questions (E212)', () => {
+  async function firstMessage() {
+    const { user } = renderApp('/start');
+    await user.click(await screen.findByRole('checkbox', { name: /I understand that this is a demo/ }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('radio', { name: /Me, and I’m an adult/ }));
+    await user.type(screen.getByLabelText('Age in years'), '41');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.type(screen.getByLabelText('What have you been feeling?'), 'a sample complaint');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await screen.findByRole('heading', { name: 'Is there anything else you’ve noticed?' });
+    return user;
+  }
+
+  it('asks for anything else before the first follow-up question, and continues on “Nothing else”', async () => {
+    const user = await firstMessage();
+    expect(screen.queryByRole('button', { name: 'Send answer' })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/any other symptoms, when they started, or what makes them better or worse/),
+    ).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Nothing else' }));
+    expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
+  });
+
+  it('continues on “I’m not sure” as well', async () => {
+    const user = await firstMessage();
+    await user.click(screen.getByRole('button', { name: 'I’m not sure' }));
+    expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
+  });
+
+  it('puts the cursor in the message box on “Add more details”, and goes on to the questions once more is sent', async () => {
+    const user = await firstMessage();
+    await user.click(screen.getByRole('button', { name: 'Add more details' }));
+    const box = screen.getByLabelText('Add more details');
+    expect(box).toHaveFocus();
+    await user.type(box, 'it started two days ago');
+    await user.click(screen.getByRole('button', { name: 'Send' }));
+    await screen.findByText('it started two days ago');
+    expect(await screen.findByRole('heading', { name: /have you also noticed sample symptom C/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
+  });
+
+  it('is not shown once there is a result: “Answer the next question” goes to the question', async () => {
+    const { services, route } = await seedScenario('insufficient');
+    const { user } = renderApp(route, services);
+    await user.click(await screen.findByRole('link', { name: 'Answer the next question' }));
+    expect(await screen.findByRole('heading', { name: /enter the sample measurement/ })).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
+  });
+
+  it('is not shown in an urgent handoff', async () => {
+    const { services, route } = await seedScenario('urgent');
+    renderApp(route, services);
+    await screen.findAllByText('This needs urgent attention');
+    expect(screen.queryByRole('heading', { name: 'Is there anything else you’ve noticed?' })).not.toBeInTheDocument();
   });
 });

@@ -182,6 +182,7 @@ async function startToAssess(page) {
 
 async function answerStandardQuestions(page) {
   const send = page.getByRole('button', { name: 'Send answer' });
+  await nothingElse(page);
 
   await page.getByRole('heading', { name: /have you also noticed sample symptom C/ }).waitFor();
   check('question: nothing preselected', (await page.getByRole('radio', { checked: true }).count()) === 0);
@@ -233,6 +234,7 @@ async function answerStandardQuestions(page) {
 
 async function normalFlow(page, tag) {
   await startToAssess(page);
+  await nothingElse(page);
   await page.getByRole('heading', { name: /have you also noticed sample symptom C/ }).waitFor();
   await noOverflow(page, `${tag} assess`);
   await shot(page, `${tag}-assess`);
@@ -714,6 +716,7 @@ async function run() {
     await page.goto(`${BASE}/`);
     await loadScenario(page, 'Concurrent update');
     await page.waitForURL('**/assess/**');
+    await nothingElse(page);
     await page.getByRole('heading', { name: /have you also noticed sample symptom C/ }).waitFor();
     await page.getByRole('radio', { name: 'Yes', exact: true }).check();
     await page.getByRole('button', { name: 'Send answer' }).click();
@@ -871,3 +874,14 @@ run().catch((error) => {
   console.error(error);
   process.exit(1);
 });
+
+/** E212: after the first message the person is invited to add anything else; these flows go on to the questions. */
+async function nothingElse(page) {
+  const invitation = page.getByRole('button', { name: 'Nothing else' });
+  try {
+    await invitation.waitFor({ timeout: 3000 });
+    await invitation.click();
+  } catch {
+    // Not shown (a later question, or a conversation with more than one message): nothing to answer.
+  }
+}

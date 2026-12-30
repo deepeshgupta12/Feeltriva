@@ -452,9 +452,11 @@ function ResultBody({
 
       <Section id="explanations-heading" title="Possible explanations" stale={stale}>
         {incomplete ? (
-          <p className="rounded-card border border-line bg-surface p-5 text-ink-secondary">
-            None are shown, because there isn’t enough information to support one.
-          </p>
+          <div className="space-y-3 rounded-card border border-line bg-surface p-5 text-ink-secondary">
+            <p>None are shown, because there isn’t enough information to support one.</p>
+            <p>{MORE_HELPS}</p>
+            {correctDetailsLink}
+          </div>
         ) : selection.shown.length > 0 ? (
           <div className="space-y-4">
             <p className="text-ink-secondary">
@@ -490,9 +492,11 @@ function ResultBody({
             </p>
           </StatusPanel>
         ) : (
-          <p className="rounded-card border border-line bg-surface p-5 text-ink-secondary">
-            The assessment didn’t identify a possible explanation to show for these details.
-          </p>
+          <div className="space-y-3 rounded-card border border-line bg-surface p-5 text-ink-secondary">
+            <p>The assessment didn’t identify a possible explanation to show for these details.</p>
+            <p>{MORE_HELPS}</p>
+            {correctDetailsLink}
+          </div>
         )}
       </Section>
 
@@ -517,3 +521,7 @@ function ResultBody({
     </>
   );
 }
+
+// E212: what helps when no explanation can be shown; the person can go back and add it.
+const MORE_HELPS =
+  'Another symptom, when it started, or what makes it better or worse can help. You can add it and ask for an updated result.';

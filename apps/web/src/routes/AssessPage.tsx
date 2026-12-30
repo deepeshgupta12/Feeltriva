@@ -51,6 +51,8 @@ function Conversation({ session, state, controller }: ConversationProps) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [restartOpen, setRestartOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  // E212: after the first message, the person is invited to add anything else before the first follow-up question.
+  const [moreAnswered, setMoreAnswered] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   // The bar that holds the composer stays at the bottom of the window; a focused control must not end up under it.
   const composerBar = useBottomBarClearance<HTMLDivElement>();
@@ -73,6 +75,16 @@ function Conversation({ session, state, controller }: ConversationProps) {
   const assessmentUnavailable = flow === 'system_unavailable' || failure?.op === 'assess';
   const noFurtherQuestions =
     state.question === null && state.questionVersion === session.observation_version && !loadingQuestion;
+  const messagesSent = state.transcript.filter((entry) => entry.role === 'user' && entry.kind === 'text').length;
+  const inviteMore =
+    !moreAnswered &&
+    online &&
+    messagesSent === 1 &&
+    !state.transcript.some((entry) => entry.kind === 'answer') &&
+    state.assessment === null &&
+    !questioningPaused &&
+    flow !== 'intake' &&
+    flow !== 'unknown';
 
   // Keep the newest message or question in view.
   const transcriptLength = state.transcript.length;
@@ -258,6 +270,9 @@ function Conversation({ session, state, controller }: ConversationProps) {
               onRequestResult={() => void requestResult()}
               onRetryAssessment={() => void controller.assess()}
               onRefresh={() => void controller.refresh()}
+              inviteMore={inviteMore}
+              onAddMore={() => composerBar.current?.querySelector('textarea')?.focus()}
+              onNothingMore={() => setMoreAnswered(true)}
             />
 
             {progressText ? (
@@ -385,6 +400,9 @@ interface ConversationBodyProps {
   onRequestResult: () => void;
   onRetryAssessment: () => void;
   onRefresh: () => void;
+  inviteMore: boolean;
+  onAddMore: () => void;
+  onNothingMore: () => void;
 }
 
 /** The part of the conversation that depends on the server-reported state. */
@@ -404,6 +422,9 @@ function ConversationBody({
   onRequestResult,
   onRetryAssessment,
   onRefresh,
+  inviteMore,
+  onAddMore,
+  onNothingMore,
 }: ConversationBodyProps) {
   const sample = useSampleContent();
   const sessionId = session.session_id;
@@ -531,6 +552,31 @@ function ConversationBody({
         <p>The assessment service is unavailable right now. No result has been produced and none is being guessed.</p>
         <p>Your details are saved. You can try again, or use the summary of what you shared.</p>
         <p>{SAFETY}</p>
+      </StatusPanel>
+    );
+  }
+
+  if (inviteMore) {
+    // E212: anything else the person has noticed, before the generic questions. Urgency screening runs on every message.
+    return (
+      <StatusPanel
+        tone="neutral"
+        title="Is there anything else you’ve noticed?"
+        announce="status"
+        headingLevel="h2"
+        actions={
+          <>
+            <Button onClick={onAddMore}>Add more details</Button>
+            <Button variant="secondary" onClick={onNothingMore}>
+              Nothing else
+            </Button>
+            <Button variant="ghost" onClick={onNothingMore}>
+              I’m not sure
+            </Button>
+          </>
+        }
+      >
+        <p>You can describe any other symptoms, when they started, or what makes them better or worse.</p>
       </StatusPanel>
     );
   }
