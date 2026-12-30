@@ -12320,6 +12320,9 @@ result when the person chose "Answer the next question" (the smoke script found 
 invitation first (the intended new step). (6) The stand-in reads only the vocabulary's aliases: "tiredness" was kept as a
 note in the demonstration, "fatigue" was read (a limit of the stand-in, not of the product's reader).
 
+**Commits.** `ba89048` (measurement integrity, online controls, the four presentations), `18a03de` (the invitation and the
+way back from an empty result), `a4c9789` (records).
+
 **Not done.** How often real people add something when invited, and the real model's reading of it, are unmeasured; the
 complaint-specific questions (timing, severity, location, change) need reviewed content; signs-first rejected,
 alternatives-once waits for a clinician's equivalences.
